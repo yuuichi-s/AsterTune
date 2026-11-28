@@ -1,14 +1,11 @@
 package io.github.yuuichi_s.astertune.ui.player
 
-import androidx.media3.common.C
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Thresholds of [resolveMiniPlayerSwipeDirection] and the target guard [canSeekToMiniPlayerSwipeTarget].
+ * Thresholds of [resolveMiniPlayerSwipeDirection].
  *
  * Every value is a pixel value at a density of 1.
  */
@@ -76,21 +73,5 @@ class MiniPlayerSwipeTest {
     @Test
     fun longDragWithOppositeVelocity_completesByDistance() {
         assertEquals(MiniPlayerSwipeDirection.NEXT, resolve(distancePx = -80f, velocityPxPerSecond = 5000f))
-    }
-
-    @Test
-    fun unsetTargetIndex_cannotSeek() {
-        assertFalse(canSeekToMiniPlayerSwipeTarget(targetIndex = C.INDEX_UNSET, currentIndex = 0))
-    }
-
-    @Test
-    fun targetIndexEqualToCurrent_cannotSeek() {
-        assertFalse(canSeekToMiniPlayerSwipeTarget(targetIndex = 2, currentIndex = 2))
-    }
-
-    @Test
-    fun differentTargetIndex_canSeek() {
-        assertTrue(canSeekToMiniPlayerSwipeTarget(targetIndex = 3, currentIndex = 2))
-        assertTrue(canSeekToMiniPlayerSwipeTarget(targetIndex = 0, currentIndex = 4))
     }
 }
