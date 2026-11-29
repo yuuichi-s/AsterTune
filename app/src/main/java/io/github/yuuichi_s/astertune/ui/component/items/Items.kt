@@ -96,7 +96,7 @@ import io.github.yuuichi_s.astertune.constants.ThumbnailCornerRadius
 import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
 import io.github.yuuichi_s.astertune.db.entities.RecentActivityEntity
 import io.github.yuuichi_s.astertune.models.MediaMetadata
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.playback.queues.ListQueue
 import io.github.yuuichi_s.astertune.ui.component.PlayingIndicator
@@ -375,7 +375,7 @@ fun MediaMetadataListItem(
 
 @Composable
 fun QueueListItem(
-    queue: MultiQueueObject,
+    queue: QueueSnapshot,
     modifier: Modifier = Modifier,
     number: Int? = null,
 ) = ListItem(
@@ -383,10 +383,10 @@ fun QueueListItem(
     subtitle = joinByBullet(
         pluralStringResource(
             R.plurals.n_song,
-            queue.getCurrentQueueShuffled().size,
-            queue.getCurrentQueueShuffled().size
+            queue.size,
+            queue.size
         ),
-        makeTimeString(queue.getDuration() * 1000L)
+        makeTimeString(queue.duration * 1000L)
     ),
     thumbnailContent = {
         Icon(

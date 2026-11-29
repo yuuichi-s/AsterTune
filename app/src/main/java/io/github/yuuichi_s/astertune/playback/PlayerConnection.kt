@@ -57,7 +57,7 @@ class PlayerConnection(
     val TAG = PlayerConnection::class.simpleName.toString()
 
     val service = binder.getService()!!
-    val queueBoard = service.queueBoardReader
+    val queueState = service.queueState
     val player = service.player
     val scope = binder.viewModelScope
 

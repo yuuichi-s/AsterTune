@@ -142,7 +142,7 @@ import io.github.yuuichi_s.astertune.extensions.queueEntry
 import io.github.yuuichi_s.astertune.extensions.togglePlayPause
 import io.github.yuuichi_s.astertune.extensions.toggleRepeatMode
 import io.github.yuuichi_s.astertune.extensions.usesLandscapePlayer
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.models.QueueEntry
 import io.github.yuuichi_s.astertune.playback.MusicService.CurrentQueueSongRemoval
 import io.github.yuuichi_s.astertune.playback.PlayerConnection
@@ -163,6 +163,7 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -250,11 +251,8 @@ fun QueueHandleTitle() {
 @Composable
 private fun currentQueueTitle(playerConnection: PlayerConnection?): String? {
     playerConnection ?: return null
-    val queueBoard by playerConnection.queueBoard.collectAsState()
-    // `masterIndex` is not observable; queue switches update the player timeline, and renames
-    // edit the `masterQueues` list that `getCurrentQueue()` reads below.
-    playerConnection.queueWindows.collectAsState().value
-    return queueBoard.getCurrentQueue()?.title
+    val queueState by playerConnection.queueState.collectAsState()
+    return queueState.currentQueue?.title
 }
 
 @Composable
@@ -295,7 +293,7 @@ fun BoxScope.QueueContent(
     val haptic = LocalHapticFeedback.current
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
-    val qb by playerConnection.queueBoard.collectAsState()
+    val openQueues by playerConnection.queueState.collectAsState()
 
     // preferences
     var lockQueue by rememberPreference(LockQueueKey, defaultValue = false)
@@ -347,11 +345,12 @@ fun BoxScope.QueueContent(
     val queueWindows by playerConnection.queueWindows.collectAsState()
 
     // multi queue vars
-    val fallBackQueue = if (queueWindows.isEmpty()) qb.getCurrentQueue() else null
+    val fallBackQueue = if (queueWindows.isEmpty()) openQueues.currentQueue else null
     var mqExpand by remember { mutableStateOf(fallBackQueue != null) }
     var detachedHead by remember { mutableStateOf(fallBackQueue != null) }
-    var detachedQueue by remember { mutableStateOf<MultiQueueObject?>(fallBackQueue) }
-    val mutableQueues = remember { mutableStateListOf<MultiQueueObject>() }
+    var detachedQueueId by remember { mutableStateOf(fallBackQueue?.id) }
+    val detachedQueue = detachedQueueId?.let { openQueues.queue(it) }
+    val mutableQueues = remember { mutableStateListOf<QueueSnapshot>() }
     var playingQueue by remember { mutableIntStateOf(-1) }
 
 
@@ -533,23 +532,34 @@ fun BoxScope.QueueContent(
     fun exitDetachHead() {
         // Saved queues are not loaded into the player until playback is requested.
         // While the player is empty, keep showing the saved current queue.
-        val savedQueue = if (playerConnection.player.mediaItemCount == 0) qb.getCurrentQueue() else null
+        val savedQueue = if (playerConnection.player.mediaItemCount == 0) {
+            playerConnection.queueState.value.currentQueue
+        } else {
+            null
+        }
 
         detachedHead = savedQueue != null
-        detachedQueue = savedQueue // detachedQueue should only exist in detached mode
+        detachedQueueId = savedQueue?.id // detachedQueueId should only exist in detached mode
         onExitSelectionMode()
     }
 
-    LaunchedEffect(queueWindows, detachedQueue) {
+    // A shown queue that was removed, such as one replaced by a new queue at the queue limit,
+    // stops being shown as when it is deleted from the queue list.
+    val detachedQueueRemoved = detachedQueueId != null && detachedQueue == null
+    LaunchedEffect(detachedQueueRemoved) {
+        if (detachedQueueRemoved) exitDetachHead()
+    }
+
+    LaunchedEffect(queueWindows, detachedQueueId) {
         removedEntryIds.clear()
-        if (detachedQueue != null) {
+        val shownQueueId = detachedQueueId
+        if (shownQueueId != null) {
+            val queue = playerConnection.queueState.value.queue(shownQueueId) ?: return@LaunchedEffect
             mutableSongs.apply {
                 clear()
-                addAll(detachedQueue!!.getCurrentEntriesShuffled())
+                addAll(queue.playbackEntries())
             }
-            detachedQueue?.let {
-                lazySongsListState.scrollToItem(it.getQueuePosShuffled())
-            }
+            lazySongsListState.scrollToItem(queue.currentPlaybackPos ?: 0)
             return@LaunchedEffect
         }
         // fallback queue, for before user plays any song
@@ -563,7 +573,7 @@ fun BoxScope.QueueContent(
 
         // Appending can refresh the existing entries first. Preserve selection and scroll
         // while the same queue keeps the same song IDs at the existing indices.
-        val currentQueueId = qb.getCurrentQueue()?.id
+        val currentQueueId = playerConnection.queueState.value.currentQueueId
         val sameQueue = currentQueueId != null && currentQueueId == lastHandledQueueId
         val canPreserveSelectionAndScroll =
             sameQueue &&
@@ -597,14 +607,17 @@ fun BoxScope.QueueContent(
 
 
     LaunchedEffect(Unit) {
-        combine(snapshotFlow { qb.masterQueues.toList() }, playerConnection.service.qbInit) { updatedList, init ->
-            updatedList to init
-        }.collect { (updatedList, init) ->
+        // Reloads the list when a queue is added, removed, moved or renamed.
+        val queueList = playerConnection.queueState
+            .distinctUntilChangedBy { state -> state.queues.map { it.id to it.title } }
+        combine(queueList, playerConnection.service.qbInit) { state, init ->
+            state to init
+        }.collect { (state, init) ->
             if (PLAYER_DEBUG) Log.d("Queue.kt", "Trigger loading queue. init = $init")
             if (init) {
                 mutableQueues.clear()
-                mutableQueues.addAll(qb.getAllQueues())
-                playingQueue = updatedList.indexOf(qb.getCurrentQueue())
+                mutableQueues.addAll(state.queues)
+                playingQueue = state.queues.indexOfFirst { it.id == state.currentQueueId }
             }
         }
     }
@@ -687,7 +700,7 @@ fun BoxScope.QueueContent(
                                 .background(
                                     if (playingQueue == index) {
                                         MaterialTheme.colorScheme.tertiary.copy(0.3f)
-                                    } else if (detachedHead && detachedQueue == mq) {
+                                    } else if (detachedHead && detachedQueueId == mq.id) {
                                         MaterialTheme.colorScheme.tertiary.copy(0.1f)
                                     } else {
                                         Color.Transparent
@@ -701,7 +714,7 @@ fun BoxScope.QueueContent(
                                         } else {
                                             detachedHead = true
                                             isSearching = false
-                                            detachedQueue = mq
+                                            detachedQueueId = mq.id
                                             onExitSelectionMode()
                                         }
                                     },
@@ -709,7 +722,7 @@ fun BoxScope.QueueContent(
                                         menuState.show {
                                             QueueMenu(
                                                 navController = navController,
-                                                mq = mq,
+                                                mq = playerConnection.queueState.value.queue(mq.id) ?: mq,
                                                 onDismiss = menuState::dismiss
                                             )
                                         }
@@ -730,7 +743,7 @@ fun BoxScope.QueueContent(
                                         ResizableIconButton(
                                             icon = Icons.Rounded.Close,
                                             onClick = {
-                                                val remainingQueues = playerConnection.service.deleteQueue(mq)
+                                                val remainingQueues = playerConnection.service.deleteQueue(mq.id)
                                                 val closed = (playingQueue == index || remainingQueues < 1) &&
                                                     playerConnection.service.onCurrentQueueRemoved()
                                                 exitDetachHead()
@@ -797,7 +810,7 @@ fun BoxScope.QueueContent(
                         icon = Icons.Rounded.PlayArrow,
                         onClick = {
                             coroutineScope.launch(Dispatchers.Main) {
-                                playerConnection.service.playQueueFromList(detachedQueue)
+                                detachedQueueId?.let { playerConnection.service.playQueueFromList(it) }
                                 exitDetachHead()
                             }
                         }
@@ -863,7 +876,8 @@ fun BoxScope.QueueContent(
                         val content = @Composable {
                             MediaMetadataListItem(
                                 mediaMetadata = window.song,
-                                isActive = (queueIndex == currentWindowIndex && !detachedHead) || queueIndex == detachedQueue?.getQueuePosShuffled(),
+                                isActive = (queueIndex == currentWindowIndex && !detachedHead) ||
+                                    queueIndex == detachedQueue?.let { it.currentPlaybackPos ?: 0 },
                                 isPlaying = isPlaying && !detachedHead,
                                 trailingContent = {
                                     if (inSelectMode) {
@@ -914,7 +928,7 @@ fun BoxScope.QueueContent(
                                             } else {
                                                 coroutineScope.launch(Dispatchers.Main) {
                                                     if (detachedHead) {
-                                                        playerConnection.service.selectQueueSong(detachedQueue, queueIndex)
+                                                        detachedQueueId?.let { playerConnection.service.selectQueueSong(it, queueIndex) }
                                                     } else {
                                                         val playerIndex = playerConnection.service.playerIndexOfEntry(window.entryId) ?: return@launch
                                                         if (playerIndex == currentWindowIndex) {
@@ -1124,7 +1138,7 @@ fun BoxScope.QueueContent(
                         fun getQueueLength(): Int {
                             return if (!detachedHead) {
                                 queueWindows.sumOf { it.mediaItem.metadata!!.duration }
-                            } else detachedQueue?.queue?.sumOf { it.duration } ?: 0
+                            } else detachedQueue?.duration ?: 0
                         }
 
                         fun getQueuePositionStr(): String {
@@ -1132,7 +1146,7 @@ fun BoxScope.QueueContent(
                                 "${currentWindowIndex + 1} / ${queueWindows.size}"
                             } else {
                                 detachedQueue?.let {
-                                    "${it.getQueuePosShuffled() + 1} / ${it.getSize()}"
+                                    "${(it.currentPlaybackPos ?: 0) + 1} / ${it.size}"
                                 } ?: "–/–"
                             }
                         }
