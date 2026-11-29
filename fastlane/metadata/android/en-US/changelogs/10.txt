@@ -1,0 +1,12 @@
+AsterTune 1.0.9
+
+Features
+- Add Lyrics+ to the lyric sources.
+
+Improvements
+- Combine the account and Settings icons at the top of the screen into one.
+- Move the Library and content settings to Settings > Appearance and controls.
+
+Fixes
+- Fix local media scans stopping when you leave the Local media screen or rotate the device.
+- Fix swiping, tapping, or dragging a song while searching the queue affecting a different song.
