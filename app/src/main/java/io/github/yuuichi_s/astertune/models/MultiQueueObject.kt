@@ -227,6 +227,50 @@ data class MultiQueueObject(
         addSongs(0, mediaList, shufflePositions)
     }
 
+    /** Playback position recorded for the current song, or null when [queuePos] points at no song. */
+    private fun currentPlaybackPos(): Int? =
+        queuePos.takeIf { it in entries.indices }?.let { if (shuffled) shuffleOrder[it] else it }
+
+    /**
+     * Returns a snapshot of this queue, reusing [previous] when it still describes this queue
+     * so that unchanged queues are not copied.
+     */
+    fun toSnapshot(previous: QueueSnapshot?): QueueSnapshot {
+        if (previous != null && previous.describes(this)) return previous
+        return QueueSnapshot(
+            id = id,
+            title = title,
+            entries = entries.toList(),
+            playOrder = getCurrentEntriesShuffled().map { it.entryId },
+            shuffled = shuffled,
+            currentEntryId = getCurrentEntry()?.entryId,
+            currentPlaybackPos = currentPlaybackPos(),
+            lastSongPos = lastSongPos,
+            playlistId = playlistId,
+            index = index,
+        )
+    }
+
+    private fun QueueSnapshot.describes(q: MultiQueueObject): Boolean {
+        if (id != q.id || title != q.title || shuffled != q.shuffled || lastSongPos != q.lastSongPos ||
+            playlistId != q.playlistId || index != q.index || entries.size != q.entries.size
+        ) {
+            return false
+        }
+        for (i in entries.indices) {
+            if (entries[i] !== q.entries[i]) return false
+        }
+        if (currentEntryId != q.getCurrentEntry()?.entryId || currentPlaybackPos != q.currentPlaybackPos()) {
+            return false
+        }
+        // Entry IDs are unique, so matching every entry at its position means the same order.
+        for (i in entries.indices) {
+            val pos = if (q.shuffled) q.shuffleOrder[i] else i
+            if (playOrder.getOrNull(pos) != entries[i].entryId) return false
+        }
+        return true
+    }
+
     fun toQueueEntity() = QueueEntity(
         id = id,
         title = title,

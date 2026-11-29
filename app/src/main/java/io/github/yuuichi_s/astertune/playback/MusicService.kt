@@ -131,6 +131,7 @@ import io.github.yuuichi_s.astertune.lyrics.LyricsHelper
 import io.github.yuuichi_s.astertune.models.HybridCacheDataSinkFactory
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueState
 import io.github.yuuichi_s.astertune.models.QueueEntry
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.playback.audio.LoudnessMeasurement
@@ -263,10 +264,11 @@ class MusicService : MediaLibraryService(),
     }
 
     val qbInit = MutableStateFlow(false)
-    private val queueBoard = MutableStateFlow(QueueBoard(queueBoardHost, maxQueues = 1))
+    private val mutableQueueState = MutableStateFlow(QueueState())
 
-    /** Queues for reading. Changes go through the functions of this service. */
-    val queueBoardReader: StateFlow<QueueBoardReader> = queueBoard
+    /** Copy of the open queues for reading from any thread. Changes go through this service. */
+    val queueState: StateFlow<QueueState> = mutableQueueState
+    private val queueBoard = MutableStateFlow(QueueBoard(queueBoardHost, maxQueues = 1, state = mutableQueueState))
     var queuePlaylistId: String? = null
 
     @Inject
@@ -952,13 +954,20 @@ class MusicService : MediaLibraryService(),
         player.playWhenReady = true
     }
 
+    /** Returns the open queue with [queueId], or null if none is open. Main thread only. */
+    private fun openQueue(queueId: Long) = queueBoard.value.masterQueues.firstOrNull { it.id == queueId }
+
     /**
-     * Deletes [queue] as [QueueBoard.deleteQueue] does. Leaves the player unchanged.
+     * Deletes the queue with [queueId] as [QueueBoard.deleteQueue] does. Leaves the player
+     * unchanged.
      * Main thread only.
      *
      * @return Number of remaining queues
      */
-    fun deleteQueue(queue: MultiQueueObject): Int = queueBoard.value.deleteQueue(queue)
+    fun deleteQueue(queueId: Long): Int {
+        val queue = openQueue(queueId) ?: return queueBoard.value.masterQueues.size
+        return queueBoard.value.deleteQueue(queue)
+    }
 
     /**
      * Moves a queue in the queue list. The current queue stays current.
@@ -969,32 +978,37 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Makes [queue] current and plays it from its selected song.
+     * Makes the queue with [queueId] current and plays it from its selected song. Does nothing
+     * if the queue is not open.
      * Main thread only.
      */
-    fun playQueueFromList(queue: MultiQueueObject?) {
+    fun playQueueFromList(queueId: Long) {
+        val queue = openQueue(queueId) ?: return
         queueBoard.value.setCurrQueue(queue)
         player.prepare() // else cannot click to play after auto-skip onError stop
         player.playWhenReady = true
     }
 
     /**
-     * Selects the song at [index] of [queue] and makes the queue current, starting the song from
-     * the beginning. The caller starts playback.
+     * Selects the song at [index] of the queue with [queueId] and makes the queue current,
+     * starting the song from the beginning. The caller starts playback. Does nothing if the
+     * queue is not open.
      * Main thread only.
      *
      * @param index Song index in playback order
      */
-    fun selectQueueSong(queue: MultiQueueObject?, index: Int) {
-        queue?.setCurrentQueuePos(index)
+    fun selectQueueSong(queueId: Long, index: Int) {
+        val queue = openQueue(queueId) ?: return
+        queue.setCurrentQueuePos(index)
         queueBoard.value.setCurrQueue(queue, false)
     }
 
     /**
-     * Renames [queue] and saves it.
+     * Renames the queue with [queueId] and saves it. Does nothing if the queue is not open.
      * Main thread only.
      */
-    fun renameQueue(queue: MultiQueueObject, name: String) {
+    fun renameQueue(queueId: Long, name: String) {
+        val queue = openQueue(queueId) ?: return
         queueBoard.value.renameQueue(queue, name)
     }
 
@@ -1183,12 +1197,12 @@ class MusicService : MediaLibraryService(),
     ) {
         queueBoard.value = QueueBoard(
             queueBoardHost,
-            queueBoard.value.masterQueues,
             queues,
             maxQueues,
             minFirstQueueIndex,
             storedQueuesLoaded,
             currentQueueId = currentQueueId,
+            state = mutableQueueState,
         )
         val playerHoldsOpenQueue = queueDismissed && queueBoard.value.selectQueueInPlayer()
         recordCurrentSongPosition()
@@ -1374,6 +1388,7 @@ class MusicService : MediaLibraryService(),
         val songId = player.currentMediaItem?.mediaId ?: return
         if (q.queue.getOrNull(q.queuePos)?.id == songId) {
             q.lastSongPos = player.currentPosition
+            queueBoard.value.publish()
         }
     }
 
@@ -1441,7 +1456,7 @@ class MusicService : MediaLibraryService(),
             val mediaId = dataSpec.key ?: error("No media id")
             if (SERVICE_DEBUG) Log.d(TAG, "PLAYING: song id = $mediaId")
 
-            var song = queueBoard.value.getCurrentQueue()?.findSong(dataSpec.key ?: "")
+            var song = queueState.value.currentQueue?.findSong(dataSpec.key ?: "")
             if (song == null) { // in the case of resumption, queueBoard may not be ready yet
                 song = runBlocking { database.song(dataSpec.key).first()?.toMediaMetadata() }
             }
@@ -1919,6 +1934,7 @@ class MusicService : MediaLibraryService(),
                     return@launch
                 }
                 current.playlistId = mediaItems.takeLast(4).shuffled().first().id // yq.getContinuationEndpoint()
+                queueBoard.value.publish()
                 if (player.playbackState != STATE_IDLE && songCount > 1) { // initial radio loading is handled by playQueue()
                     queueBoard.value.enqueueEnd(mediaItems.drop(1))
                 }
