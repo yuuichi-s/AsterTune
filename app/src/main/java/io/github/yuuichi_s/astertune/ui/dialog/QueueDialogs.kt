@@ -12,7 +12,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +25,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import io.github.yuuichi_s.astertune.LocalPlayerConnection
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.constants.ListThumbnailSize
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.ui.component.items.ListItem
 import io.github.yuuichi_s.astertune.ui.component.items.QueueListItem
 
@@ -38,9 +37,8 @@ fun AddToQueueDialog(
     onDismiss: () -> Unit,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val queueBoard by playerConnection.queueBoard.collectAsState()
     var queues by remember {
-        mutableStateOf(emptyList<MultiQueueObject>())
+        mutableStateOf(emptyList<QueueSnapshot>())
     }
     var showCreateQueueDialog by rememberSaveable {
         mutableStateOf(false)
@@ -48,7 +46,7 @@ fun AddToQueueDialog(
 
 
     LaunchedEffect(Unit) {
-        queues = queueBoard.getAllQueues().reversed()
+        queues = playerConnection.queueState.value.queues.reversed()
     }
 
     ListDialog(
@@ -101,7 +99,7 @@ fun AddToQueueDialog(
 
 @Composable
 fun EditQueueDialog(
-    queue: MultiQueueObject,
+    queue: QueueSnapshot,
     onDismiss: () -> Unit,
 ) {
     val playerConnection = LocalPlayerConnection.current?: return
@@ -115,7 +113,7 @@ fun EditQueueDialog(
         ),
         onDone = { name ->
             onDismiss()
-            playerConnection.service.renameQueue(queue, name)
+            playerConnection.service.renameQueue(queue.id, name)
         }
     )
 }
