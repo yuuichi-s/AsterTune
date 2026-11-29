@@ -109,18 +109,21 @@ class MediaLibrarySessionCallback @Inject constructor(
             Log.w(TAG, "No resumption queue data. Loading empty list")
             return@future MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
         }
+        q.repairPosition()
         Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.queue.size}, queue name = ${q.title}, " +
                 "queuePosShuffled = ${q.getQueuePosShuffled()}, lastSongPos = ${q.lastSongPos},")
 
        if (isForPlayback) {
            // Play the open queue, so that the player's items carry its entries.
-           val openQueue = withContext(Dispatchers.Main) { service.resumptionQueue(q.id) }
-           if (openQueue != null) {
-               return@future MediaItemsWithStartPosition(
-                   openQueue.toMediaItems(),
-                   openQueue.getQueuePosShuffled(),
-                   openQueue.lastSongPos
-               )
+           val resumed = withContext(Dispatchers.Main) {
+               service.resumptionQueue(q.id)?.let { openQueue ->
+                   val items = openQueue.toMediaItems()
+                   openQueue.repairPosition()
+                   MediaItemsWithStartPosition(items, openQueue.getQueuePosShuffled(), openQueue.lastSongPos)
+               }
+           }
+           if (resumed != null) {
+               return@future resumed
            }
            return@future MediaItemsWithStartPosition(
                q.getCurrentQueueShuffled().map { it.toMediaItem() },
