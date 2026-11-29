@@ -158,7 +158,7 @@ import io.github.yuuichi_s.astertune.extensions.usesLandscapePlayer
 import io.github.yuuichi_s.astertune.extensions.togglePlayPause
 import io.github.yuuichi_s.astertune.extensions.toggleRepeatMode
 import io.github.yuuichi_s.astertune.models.MediaMetadata
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.playback.PlayerConnection
 import io.github.yuuichi_s.astertune.ui.component.BottomSheet
 import io.github.yuuichi_s.astertune.ui.component.BottomSheetState
@@ -195,7 +195,7 @@ fun BottomSheetPlayer(
     if (PLAYER_DEBUG) Log.v(TAG, "PLR-1")
 
     val playerConnection = LocalPlayerConnection.current ?: return
-    val queueBoard by playerConnection.queueBoard.collectAsState()
+    val queueState by playerConnection.queueState.collectAsState()
 
     val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
@@ -208,9 +208,11 @@ fun BottomSheetPlayer(
 
     val qbInit by playerConnection.service.qbInit.collectAsState()
 
-    LaunchedEffect(qbInit, queueBoard.masterQueues.toList()) {
+    // Runs when a queue is added, removed, moved or renamed, not when songs in a queue change.
+    val queueIdsAndTitles = queueState.queues.map { it.id to it.title }
+    LaunchedEffect(qbInit, queueIdsAndTitles) {
         if (PLAYER_DEBUG) Log.d(TAG, "Queues changed. qbInit = $qbInit")
-        if (qbInit && !queueBoard.masterQueues.isEmpty() && state.isDismissed) {
+        if (qbInit && queueIdsAndTitles.isNotEmpty() && state.isDismissed) {
             if (PLAYER_DEBUG) Log.d(TAG, "Triggering sheet collapseSoft")
             state.collapseSoft()
         }
@@ -653,7 +655,7 @@ private fun BoxScope.QueuePosition(topInset: Dp) {
     val color = rememberPlayerOnBackgroundColor(rememberUseDarkTheme())
     val queueWindows by playerConnection.queueWindows.collectAsState()
     val currentWindowIndex by playerConnection.currentWindowIndex.collectAsState()
-    val queueBoard by playerConnection.queueBoard.collectAsState()
+    val queueState by playerConnection.queueState.collectAsState()
     val showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
     val error by playerConnection.error.collectAsState()
     val (index, size) = if (queueWindows.isNotEmpty()) {
@@ -661,7 +663,7 @@ private fun BoxScope.QueuePosition(topInset: Dp) {
         currentWindowIndex to queueWindows.size
     } else {
         // The current queue is not loaded into the player yet, such as one restored at startup.
-        queueBoard.getCurrentQueue()?.playbackPosition() ?: return
+        queueState.currentQueue?.playbackPosition() ?: return
     }
 
     // Fades with the artwork in Thumbnail.
@@ -688,13 +690,11 @@ private fun BoxScope.QueuePosition(topInset: Dp) {
 
 /**
  * Returns the current song's index in playback order and the queue size, or null when the stored
- * position is outside the queue. Unlike [MultiQueueObject.getQueuePosShuffled], leaves the queue
- * unchanged.
+ * position is outside the queue.
  */
-private fun MultiQueueObject.playbackPosition(): Pair<Int, Int>? {
-    val shufflePos = shuffleOrder.getOrNull(queuePos) ?: return null
-    val index = if (shuffled) shufflePos else queuePos
-    return if (index in queue.indices) index to queue.size else null
+private fun QueueSnapshot.playbackPosition(): Pair<Int, Int>? {
+    val index = currentPlaybackPos ?: return null
+    return if (index in entries.indices) index to size else null
 }
 
 /** A jacket in the swipe-to-skip row of the player screen, with its unique key in the row. */
