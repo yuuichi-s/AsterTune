@@ -382,28 +382,8 @@ class QueueBoard(
         mediaList: List<MediaMetadata>,
         saveToDb: Boolean = true,
     ) = publishing {
-        val listPos = if (pos < 0) {
-            0
-        } else if (pos > q.getSize()) {
-            q.getSize()
-        } else {
-            pos
-        }
-
-        Log.d(TAG, "Inserting at position: $listPos")
-
-        // assign new indexes to items affected by inserted items
-        if (q.shuffled) {
-            q.shiftShuffleOrderFrom(listPos, mediaList.size)
-        }
-
-        // add new items
-        val shufflePositions = List(mediaList.size) { listPos + it }
-        if (q.shuffled) {
-            q.addSongs(q.getSize(), mediaList, shufflePositions)
-        } else {
-            q.addSongs(listPos, mediaList, shufflePositions)
-        }
+        Log.d(TAG, "Inserting at position: ${pos.coerceIn(0, q.getSize())}")
+        q.setState(QueueReducer.addSongs(q.toSnapshot(null), pos, mediaList))
 
         setCurrQueue(q, false)
 
@@ -432,46 +412,16 @@ class QueueBoard(
      */
     fun removeSong(item: MultiQueueObject, index: Int): Boolean {
         try {
-            var ret = false
             val currentMediaItemIndex = host.currentMediaItemIndex
-            var newQueuePos = item.getQueuePosShuffled()
-            val currentEntry = item.getCurrentEntry()
-
+            item.repairPosition()
             if (item.shuffled) {
                 Log.d(TAG, "Trying remove song at index: $index")
-                val pos = item.indexOfShufflePos(index)
-                if (pos >= 0) {
-                    val s = item.queue[pos]
-                    item.removeSongAt(pos)
-                    ret = true
-                    Log.d(TAG, "Removing song: ${s.title}, $ret")
-                }
-            } else {
-                item.removeSongAt(index)
-                ret = true
             }
+            val (removed, ret) = QueueReducer.removeSong(item.toSnapshot(null), index, currentMediaItemIndex)
+            item.setState(removed)
             if (item.queue.isEmpty()) {
                 deleteQueue(item)
                 return ret
-            }
-            item.renumberShuffleOrder()
-
-            // Keep the current entry unless it or the playing song was removed.
-            if (index == currentMediaItemIndex || currentEntry !in item.entries) {
-                if (index < currentMediaItemIndex) {
-                    newQueuePos--
-                } else if (index == currentMediaItemIndex) {
-                    newQueuePos++
-                } else {
-                    // no need to adjust
-                }
-
-                if (newQueuePos >= item.getSize()) {
-                    newQueuePos = item.getSize() - 1
-                } else if (newQueuePos < 0) {
-                    newQueuePos = 0
-                }
-                item.queuePos = if (item.shuffled) item.indexOfShufflePos(newQueuePos) else newQueuePos
             }
 
             saveQueueSongs(item)
@@ -535,7 +485,7 @@ class QueueBoard(
             if (QUEUE_DEBUG)
                 Log.d(TAG, "Un-shuffling queue ${item.title}")
 
-            item.shuffled = false
+            item.setState(QueueReducer.unShuffle(item.toSnapshot(null)))
         }
         saveQueueSongs(item)
         bubbleUp(item)
@@ -587,26 +537,7 @@ class QueueBoard(
             if (QUEUE_DEBUG)
                 Log.d(TAG, "Shuffling queue ${item.title}")
 
-            val currentPos = item.queuePos
-            if (currentPos !in item.queue.indices) {
-                throw IndexOutOfBoundsException("Index $currentPos out of bounds for length ${item.queue.size}")
-            }
-
-            // shuffle & push the current song to top if requested to
-            shuffleInPlace(item, random)
-            if (preserveCurrent) {
-                val firstPos = item.indexOfShufflePos(0)
-                if (firstPos >= 0 && firstPos != currentPos) {
-                    item.shuffleOrder[firstPos] = item.shuffleOrder[currentPos]
-                    item.shuffleOrder[currentPos] = 0
-                }
-                item.queuePos = currentPos
-            } else {
-                item.queuePos = item.indexOfShufflePos(0)
-                item.lastSongPos = C.TIME_UNSET
-            }
-
-            item.shuffled = true
+            item.setState(QueueReducer.shuffle(item.toSnapshot(null), preserveCurrent, random))
 
             if (!bypassSaveToDb) {
                 saveQueueSongs(item)
@@ -673,14 +604,8 @@ class QueueBoard(
         toIndex: Int,
     ): Int {
         // An invalid selection turns shuffle off before the move.
-        queue.validateQueuePos()
-
-        if (queue.shuffled) {
-            queue.moveInShuffleOrder(fromIndex, toIndex)
-        } else {
-            queue.moveSong(fromIndex, toIndex)
-        }
-        queue.renumberShuffleOrder()
+        queue.repairPosition()
+        queue.setState(QueueReducer.moveSong(queue.toSnapshot(null), fromIndex, toIndex))
 
         saveQueueSongs(queue)
 
@@ -801,6 +726,7 @@ class QueueBoard(
                 return null
             }
 
+            item.repairPosition()
             val queuePos = item.getQueuePosShuffled()
             val lastSongPos = if (shouldResume) item.lastSongPos else C.TIME_UNSET
             val realQueuePos = item.queuePos
@@ -866,13 +792,19 @@ class QueueBoard(
      */
     fun setCurrQueuePosIndex(index: Int) = publishing {
         getCurrentQueue()?.let {
-            val previousSongId = it.queue.getOrNull(it.queuePos)?.id
-            it.setCurrentQueuePos(index)
-            if (it.queue.getOrNull(it.queuePos)?.id != previousSongId) {
-                it.lastSongPos = C.TIME_UNSET
-            }
+            it.setState(QueueReducer.selectSong(it.toSnapshot(null), index, clearPositionOnChange = true))
             saveQueue(it)
         }
+    }
+
+    /**
+     * Selects the song at [index] of [queue] without clearing its saved playback position.
+     * Does not update the player or [state]. Main thread only.
+     *
+     * @param index Song index in playback order
+     */
+    fun selectSong(queue: MultiQueueObject, index: Int) {
+        queue.setState(QueueReducer.selectSong(queue.toSnapshot(null), index, clearPositionOnChange = false))
     }
 
 
@@ -973,14 +905,12 @@ class QueueBoard(
         private val databaseScope = CoroutineScope(
             SupervisorJob() + databaseWriter + CoroutineExceptionHandler { _, e -> reportException(e) }
         )
-
-        private fun shuffleInPlace(q: MultiQueueObject, random: Random) {
-            val rng = (0..(q.getSize() - 1)).shuffled(random)
-
-            rng.forEachIndexed { index, pos ->
-                q.shuffleOrder[index] = pos
-            }
-        }
     }
 
 }
+
+/**
+ * If the position is outside the queue, selects the first song and turns shuffle off.
+ * Main thread only for an open queue.
+ */
+fun MultiQueueObject.repairPosition() = setState(QueueReducer.repairPosition(toSnapshot(null)))
