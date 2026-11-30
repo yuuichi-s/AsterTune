@@ -12,7 +12,7 @@ import android.app.Application
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.createEmptyTestDatabase
 import io.github.yuuichi_s.astertune.models.MediaMetadata
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -346,26 +346,28 @@ class QueueBoardSongOperationsTest {
 
     private fun songs(vararg ids: String) = ids.map(::song)
 
-    private fun MultiQueueObject.ids() = getCurrentQueueShuffled().map { it.id }
+    /** Song IDs of this queue as the board holds it now, in playback order. */
+    private fun QueueSnapshot.ids() = board.queue(id)!!.playbackEntries().map { it.song.id }
 
-    private fun MultiQueueObject.selectedId() = getCurrentSong()?.id
+    /** ID of the selected song of this queue as the board holds it now. */
+    private fun QueueSnapshot.selectedId() = board.queue(id)!!.currentSong()?.id
 
     private fun queueTitled(title: String) = board.getAllQueues().single { it.title == title }
 
     /** Creates a queue and loads it into the player, as playing a list of songs does. */
-    private fun loadQueue(vararg ids: String, startIndex: Int): MultiQueueObject {
+    private fun loadQueue(vararg ids: String, startIndex: Int): QueueSnapshot {
         val q = board.addQueue("A", songs(*ids), startIndex = startIndex)!!
-        board.setCurrQueue(q)
+        board.setCurrQueue(q.id)
         return q
     }
 
     /** Adds songs as "Play next" does. */
-    private fun addNext(q: MultiQueueObject, vararg ids: String) =
-        board.addSongsToQueue(q, host.currentMediaItemIndex + 1, songs(*ids))
+    private fun addNext(q: QueueSnapshot, vararg ids: String) =
+        board.addSongsToQueue(q.id, host.currentMediaItemIndex + 1, songs(*ids))
 
     /** Adds songs as "Add to queue" does. */
-    private fun addEnd(q: MultiQueueObject, vararg ids: String) =
-        board.addSongsToQueue(q, Int.MAX_VALUE, songs(*ids))
+    private fun addEnd(q: QueueSnapshot, vararg ids: String) =
+        board.addSongsToQueue(q.id, Int.MAX_VALUE, songs(*ids))
 
     /**
      * Removes a song as swiping it away on the queue screen does, then updates the selection

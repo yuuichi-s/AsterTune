@@ -13,8 +13,8 @@ import androidx.media3.common.C
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.createEmptyTestDatabase
 import io.github.yuuichi_s.astertune.models.MediaMetadata
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
 import io.github.yuuichi_s.astertune.models.QueueEntry
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -58,10 +58,10 @@ class QueueBoardQueueSwitchTest {
     fun switchToQueueStartingWithPlayingSongKeepsPlayingItem() {
         val a = board.addQueue("A", songs("a", "b", "c"), startIndex = 1)!!
         val b = board.addQueue("B", songs("b", "d", "e"), startIndex = 0)!!
-        board.setCurrQueue(a)
+        board.setCurrQueue(a.id)
         host.calls.clear()
 
-        board.setCurrQueue(b)
+        board.setCurrQueue(b.id)
 
         assertNoPlaylistReset()
         assertEquals(listOf("b", "d", "e"), host.songIds)
@@ -73,10 +73,10 @@ class QueueBoardQueueSwitchTest {
     fun switchToQueueWithPlayingSongInMiddleKeepsPlayingItem() {
         val a = board.addQueue("A", songs("a", "b", "c"), startIndex = 1)!!
         val b = board.addQueue("B", songs("d", "e", "b", "f"), startIndex = 2)!!
-        board.setCurrQueue(a)
+        board.setCurrQueue(a.id)
         host.calls.clear()
 
-        board.setCurrQueue(b)
+        board.setCurrQueue(b.id)
 
         assertNoPlaylistReset()
         assertEquals(listOf("d", "e", "b", "f"), host.songIds)
@@ -87,10 +87,10 @@ class QueueBoardQueueSwitchTest {
     @Test
     fun switchToQueueWithOtherSongResumesSavedPosition() {
         board = storedBoard(storedQueue(1, "B", "x", "y"), storedQueue(2, "A", "a", "b", "c", queuePos = 1))
-        board.setCurrQueue(queueTitled("B"))
+        board.setCurrQueue(queueTitled("B").id)
         host.calls.clear()
 
-        board.setCurrQueue(queueTitled("A"), shouldResume = true)
+        board.setCurrQueue(queueTitled("A").id, shouldResume = true)
 
         assertEquals(
             listOf(FakeQueueBoardHost.Call("setMediaItems", listOf(listOf("a", "b", "c"), 1, SAVED_POSITION_MS))),
@@ -102,10 +102,10 @@ class QueueBoardQueueSwitchTest {
     @Test
     fun switchToQueueWithOtherSongWithoutResumeStartsFromBeginningOfSong() {
         board = storedBoard(storedQueue(1, "B", "x", "y"), storedQueue(2, "A", "a", "b", "c", queuePos = 1))
-        board.setCurrQueue(queueTitled("B"))
+        board.setCurrQueue(queueTitled("B").id)
         host.calls.clear()
 
-        board.setCurrQueue(queueTitled("A"), shouldResume = false)
+        board.setCurrQueue(queueTitled("A").id, shouldResume = false)
 
         assertEquals(
             listOf(FakeQueueBoardHost.Call("setMediaItems", listOf(listOf("a", "b", "c"), 1, C.TIME_UNSET))),
@@ -117,7 +117,7 @@ class QueueBoardQueueSwitchTest {
     @Test
     fun loadingNoQueueClearsPlayer() {
         val a = board.addQueue("A", songs("a", "b"))!!
-        board.setCurrQueue(a)
+        board.setCurrQueue(a.id)
 
         assertNull(board.setCurrQueue(null))
 
@@ -127,10 +127,10 @@ class QueueBoardQueueSwitchTest {
     @Test
     fun loadingAfterDeletingLastQueueClearsPlayer() {
         val a = board.addQueue("A", songs("a", "b"))!!
-        board.setCurrQueue(a)
+        board.setCurrQueue(a.id)
 
         // As deleting a queue on the queue screen does.
-        assertEquals(0, board.deleteQueue(a))
+        assertEquals(0, board.deleteQueue(a.id))
         board.setCurrQueue()
 
         assertEquals(emptyList<String>(), host.songIds)
@@ -139,10 +139,10 @@ class QueueBoardQueueSwitchTest {
     @Test
     fun loadingEmptiedQueueClearsPlayer() {
         val a = board.addQueue("A", songs("a"))!!
-        board.setCurrQueue(a)
+        board.setCurrQueue(a.id)
         assertTrue(board.removeCurrentQueueSong(0))
 
-        assertNull(board.setCurrQueue(a))
+        assertNull(board.setCurrQueue(a.id))
 
         assertEquals(emptyList<String>(), host.songIds)
     }
@@ -152,10 +152,10 @@ class QueueBoardQueueSwitchTest {
         val a = board.addQueue("A", songs("a", "b", "c"))!!
         val b = board.addQueue("B", songs(*SHUFFLE_IDS), shuffled = true)!!
 
-        board.setCurrQueue(b)
+        board.setCurrQueue(b.id)
         assertTrue(host.shuffleModeEnabled)
 
-        board.setCurrQueue(a)
+        board.setCurrQueue(a.id)
         assertFalse(host.shuffleModeEnabled)
     }
 
@@ -203,7 +203,7 @@ class QueueBoardQueueSwitchTest {
     fun deleteQueueAboveSelectedKeepsSelection() {
         selectMiddleOfThreeQueues()
 
-        board.deleteQueue(queueTitled("A"))
+        board.deleteQueue(queueTitled("A").id)
 
         assertEquals(listOf("B", "C"), board.getAllQueues().map { it.title })
         assertEquals("B", board.getCurrentQueue()?.title)
@@ -213,7 +213,7 @@ class QueueBoardQueueSwitchTest {
     fun deleteQueueBelowSelectedKeepsSelection() {
         selectMiddleOfThreeQueues()
 
-        board.deleteQueue(queueTitled("C"))
+        board.deleteQueue(queueTitled("C").id)
 
         assertEquals(listOf("A", "B"), board.getAllQueues().map { it.title })
         assertEquals("B", board.getCurrentQueue()?.title)
@@ -223,7 +223,7 @@ class QueueBoardQueueSwitchTest {
     fun deleteSelectedQueueSelectsQueueAbove() {
         selectMiddleOfThreeQueues()
 
-        board.deleteQueue(queueTitled("B"))
+        board.deleteQueue(queueTitled("B").id)
 
         assertEquals(listOf("A", "C"), board.getAllQueues().map { it.title })
         assertEquals("A", board.getCurrentQueue()?.title)
@@ -325,9 +325,9 @@ class QueueBoardQueueSwitchTest {
     fun savedQueuesReadBackUnchanged() {
         val a = board.addQueue("A", songs("a", "b", "a", "c"), startIndex = 1)!!
         board.addQueue("B", songs("d", "e"), startIndex = 1)
-        board.setCurrQueue(a)
+        board.setCurrQueue(a.id)
         board.moveSong(0, 3)
-        board.addSongsToQueue(a, Int.MAX_VALUE, songs("f"))
+        board.addSongsToQueue(a.id, Int.MAX_VALUE, songs("f"))
         board.setCurrQueuePosIndex(3)
 
         val restored = readBack()
@@ -336,28 +336,28 @@ class QueueBoardQueueSwitchTest {
         assertSameQueue(queueTitled("A"), restored.queueTitled("A"))
         assertSameQueue(queueTitled("B"), restored.queueTitled("B"))
         assertEquals(listOf("b", "a", "c", "a", "f"), restored.queueTitled("A").ids())
-        assertEquals(3, restored.queueTitled("A").getQueuePosShuffled())
+        assertEquals(3, restored.queueTitled("A").queuePosShuffled())
     }
 
     @Test
     fun savedShuffledQueueReadsBackUnchanged() {
         val a = board.addQueue("A", songs(*SHUFFLE_IDS), startIndex = 2)!!
-        board.setCurrQueue(a)
+        board.setCurrQueue(a.id)
         toggleShuffle()
-        board.addSongsToQueue(a, host.currentMediaItemIndex + 1, songs("h"))
+        board.addSongsToQueue(a.id, host.currentMediaItemIndex + 1, songs("h"))
         board.setCurrQueuePosIndex(4)
 
         val restored = readBack()
         val restoredA = restored.queueTitled("A")
 
         assertTrue(restoredA.shuffled)
-        assertSameQueue(a, restoredA)
+        assertSameQueue(queueTitled("A"), restoredA)
 
         // The original order comes back after unshuffling.
         restored.unShuffleCurrent()
         board.unShuffleCurrent()
-        assertEquals(a.ids(), restoredA.ids())
-        assertEquals(a.selectedId(), restoredA.selectedId())
+        assertEquals(queueTitled("A").ids(), restored.queueTitled("A").ids())
+        assertEquals(queueTitled("A").selectedId(), restored.queueTitled("A").selectedId())
     }
 
     private fun song(id: String) = MediaMetadata(
@@ -370,35 +370,43 @@ class QueueBoardQueueSwitchTest {
 
     private fun songs(vararg ids: String) = ids.map(::song)
 
-    private fun MultiQueueObject.ids() = getCurrentQueueShuffled().map { it.id }
+    private fun QueueSnapshot.ids() = playbackEntries().map { it.song.id }
 
-    private fun MultiQueueObject.selectedId() = getCurrentSong()?.id
+    private fun QueueSnapshot.selectedId() = currentSong()?.id
+
+    private fun QueueSnapshot.queuePosShuffled() = currentPlaybackPos ?: 0
 
     private fun queueTitled(title: String) = board.queueTitled(title)
 
     private fun QueueBoard.queueTitled(title: String) = getAllQueues().single { it.title == title }
 
     /** A queue as [io.github.yuuichi_s.astertune.db.MusicDatabase.readQueue] returns it. */
-    private fun storedQueue(id: Long, title: String, vararg ids: String, queuePos: Int = 0) = MultiQueueObject(
-        id = id,
-        title = title,
-        queue = songs(*ids).toMutableList(),
-        shuffleOrder = ids.indices.toMutableList(),
-        queuePos = queuePos,
-        lastSongPos = SAVED_POSITION_MS,
-        index = id.toInt() - 1,
-    )
+    private fun storedQueue(id: Long, title: String, vararg ids: String, queuePos: Int = 0): QueueSnapshot {
+        val entries = songs(*ids).map { QueueEntry(it) }
+        return QueueSnapshot(
+            id = id,
+            title = title,
+            entries = entries,
+            shuffleOrder = ids.indices.toList(),
+            shuffled = false,
+            selectedEntryId = entries.getOrNull(queuePos)?.entryId,
+            selectedIndex = queuePos,
+            lastSongPos = SAVED_POSITION_MS,
+            playlistId = null,
+            index = id.toInt() - 1,
+        )
+    }
 
     /** Creates a board from stored queues, as the service does at startup. */
-    private fun storedBoard(vararg queues: MultiQueueObject) =
-        QueueBoard(host, queues = queues.toMutableList(), maxQueues = 5, storedQueuesLoaded = true, random = Random(1))
+    private fun storedBoard(vararg queues: QueueSnapshot) =
+        QueueBoard(host, queues = queues.toList(), maxQueues = 5, storedQueuesLoaded = true, random = Random(1))
 
     /** Makes A, C, B the queue order with B selected. */
     private fun selectLastOfThreeQueues() {
         board.addQueue("A", songs("a"))
         board.addQueue("B", songs("b"))
         board.addQueue("C", songs("c"))
-        board.setCurrQueue(queueTitled("B"))
+        board.setCurrQueue(queueTitled("B").id)
         assertEquals(listOf("A", "C", "B"), board.getAllQueues().map { it.title })
     }
 
@@ -432,16 +440,16 @@ class QueueBoardQueueSwitchTest {
         }
         return QueueBoard(
             FakeQueueBoardHost(database, persistQueues = false),
-            queues = queues.mapTo(ArrayList()) { it.toQueueObject() },
+            queues = queues,
             maxQueues = 5,
             storedQueuesLoaded = true,
         )
     }
 
-    private fun assertSameQueue(expected: MultiQueueObject, actual: MultiQueueObject) {
+    private fun assertSameQueue(expected: QueueSnapshot, actual: QueueSnapshot) {
         assertEquals(expected.ids(), actual.ids())
         assertEquals(expected.shuffled, actual.shuffled)
-        assertEquals(expected.getQueuePosShuffled(), actual.getQueuePosShuffled())
+        assertEquals(expected.queuePosShuffled(), actual.queuePosShuffled())
         assertEquals(expected.selectedId(), actual.selectedId())
     }
 
