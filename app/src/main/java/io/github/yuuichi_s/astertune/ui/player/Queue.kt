@@ -927,17 +927,10 @@ fun BoxScope.QueueContent(
                                             } else {
                                                 coroutineScope.launch(Dispatchers.Main) {
                                                     if (detachedHead) {
-                                                        detachedQueueId?.let { playerConnection.service.selectQueueSong(it, queueIndex) }
-                                                    } else {
-                                                        val playerIndex = playerConnection.service.playerIndexOfEntry(window.entryId) ?: return@launch
-                                                        if (playerIndex == currentWindowIndex) {
-                                                            playerConnection.player.togglePlayPause()
-                                                            return@launch
-                                                        }
-                                                        playerConnection.player.seekToDefaultPosition(playerIndex)
+                                                        detachedQueueId?.let { playerConnection.service.playQueueSong(it, queueIndex) }
+                                                    } else if (!playerConnection.service.playCurrentQueueEntry(window.entryId, currentWindowIndex)) {
+                                                        return@launch
                                                     }
-                                                    playerConnection.player.prepare() // else cannot click to play after auto-skip onError stop
-                                                    playerConnection.player.playWhenReady = true
                                                     exitDetachHead()
                                                 }
                                             }
