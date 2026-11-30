@@ -884,7 +884,8 @@ private fun MultiQueueObject.write(s: QueueSnapshot) {
     index = s.index
 }
 
-private fun QueueSnapshot.toQueueObject() = MultiQueueObject(
+/** Returns a new queue object with every value of this snapshot, including the entry IDs. */
+fun QueueSnapshot.toQueueObject() = MultiQueueObject(
     id = id,
     title = title,
     entries = entries.toMutableList(),

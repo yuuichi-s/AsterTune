@@ -1096,7 +1096,7 @@ class MusicService : MediaLibraryService(),
             // Read the queues only after pending edits have reached the database.
             queueBoard.value.flushDatabaseWrites()
             val (readQueues, repairedIds, currentQueueId, firstQueueIndex) = database.readQueue(maxQueues)
-            val storedQueues = readQueues.toMutableList()
+            val storedQueues = readQueues.mapTo(ArrayList()) { it.toQueueObject() }
 
             // Checking and replacing run together on the main thread, where the queues are edited.
             val done = withContext(Dispatchers.Main.immediate) {

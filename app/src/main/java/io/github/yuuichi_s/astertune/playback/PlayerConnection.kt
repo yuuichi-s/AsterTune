@@ -137,7 +137,7 @@ class PlayerConnection(
         repeatMode.value = player.repeatMode
 
         scope.launch {
-            mediaMetadata.value = player.currentMetadata ?: database.getResumptionQueue()?.getCurrentSong()
+            mediaMetadata.value = player.currentMetadata ?: database.getResumptionQueue()?.currentSong()
         }
     }
 

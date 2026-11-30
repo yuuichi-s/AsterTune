@@ -104,14 +104,15 @@ class MediaLibrarySessionCallback @Inject constructor(
     ): ListenableFuture<MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
         // TODO: when this is stable, change to debug
         Log.i(TAG, "onPlaybackResumption() called. isForPlayback = $isForPlayback")
-        val q = database.getResumptionQueue()
-        if (q == null) {
+        val stored = database.getResumptionQueue()
+        if (stored == null) {
             Log.w(TAG, "No resumption queue data. Loading empty list")
             return@future MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
         }
-        q.repairPosition()
-        Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.queue.size}, queue name = ${q.title}, " +
-                "queuePosShuffled = ${q.getQueuePosShuffled()}, lastSongPos = ${q.lastSongPos},")
+        val q = QueueReducer.repairPosition(stored)
+        val queuePosShuffled = q.currentPlaybackPos ?: 0
+        Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.size}, queue name = ${q.title}, " +
+                "queuePosShuffled = $queuePosShuffled, lastSongPos = ${q.lastSongPos},")
 
        if (isForPlayback) {
            // Play the open queue, so that the player's items carry its entries.
@@ -126,14 +127,14 @@ class MediaLibrarySessionCallback @Inject constructor(
                return@future resumed
            }
            return@future MediaItemsWithStartPosition(
-               q.getCurrentQueueShuffled().map { it.toMediaItem() },
-               q.getQueuePosShuffled(),
+               q.playbackEntries().map { it.song.toMediaItem() },
+               queuePosShuffled,
                q.lastSongPos
            )
        } else {
            return@future MediaItemsWithStartPosition(
-               listOf(q.getCurrentSong()!!.toMediaItem()),
-               q.getQueuePosShuffled(),
+               listOf(q.currentSong()!!.toMediaItem()),
+               queuePosShuffled,
                q.lastSongPos
            )
        }
