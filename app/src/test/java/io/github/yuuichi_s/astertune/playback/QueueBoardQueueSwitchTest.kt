@@ -432,7 +432,7 @@ class QueueBoardQueueSwitchTest {
         }
         return QueueBoard(
             FakeQueueBoardHost(database, persistQueues = false),
-            queues = queues.toMutableList(),
+            queues = queues.mapTo(ArrayList()) { it.toQueueObject() },
             maxQueues = 5,
             storedQueuesLoaded = true,
         )
