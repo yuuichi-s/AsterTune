@@ -28,10 +28,12 @@ data class QueueState(
  * A queue at one point in time.
  *
  * @param entries Songs of the queue in their original order
- * @param playOrder Entry IDs of [entries] in playback order
- * @param currentEntryId Entry ID of the current song, or null when the queue points at no song
- * @param currentPlaybackPos Playback position recorded for the current song, or null when the
- *     queue points at no song
+ * @param shuffleOrder Position of each entry of [entries] in the shuffled order. Values can
+ *     repeat or have gaps. Entries with the same value play in their original order.
+ * @param selectedEntryId Entry ID of the selected song. Null means the selection is stored as
+ *     the index [selectedIndex].
+ * @param selectedIndex Index of the song when it was selected. It is the position while
+ *     [selectedEntryId] is null, and can be outside [entries].
  * @param lastSongPos Saved playback position of the current song
  * @param playlistId Song ID to continue the queue from, or null for no continuation
  * @param index Position of the queue in the queue list, as saved
@@ -40,10 +42,10 @@ data class QueueSnapshot(
     val id: Long,
     val title: String,
     val entries: List<QueueEntry>,
-    val playOrder: List<Long>,
+    val shuffleOrder: List<Int>,
     val shuffled: Boolean,
-    val currentEntryId: Long?,
-    val currentPlaybackPos: Int?,
+    val selectedEntryId: Long?,
+    val selectedIndex: Int,
     val lastSongPos: Long,
     val playlistId: String?,
     val index: Int,
@@ -51,19 +53,37 @@ data class QueueSnapshot(
     val size: Int
         get() = entries.size
 
+    /** Index of the current song in [entries]. Can be outside [entries]. */
+    val queuePos: Int by lazy {
+        if (selectedEntryId == null) selectedIndex else entries.indexOfFirst { it.entryId == selectedEntryId }
+    }
+
+    /** Indices of [entries] in playback order. */
+    val playbackOrder: List<Int> by lazy {
+        if (shuffled) entries.indices.sortedBy { shuffleOrder[it] } else entries.indices.toList()
+    }
+
+    /** Entry IDs of [entries] in playback order. */
+    val playOrder: List<Long> by lazy { playbackOrder.map { entries[it].entryId } }
+
+    /** Entry ID of the current song, or null when [queuePos] is outside [entries]. */
+    val currentEntryId: Long?
+        get() = entries.getOrNull(queuePos)?.entryId
+
+    /** Position of the current song in playback order, or null when [queuePos] is outside [entries]. */
+    val currentPlaybackPos: Int?
+        get() = queuePos.takeIf { it in entries.indices }?.let { if (shuffled) shuffleOrder[it] else it }
+
     /** Total duration of the songs in seconds. */
     val duration: Int
         get() = entries.sumOf { it.song.duration }
 
     /** Returns [entries] in playback order. */
-    fun playbackEntries(): List<QueueEntry> {
-        val byId = entries.associateBy { it.entryId }
-        return playOrder.map { byId.getValue(it) }
-    }
+    fun playbackEntries(): List<QueueEntry> = playbackOrder.map { entries[it] }
 
     /** Returns the current song if it has [mediaId], or else the first song with [mediaId]. */
     fun findSong(mediaId: String): MediaMetadata? {
-        val current = entries.firstOrNull { it.entryId == currentEntryId }?.song
+        val current = entries.getOrNull(queuePos)?.song
         if (current?.id == mediaId) return current
         return entries.firstOrNull { it.song.id == mediaId }?.song
     }

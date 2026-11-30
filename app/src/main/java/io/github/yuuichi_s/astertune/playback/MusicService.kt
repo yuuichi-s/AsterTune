@@ -999,7 +999,7 @@ class MusicService : MediaLibraryService(),
      */
     fun selectQueueSong(queueId: Long, index: Int) {
         val queue = openQueue(queueId) ?: return
-        queue.setCurrentQueuePos(index)
+        queueBoard.value.selectSong(queue, index)
         queueBoard.value.setCurrQueue(queue, false)
     }
 
