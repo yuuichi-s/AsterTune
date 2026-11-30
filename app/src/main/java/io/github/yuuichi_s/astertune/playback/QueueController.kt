@@ -45,7 +45,7 @@ class QueueController(
                 delta = false,
                 startIndex = command.startIndex
             )
-            queue?.let { board.selectQueue(it.id) }
+            queue?.let { board.moveQueueToEnd(it.id) }
             queue
         }
 
@@ -141,6 +141,16 @@ class QueueController(
         is QueueCommand.RenameQueue -> board.renameQueue(command.queueId, command.name)
 
         is QueueCommand.RepairPosition -> board.repairPosition(command.queueId)
+
+        is QueueCommand.SelectQueueOfEntries -> {
+            val queue = board.queueState.queues.firstOrNull { q ->
+                q.playbackEntries().map { it.entryId } == command.entryIds
+            }
+            queue?.let {
+                board.makeCurrent(it.id)
+                board.queue(it.id)
+            }
+        }
 
         is QueueCommand.SelectSong -> {
             if (board.queue(command.queueId) != null) {

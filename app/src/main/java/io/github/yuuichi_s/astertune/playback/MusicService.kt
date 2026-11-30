@@ -458,7 +458,11 @@ class MusicService : MediaLibraryService(),
             toggleLibrary = ::toggleLibrary
         }
 
-        mediaSession = MediaLibrarySession.Builder(this, player, mediaLibrarySessionCallback)
+        mediaSession = MediaLibrarySession.Builder(
+            this,
+            SessionPlayer(player, ::selectSessionQueue),
+            mediaLibrarySessionCallback
+        )
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this,
@@ -899,24 +903,33 @@ class MusicService : MediaLibraryService(),
 
     /**
      * Adds songs that a media controller, such as Android Auto, is about to set on the player as
-     * the queue named [title], replacing the songs of a queue with that name, and makes that
-     * queue current. Leaves the player's songs to the caller and matches the player's shuffle
-     * mode to the queue. Main thread only.
+     * the queue named [title], replacing the songs of a queue with that name, and moves that
+     * queue to the end of the queue list. The queue becomes current when the session sets its
+     * songs on the player. Main thread only.
      *
      * @param startIndex Index of the song to select
      * @return The queue, or null if [songs] has no song
      */
     suspend fun addControllerQueue(title: String, songs: List<MediaMetadata?>, startIndex: Int): QueueSnapshot? {
         if (!qbInit.value) {
-            // Selecting a queue saves the queue list, which needs the stored queues loaded.
             initQueue(loadIntoPlayer = false)
         }
         val queue = queueController.execute(QueueCommand.AddControllerQueue(title, songs, startIndex))
             ?: return null
+        return openQueue(queue.id)
+    }
+
+    /**
+     * Makes the open queue of the songs that the media session is about to set on the player
+     * current, and matches the player's shuffle mode to it. Main thread only.
+     *
+     * @param entryIds Entry IDs of the songs in order
+     */
+    private fun selectSessionQueue(entryIds: List<Long>) {
+        val queue = queueController.execute(QueueCommand.SelectQueueOfEntries(entryIds)) ?: return
         if (player.shuffleModeEnabled != queue.shuffled) {
             player.shuffleModeEnabled = queue.shuffled
         }
-        return openQueue(queue.id)
     }
 
     /**
