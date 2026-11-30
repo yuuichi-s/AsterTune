@@ -10,15 +10,14 @@
 package io.github.yuuichi_s.astertune.playback
 
 import android.util.Log
-import androidx.compose.ui.util.fastForEachIndexed
 import androidx.media3.common.C
 import io.github.yuuichi_s.astertune.constants.QUEUE_DEBUG
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.entities.QueueEntity
 import io.github.yuuichi_s.astertune.db.entities.QueueSongMap
-import io.github.yuuichi_s.astertune.extensions.move
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.models.QueueState
 import io.github.yuuichi_s.astertune.utils.reportException
 import kotlinx.collections.immutable.ImmutableList
@@ -30,8 +29,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.random.Random
 
 
@@ -72,20 +69,16 @@ class QueueBoard(
         if (maxQueues < 0) {
             maxQueues = 1
         }
-        val firstOpen = (queues.size - maxQueues).coerceAtLeast(0)
-        val currentIndex = queues.indexOfFirst { it.id == currentQueueId }
-        // The current queue takes the place of the oldest open queue.
-        val open = if (maxQueues > 0 && currentIndex in 0 until firstOpen) {
-            listOf(queues[currentIndex]) + queues.subList(firstOpen + 1, queues.size)
-        } else {
-            queues.subList(firstOpen, queues.size)
-        }
-
-        val closed = queues.filter { q -> open.none { it === q } }
-        firstQueueIndex = maxOf(minFirstQueueIndex, closed.maxOfOrNull { it.index + 1 } ?: 0)
-        masterQueues.addAll(open)
-        masterIndex = masterQueues.indexOfFirst { it.id == currentQueueId }
-            .takeIf { it >= 0 } ?: (masterQueues.size - 1)
+        val opened = QueueReducer.openQueues(
+            queues.map { it.toSnapshot(null) },
+            maxQueues,
+            minFirstQueueIndex,
+            currentQueueId,
+        )
+        firstQueueIndex = opened.firstQueueIndex
+        val objects = queues.associateBy { it.id }
+        masterQueues.addAll(opened.state.queues.map { objects.getValue(it.id) })
+        masterIndex = masterQueues.indexOfFirst { it.id == opened.state.currentQueueId }
         publish()
     }
 
@@ -116,12 +109,37 @@ class QueueBoard(
      */
 
 
+    /** Returns a copy of the open queues. */
+    private fun currentState() = QueueState(
+        queues = masterQueues.map { it.toSnapshot(null) },
+        currentQueueId = masterQueues.getOrNull(masterIndex)?.id,
+    )
+
     /**
-     * Regenerate indexes of queues to reflect their position
+     * Makes the open queues [after], keeping the object of each queue that stays open. Writes a
+     * queue only if its snapshot is not the same object as in [before].
+     *
+     * @param before The value [currentState] returned before the change
      */
-    private fun regenerateIndexes() {
-        masterQueues.fastForEachIndexed { index, q -> q.index = firstQueueIndex + index }
+    private fun apply(before: QueueState, after: QueueState) {
+        if (after === before) return
+        val objects = masterQueues.associateBy { it.id }
+        val previous = before.queues.associateBy { it.id }
+        val queues = after.queues.map { s ->
+            val q = objects[s.id] ?: return@map s.toQueueObject()
+            if (s !== previous[s.id]) q.write(s)
+            q
+        }
+        masterQueues.clear()
+        masterQueues.addAll(queues)
+        masterIndex = masterQueues.indexOfFirst { it.id == after.currentQueueId }
     }
+
+    /** Writes the result of [change] on a copy of [q] back to [q]. */
+    private inline fun update(q: MultiQueueObject, change: (QueueSnapshot) -> QueueSnapshot) =
+        q.write(change(q.toSnapshot(null)))
+
+    private fun queueWithId(id: Long) = masterQueues.first { it.id == id }
 
     /**
      * Moves a queue to the end of [masterQueues] and selects it.
@@ -149,12 +167,8 @@ class QueueBoard(
             return
         }
 
-        val item = masterQueues[index]
-        masterQueues.remove(item)
-        masterQueues.add(item)
-        masterIndex = masterQueues.size - 1
-
-        regenerateIndexes()
+        val before = currentState()
+        apply(before, QueueReducer.selectQueue(before, masterQueues[index].id, firstQueueIndex))
         saveAllQueues()
         saveCurrentQueueId()
     }
@@ -162,12 +176,14 @@ class QueueBoard(
     /**
      * Adds songs to a queue identified by [title].
      *
-     * For a non-empty [mediaList], applies the first matching case:
+     * For a non-empty [mediaList], applies the first matching case of [QueueReducer.addQueueCase]:
      * 1. No matching queue: creates a queue with the supplied songs.
-     * 2. [replace] is true: replaces the matching queue's contents.
+     * 2. [replace] is true: replaces the matching queue's contents and turns shuffle off
+     *    unless [shuffled] is true.
      * 3. [forceInsert] is false, every input song ID exists, and the sizes match:
      *    keeps the songs and updates the selected song.
-     * 4. [delta] is true: adds songs whose IDs are absent and updates the selected song.
+     * 4. [delta] is true: adds songs whose IDs are absent to the end of the playback order and
+     *    updates the selected song.
      * 5. Otherwise: appends to an existing extension queue, or extends the matching queue
      *    and adds the extension suffix to its title.
      *
@@ -200,162 +216,125 @@ class QueueBoard(
         delta: Boolean = true,
         continuationEndpoint: String? = null,
         startIndex: Int = 0
-    ): MultiQueueObject? {
-        try {
-            if (QUEUE_DEBUG)
-                Log.d(
-                    TAG,
-                    "Adding to queue \"$title\". medialist size = ${mediaList.size}. forceInsert/replace/delta/startIndex = $forceInsert/$replace/$delta/$startIndex"
-                )
+    ): MultiQueueObject? = publishing {
+        if (QUEUE_DEBUG)
+            Log.d(
+                TAG,
+                "Adding to queue \"$title\". medialist size = ${mediaList.size}. forceInsert/replace/delta/startIndex = $forceInsert/$replace/$delta/$startIndex"
+            )
 
-            if (mediaList.isEmpty()) {
-                return null
-            }
-
-            val match = masterQueues.firstOrNull { it.title == title }
-            if (match != null) {
-                // Extension queue titles end with a plus and a zero-width space (U+200B).
-                val anyExts = masterQueues.firstOrNull { it.title == match.title + " +\u200B" }
-                if (replace) {
-                    if (QUEUE_DEBUG)
-                        Log.d(TAG, "Adding to queue: Replacing all queue items")
-
-                    val songs = mediaList.withIndex().filter { it.value != null }
-                    match.replaceAll(songs.map { it.value!! }, songs.map { it.index })
-                    match.queuePos = startIndex
-                    if (shuffled) {
-                        shuffle(match, false, true)
-                        match.queuePos = match.indexOfShufflePos(0)
-                    }
-
-                    match.playlistId = continuationEndpoint
-
-                    saveQueueSongs(match)
-                    return match
-                }
-
-                val containsAll = mediaList.all { s -> match.queue.any { s?.id == it.id } }
-                if (containsAll && match.getSize() == mediaList.size && !forceInsert) {
-                    if (QUEUE_DEBUG)
-                        Log.d(TAG, "Adding to queue: jump only")
-                    // find the song in existing queue song, track the index to jump to
-                    val findSong = match.queue.firstOrNull { it.id == mediaList[startIndex]?.id }
-                    if (findSong != null) {
-                        match.queuePos = match.queue.indexOf(findSong)
-                    }
-                    if (shuffled) {
-                        shuffle(match, false, true)
-                        match.queuePos = match.indexOfShufflePos(0)
-                    }
-
-                    match.playlistId = continuationEndpoint
-
-                    saveQueue(match)
-                    return match
-                } else if (delta) {
-                    if (QUEUE_DEBUG)
-                        Log.d(TAG, "Adding to queue: delta additive")
-
-                    // add only the songs that are not already in the queue
-                    val added = mediaList.withIndex().filter { (_, s) -> s != null && match.queue.none { s.id == it.id } }
-                    match.addSongs(match.getSize(), added.map { it.value!! }, added.map { it.index })
-
-                    // find the song in existing queue song, track the index to jump to
-                    val findSong = match.queue.firstOrNull { it.id == mediaList[startIndex]?.id }
-                    if (findSong != null) {
-                        match.queuePos = match.queue.indexOf(findSong)
-                    }
-                    if (shuffled) {
-                        shuffle(match, false, true)
-                        match.queuePos = match.indexOfShufflePos(0)
-                    }
-
-                    match.playlistId = continuationEndpoint
-
-                    saveQueueSongs(match)
-                    return match
-                } else if (match.title.endsWith("+\u200B") || anyExts != null) {
-                    if (QUEUE_DEBUG)
-                        Log.d(TAG, "Adding to queue: extension queue additive")
-                    // add items to existing queue unconditionally
-                    if (anyExts != null) {
-                        addSongsToQueue(anyExts, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
-                        if (shuffled) {
-                            shuffle(anyExts, false, true)
-                            anyExts.queuePos = anyExts.indexOfShufflePos(0)
-                            anyExts.playlistId = continuationEndpoint
-                        }
-                    } else {
-                        addSongsToQueue(match, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
-                        if (shuffled) {
-                            shuffle(match, false, true)
-                            match.queuePos = match.indexOfShufflePos(0)
-                            match.playlistId = continuationEndpoint
-                        }
-                    }
-
-                    match.playlistId = continuationEndpoint
-
-                    // rewrite queue
-                    saveQueueSongs(anyExts ?: match)
-
-                    return match
-                } else { // Extend and rename the matching queue.
-                    if (QUEUE_DEBUG)
-                        Log.d(TAG, "Adding to queue: extension queue rename + extension queue additive")
-                    // add items to existing queue unconditionally
-                    addSongsToQueue(match, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
-                    if (shuffled) {
-                        shuffle(match, false, true)
-                        match.queuePos = match.indexOfShufflePos(0)
-                    }
-
-                    match.title = "${match.title} +\u200B"
-                    match.playlistId = continuationEndpoint
-
-                    // rewrite queue
-                    saveQueueSongs(match)
-
-                    return match
-                }
-            } else {
-                // add entirely new queue
-                // Precondition(s): radio queues never include local songs
-                var currentRemoved = false
-                if (masterQueues.size >= maxQueues) {
-                    val currentId = masterQueues.getOrNull(masterIndex)?.id
-                    val oldest = masterQueues.firstOrNull { it.id != currentId } ?: masterQueues.first()
-                    currentRemoved = oldest.id == currentId
-                    deleteQueue(oldest)
-                }
-                val q = ArrayList(mediaList.filterNotNull())
-
-                val newQueue = MultiQueueObject(
-                    QueueEntity.generateQueueId(),
-                    title,
-                    q,
-                    false,
-                    startIndex,
-                    -1,
-                    maxOf(firstQueueIndex, (masterQueues.maxOfOrNull { it.index } ?: -1) + 1),
-                    continuationEndpoint
-                )
-                masterQueues.add(newQueue)
+        val case = QueueReducer.addQueueCase(currentState(), title, mediaList, forceInsert, replace, delta)
+            ?: return@publishing null
+        when (case) {
+            AddQueueCase.New -> addNewQueue(title, mediaList, shuffled, continuationEndpoint, startIndex)
+            is AddQueueCase.Replace -> {
+                if (QUEUE_DEBUG)
+                    Log.d(TAG, "Adding to queue: Replacing all queue items")
+                val match = queueWithId(case.queueId)
+                update(match) { QueueReducer.replaceSongs(it, mediaList, startIndex) }
                 if (shuffled) {
-                    shuffle(masterQueues.size - 1, false, true)
-                    newQueue.queuePos = newQueue.indexOfShufflePos(0)
+                    shuffle(match, false, true)
                 }
+                update(match) { QueueReducer.withPlaylistId(it, continuationEndpoint) }
 
-                saveQueueSongs(newQueue)
-                if (currentRemoved && masterIndex !in masterQueues.indices) {
-                    masterIndex = masterQueues.indexOf(newQueue)
-                    saveCurrentQueueId()
-                }
-                return newQueue
+                saveQueueSongs(match)
+                match
             }
-        } finally {
-            publish()
+            is AddQueueCase.SelectOnly -> {
+                if (QUEUE_DEBUG)
+                    Log.d(TAG, "Adding to queue: jump only")
+                val match = queueWithId(case.queueId)
+                update(match) { QueueReducer.selectListedSong(it, mediaList, startIndex) }
+                if (shuffled) {
+                    shuffle(match, false, true)
+                }
+                update(match) { QueueReducer.withPlaylistId(it, continuationEndpoint) }
+
+                saveQueue(match)
+                match
+            }
+            is AddQueueCase.AddMissing -> {
+                if (QUEUE_DEBUG)
+                    Log.d(TAG, "Adding to queue: delta additive")
+                val match = queueWithId(case.queueId)
+                update(match) { QueueReducer.addMissingSongs(it, mediaList, startIndex) }
+                if (shuffled) {
+                    shuffle(match, false, true)
+                }
+                update(match) { QueueReducer.withPlaylistId(it, continuationEndpoint) }
+
+                saveQueueSongs(match)
+                match
+            }
+            is AddQueueCase.Append -> {
+                if (QUEUE_DEBUG)
+                    Log.d(
+                        TAG,
+                        if (case.extend) {
+                            "Adding to queue: extension queue rename + extension queue additive"
+                        } else {
+                            "Adding to queue: extension queue additive"
+                        }
+                    )
+                val match = queueWithId(case.queueId)
+                val target = queueWithId(case.targetId)
+                // add items to existing queue unconditionally
+                addSongsToQueue(target, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
+                if (shuffled) {
+                    shuffle(target, false, true)
+                    update(target) { QueueReducer.withPlaylistId(it, continuationEndpoint) }
+                }
+                if (case.extend) {
+                    update(match) { QueueReducer.toExtensionQueue(it) }
+                }
+                update(match) { QueueReducer.withPlaylistId(it, continuationEndpoint) }
+
+                // rewrite queue
+                saveQueueSongs(target)
+                match
+            }
         }
+    }
+
+    /**
+     * Case 1 of [addQueue]. Removes a queue first at the queue limit. If that was the current
+     * queue, the new queue becomes current.
+     */
+    private fun addNewQueue(
+        title: String,
+        mediaList: List<MediaMetadata?>,
+        shuffled: Boolean,
+        continuationEndpoint: String?,
+        startIndex: Int,
+    ): MultiQueueObject {
+        // Precondition(s): radio queues never include local songs
+        val toRemove = QueueReducer.queueToRemoveAtLimit(currentState(), maxQueues)
+        val currentRemoved = toRemove != null && toRemove == masterQueues.getOrNull(masterIndex)?.id
+        if (toRemove != null) {
+            deleteQueue(queueWithId(toRemove))
+        }
+
+        val id = QueueEntity.generateQueueId()
+        val before = currentState()
+        apply(
+            before,
+            QueueReducer.newQueue(before, id, title, mediaList, startIndex, continuationEndpoint, firstQueueIndex)
+        )
+        val newQueue = queueWithId(id)
+        if (shuffled) {
+            shuffle(newQueue, false, true)
+        }
+
+        saveQueueSongs(newQueue)
+        if (currentRemoved) {
+            val added = currentState()
+            val selected = QueueReducer.selectIfNoCurrent(added, id)
+            if (selected !== added) {
+                apply(added, selected)
+                saveCurrentQueueId()
+            }
+        }
+        return newQueue
     }
 
 
@@ -410,25 +389,24 @@ class QueueBoard(
      * @param item Queue
      * @param index Song index in playback order
      */
-    fun removeSong(item: MultiQueueObject, index: Int): Boolean {
-        try {
-            val currentMediaItemIndex = host.currentMediaItemIndex
-            item.repairPosition()
-            if (item.shuffled) {
-                Log.d(TAG, "Trying remove song at index: $index")
-            }
-            val (removed, ret) = QueueReducer.removeSong(item.toSnapshot(null), index, currentMediaItemIndex)
-            item.setState(removed)
-            if (item.queue.isEmpty()) {
-                deleteQueue(item)
-                return ret
-            }
-
-            saveQueueSongs(item)
-            return ret
-        } finally {
-            publish()
+    fun removeSong(item: MultiQueueObject, index: Int): Boolean = publishing {
+        val currentMediaItemIndex = host.currentMediaItemIndex
+        item.repairPosition()
+        if (item.shuffled) {
+            Log.d(TAG, "Trying remove song at index: $index")
         }
+        val before = currentState()
+        val removal = QueueReducer.removeSong(before, item.toSnapshot(null), index, currentMediaItemIndex)
+        // A caller holding the removed queue sees it empty.
+        item.setState(removal.queue)
+        if (removal.queue.entries.isEmpty()) {
+            commitDeletion(item, before, removal.state)
+            return@publishing removal.removed
+        }
+
+        apply(before, removal.state)
+        saveQueueSongs(item)
+        removal.removed
     }
 
     /**
@@ -439,31 +417,31 @@ class QueueBoard(
      * @return Number of remaining queues
      */
     fun deleteQueue(item: MultiQueueObject): Int = publishing {
+        val before = currentState()
+        commitDeletion(item, before, QueueReducer.deleteQueue(before, item.id))
+        masterQueues.size
+    }
+
+    /**
+     * Makes the open queues [after], which is [before] without the queue of [item], and deletes
+     * that queue from the database.
+     */
+    private fun commitDeletion(item: MultiQueueObject, before: QueueState, after: QueueState) {
         if (QUEUE_DEBUG)
             Log.d(TAG, "DELETING QUEUE ${item.title}")
 
-        val matchIndex = masterQueues.indexOfFirst { it.id == item.id }
-        val match = masterQueues.getOrNull(matchIndex)
-        if (match != null) {
-            val wasCurrent = matchIndex == masterIndex
-            masterQueues.removeAt(matchIndex)
-            if (masterQueues.isNotEmpty()) {
-                if (matchIndex <= masterIndex) masterIndex -= 1
-            } else {
-                masterIndex = -1
-            }
-
-            if (wasCurrent && persistQueues()) {
-                val currentId = masterQueues.getOrNull(masterIndex)?.id
-                writeToDatabase { deleteQueueAndSaveCurrent(match.id, currentId) }
-            } else {
-                writeToDatabase { deleteQueue(match.id) }
-            }
-        } else {
+        val id = item.id
+        if (before.queue(id) == null) {
             Log.w(TAG, "Cannot find queue to delete: ${item.title}")
+            return
         }
-
-        masterQueues.size
+        apply(before, after)
+        if (before.currentQueueId == id && persistQueues()) {
+            val currentId = after.currentQueueId
+            writeToDatabase { deleteQueueAndSaveCurrent(id, currentId) }
+        } else {
+            writeToDatabase { deleteQueue(id) }
+        }
     }
 
 
@@ -556,25 +534,8 @@ class QueueBoard(
      * @param toIndex Destination queue index
      */
     fun move(fromIndex: Int, toIndex: Int) = publishing {
-        // update current position only if the move will affect it
-        if (masterIndex >= min(fromIndex, toIndex) && masterIndex <= max(fromIndex, toIndex)) {
-            if (fromIndex == masterIndex) {
-                masterIndex = toIndex
-            } else if (masterIndex == toIndex) {
-                if (masterIndex < fromIndex) {
-                    masterIndex++
-                } else {
-                    masterIndex--
-                }
-            } else if (toIndex > masterIndex) {
-                masterIndex--
-            } else {
-                masterIndex++
-            }
-        }
-
-        masterQueues.move(fromIndex, toIndex)
-        regenerateIndexes()
+        val before = currentState()
+        apply(before, QueueReducer.moveQueue(before, fromIndex, toIndex, firstQueueIndex))
         saveAllQueues()
     }
 
@@ -660,16 +621,16 @@ class QueueBoard(
     }
 
     fun renameQueue(queue: MultiQueueObject, newName: String) = publishing {
-        val found = masterQueues.any { it == queue }
-        if (found) {
-            val oldIndex = masterQueues.indexOf(queue)
-            val q = masterQueues.removeAt(oldIndex)
-            val renamed = q.copy(title = newName)
-            masterQueues.add(oldIndex, renamed)
+        val index = masterQueues.indexOf(queue)
+        if (index >= 0) {
+            val oldTitle = queue.title
+            val renamed = masterQueues[index]
+            val before = currentState()
+            apply(before, QueueReducer.renameQueue(before, renamed.id, newName))
             saveQueue(renamed)
 
             if (QUEUE_DEBUG)
-                Log.d(TAG, "Renamed queue from \"${queue.title}\" to \"$newName\"")
+                Log.d(TAG, "Renamed queue from \"$oldTitle\" to \"$newName\"")
         }
     }
 
@@ -914,3 +875,24 @@ class QueueBoard(
  * Main thread only for an open queue.
  */
 fun MultiQueueObject.repairPosition() = setState(QueueReducer.repairPosition(toSnapshot(null)))
+
+/** Copies every value of [s] to this queue, which has the ID of [s]. */
+private fun MultiQueueObject.write(s: QueueSnapshot) {
+    setState(s)
+    title = s.title
+    playlistId = s.playlistId
+    index = s.index
+}
+
+private fun QueueSnapshot.toQueueObject() = MultiQueueObject(
+    id = id,
+    title = title,
+    entries = entries.toMutableList(),
+    shuffled = shuffled,
+    currentEntryId = selectedEntryId,
+    outsideQueuePos = selectedIndex,
+    lastSongPos = lastSongPos,
+    index = index,
+    playlistId = playlistId,
+    shuffleOrder = shuffleOrder.toMutableList(),
+)

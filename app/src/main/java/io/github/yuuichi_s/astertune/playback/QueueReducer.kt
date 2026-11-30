@@ -12,13 +12,258 @@ import androidx.media3.common.C
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.QueueEntry
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
+import io.github.yuuichi_s.astertune.models.QueueState
 import kotlin.random.Random
 
+/** How adding songs to the queue with a title changes the queue list, as chosen by [QueueReducer.addQueueCase]. */
+sealed interface AddQueueCase {
+    /** No queue has the title. A new queue is created. */
+    data object New : AddQueueCase
+
+    /** The songs of [queueId] are replaced. */
+    data class Replace(val queueId: Long) : AddQueueCase
+
+    /** [queueId] already has the songs. Only the selected song changes. */
+    data class SelectOnly(val queueId: Long) : AddQueueCase
+
+    /** The songs missing from [queueId] are added. */
+    data class AddMissing(val queueId: Long) : AddQueueCase
+
+    /**
+     * The songs are appended to [targetId], which is the extension queue of [queueId] or
+     * [queueId] itself.
+     *
+     * @param extend Whether [queueId] becomes an extension queue by adding the suffix to its title
+     */
+    data class Append(val queueId: Long, val targetId: Long, val extend: Boolean) : AddQueueCase
+}
+
 /**
- * Operations on the songs of a queue. Each returns the changed queue and does not touch the
+ * Operations on queues and the queue list. Each returns the changed value and does not touch the
  * player or the database.
  */
 object QueueReducer {
+
+    // Extension queue titles end with a plus and a zero-width space (U+200B).
+    private const val EXTENSION_SUFFIX = " +​"
+
+    /**
+     * Queues opened from [queues]: the current queue and the newest others, at most [maxQueues].
+     *
+     * @param queues Queues, oldest first
+     * @param currentQueueId ID of the current queue. The last open queue becomes current if no
+     *     open queue has it.
+     */
+    fun openQueues(
+        queues: List<QueueSnapshot>,
+        maxQueues: Int,
+        minFirstQueueIndex: Int,
+        currentQueueId: Long?,
+    ): OpenQueues {
+        val firstOpen = (queues.size - maxQueues).coerceAtLeast(0)
+        val currentIndex = queues.indexOfFirst { it.id == currentQueueId }
+        // The current queue takes the place of the oldest open queue.
+        val open = if (maxQueues > 0 && currentIndex in 0 until firstOpen) {
+            listOf(queues[currentIndex]) + queues.subList(firstOpen + 1, queues.size)
+        } else {
+            queues.subList(firstOpen, queues.size).toList()
+        }
+
+        val closed = queues.filter { q -> open.none { it === q } }
+        val current = open.firstOrNull { it.id == currentQueueId } ?: open.lastOrNull()
+        return OpenQueues(
+            QueueState(open, current?.id),
+            maxOf(minFirstQueueIndex, closed.maxOfOrNull { it.index + 1 } ?: 0),
+        )
+    }
+
+    /**
+     * @param firstQueueIndex Index saved for the first open queue. The other open queues follow it.
+     */
+    data class OpenQueues(val state: QueueState, val firstQueueIndex: Int)
+
+    /** Moves the queue with [id] to the end of the queue list and makes it current. */
+    fun selectQueue(state: QueueState, id: Long, firstQueueIndex: Int): QueueState {
+        val queue = state.queue(id) ?: return state
+        val queues = state.queues.filter { it.id != id } + queue
+        return QueueState(renumber(queues, firstQueueIndex), id)
+    }
+
+    /**
+     * Moves a queue in the queue list. The current queue stays current.
+     *
+     * @param fromIndex Index of the queue to move
+     * @param toIndex Destination queue index
+     */
+    fun moveQueue(state: QueueState, fromIndex: Int, toIndex: Int, firstQueueIndex: Int): QueueState {
+        val queues = state.queues.toMutableList().apply { add(toIndex, removeAt(fromIndex)) }
+        return state.copy(queues = renumber(queues, firstQueueIndex))
+    }
+
+    /**
+     * Removes the queue with [id]. If it is the current queue, the queue above it becomes
+     * current, or no queue if there is none above.
+     */
+    fun deleteQueue(state: QueueState, id: Long): QueueState {
+        val index = state.queues.indexOfFirst { it.id == id }
+        if (index < 0) return state
+        val currentIndex = state.queues.indexOfFirst { it.id == state.currentQueueId }
+        val queues = state.queues.toMutableList().apply { removeAt(index) }
+        val newCurrentIndex = if (index <= currentIndex) currentIndex - 1 else currentIndex
+        return QueueState(queues, queues.getOrNull(newCurrentIndex)?.id)
+    }
+
+    fun renameQueue(state: QueueState, id: Long, name: String): QueueState =
+        state.copy(queues = state.queues.map { if (it.id == id) it.copy(title = name) else it })
+
+    /**
+     * Removes a song as [removeSong] on a queue does. Removing the last song removes the queue as
+     * [deleteQueue] does.
+     *
+     * @param q Queue to remove the song from
+     * @return The queue list, the queue, and whether a song was removed
+     */
+    fun removeSong(state: QueueState, q: QueueSnapshot, index: Int, playingIndex: Int): SongRemoval {
+        val (queue, removed) = removeSong(q, index, playingIndex)
+        val queues = if (queue.entries.isEmpty()) {
+            deleteQueue(state, q.id)
+        } else {
+            state.copy(queues = state.queues.map { if (it.id == q.id) queue else it })
+        }
+        return SongRemoval(queues, queue, removed)
+    }
+
+    /**
+     * @param queue The queue after the removal, empty if its last song was removed
+     */
+    data class SongRemoval(val state: QueueState, val queue: QueueSnapshot, val removed: Boolean)
+
+    /**
+     * ID of the queue to remove before adding a queue to [state] with [maxQueues] open queues at
+     * most, or null below the limit. It is the oldest queue other than the current one, or the
+     * current one if it is the only queue.
+     *
+     * @throws NoSuchElementException if [state] has no queue and [maxQueues] is zero
+     */
+    fun queueToRemoveAtLimit(state: QueueState, maxQueues: Int): Long? {
+        if (state.queues.size < maxQueues) return null
+        val currentId = state.currentQueueId
+        return (state.queues.firstOrNull { it.id != currentId } ?: state.queues.first()).id
+    }
+
+    /** Makes the queue with [id] current if [state] has no current queue. */
+    fun selectIfNoCurrent(state: QueueState, id: Long): QueueState =
+        if (state.currentQueueId == null) state.copy(currentQueueId = id) else state
+
+    /**
+     * Chooses how adding [mediaList] to the queue titled [title] changes the queue list, or null for
+     * an empty [mediaList]. The first matching case applies:
+     * 1. No queue has [title]: [AddQueueCase.New].
+     * 2. [replace] is true: [AddQueueCase.Replace].
+     * 3. [forceInsert] is false, every song ID of [mediaList] is in the queue, and the sizes
+     *    match: [AddQueueCase.SelectOnly].
+     * 4. [delta] is true: [AddQueueCase.AddMissing].
+     * 5. Otherwise: [AddQueueCase.Append] to the extension queue if one exists, or else to the
+     *    queue, which becomes an extension queue unless its title already ends with the suffix.
+     */
+    fun addQueueCase(
+        state: QueueState,
+        title: String,
+        mediaList: List<MediaMetadata?>,
+        forceInsert: Boolean,
+        replace: Boolean,
+        delta: Boolean,
+    ): AddQueueCase? {
+        if (mediaList.isEmpty()) return null
+        val match = state.queues.firstOrNull { it.title == title } ?: return AddQueueCase.New
+        val extension = state.queues.firstOrNull { it.title == match.title + EXTENSION_SUFFIX }
+        val containsAll = mediaList.all { s -> match.entries.any { s?.id == it.song.id } }
+        return when {
+            replace -> AddQueueCase.Replace(match.id)
+            containsAll && match.size == mediaList.size && !forceInsert -> AddQueueCase.SelectOnly(match.id)
+            delta -> AddQueueCase.AddMissing(match.id)
+            extension != null -> AddQueueCase.Append(match.id, extension.id, extend = false)
+            match.title.endsWith("+​") -> AddQueueCase.Append(match.id, match.id, extend = false)
+            else -> AddQueueCase.Append(match.id, match.id, extend = true)
+        }
+    }
+
+    /**
+     * Adds a queue of the songs of [mediaList] to the end of the queue list. The current queue
+     * does not change.
+     *
+     * @param mediaList Songs of the queue; null entries are omitted
+     * @param startIndex Index of the song to select
+     */
+    fun newQueue(
+        state: QueueState,
+        id: Long,
+        title: String,
+        mediaList: List<MediaMetadata?>,
+        startIndex: Int,
+        playlistId: String?,
+        firstQueueIndex: Int,
+    ): QueueState {
+        val entries = mediaList.filterNotNull().map { QueueEntry(it) }
+        val queue = QueueSnapshot(
+            id = id,
+            title = title,
+            entries = entries,
+            shuffleOrder = List(entries.size) { it },
+            shuffled = false,
+            selectedEntryId = null,
+            selectedIndex = -1,
+            lastSongPos = -1,
+            playlistId = playlistId,
+            index = maxOf(firstQueueIndex, (state.queues.maxOfOrNull { it.index } ?: -1) + 1),
+        ).withQueuePos(startIndex)
+        return state.copy(queues = state.queues + queue)
+    }
+
+    /**
+     * Replaces the songs with those of [mediaList] and turns shuffle off.
+     *
+     * @param mediaList Songs; null entries are omitted
+     * @param startIndex Index of the song to select
+     */
+    fun replaceSongs(q: QueueSnapshot, mediaList: List<MediaMetadata?>, startIndex: Int): QueueSnapshot {
+        val songs = mediaList.withIndex().filter { it.value != null }
+        return q.copy(
+            entries = songs.map { QueueEntry(it.value!!) },
+            shuffleOrder = songs.map { it.index },
+            shuffled = false,
+        ).withQueuePos(startIndex)
+    }
+
+    /**
+     * Selects the first song with the ID of the song of [mediaList] at [startIndex], if any.
+     *
+     * @throws IndexOutOfBoundsException if [startIndex] is outside [mediaList]
+     */
+    fun selectListedSong(q: QueueSnapshot, mediaList: List<MediaMetadata?>, startIndex: Int): QueueSnapshot {
+        val id = mediaList[startIndex]?.id
+        val index = q.entries.indexOfFirst { it.song.id == id }
+        return if (index >= 0) q.withQueuePos(index) else q
+    }
+
+    /**
+     * Adds the songs of [mediaList] whose IDs are not in the queue to the end of the playback
+     * order, then selects a song as [selectListedSong] does.
+     */
+    fun addMissingSongs(q: QueueSnapshot, mediaList: List<MediaMetadata?>, startIndex: Int): QueueSnapshot {
+        val missing = mediaList.filterNotNull().filter { s -> q.entries.none { s.id == it.song.id } }
+        return selectListedSong(addSongs(q, q.size, missing), mediaList, startIndex)
+    }
+
+    /** Makes the queue an extension queue by adding the suffix to its title. */
+    fun toExtensionQueue(q: QueueSnapshot): QueueSnapshot = q.copy(title = q.title + EXTENSION_SUFFIX)
+
+    /** @param playlistId Song ID to continue the queue from, or null for no continuation */
+    fun withPlaylistId(q: QueueSnapshot, playlistId: String?): QueueSnapshot = q.copy(playlistId = playlistId)
+
+    /** Sets the index of each of [queues] to its position after [firstQueueIndex]. */
+    private fun renumber(queues: List<QueueSnapshot>, firstQueueIndex: Int) =
+        queues.mapIndexed { i, q -> if (q.index == firstQueueIndex + i) q else q.copy(index = firstQueueIndex + i) }
 
     /** If the position of [q] is outside the queue, selects the first song and turns shuffle off. */
     fun repairPosition(q: QueueSnapshot): QueueSnapshot {
