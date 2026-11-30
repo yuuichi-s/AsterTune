@@ -36,7 +36,7 @@ import kotlin.random.Random
  * Opens at most [maxQueues] of the given queues, keeping the current queue and the newest
  * others. The current queue is the one with `currentQueueId`, or the last queue if none matches.
  *
- * Writes the open queues to [state] each time they change.
+ * Writes the open queues to [state] each time they change, or once at the end of a [batch].
  */
 class QueueBoard(
     private val host: QueueBoardHost,
@@ -61,6 +61,9 @@ class QueueBoard(
     // Base index for renumbering and saving queues.
     val firstQueueIndex: Int
 
+    // Main thread only.
+    private var batchDepth = 0
+
     init {
         if (maxQueues < 0) {
             maxQueues = 1
@@ -78,14 +81,32 @@ class QueueBoard(
 
 
     /**
-     * Makes [new] the open queues and writes them to [state]. Each queue equal to the one with
-     * its ID in [state] is replaced by that one. Main thread only.
+     * Makes [new] the open queues and, outside a [batch], writes them to [state]. Each queue
+     * equal to the one with its ID in [state] is replaced by that one. Main thread only.
      */
     private fun replace(new: QueueState) {
         val previous = state.value.queues.associateBy { it.id }
         val queues = new.queues.map { q -> previous[q.id]?.takeIf { it == q } ?: q }
         queueState = QueueState(queues, new.currentQueueId)
-        state.value = queueState
+        if (batchDepth == 0) {
+            state.value = queueState
+        }
+    }
+
+    /**
+     * Runs [block] and writes the open queues to [state] once when the outermost call ends,
+     * instead of at each change. Main thread only.
+     */
+    fun <T> batch(block: () -> T): T {
+        batchDepth++
+        try {
+            return block()
+        } finally {
+            batchDepth--
+            if (batchDepth == 0) {
+                state.value = queueState
+            }
+        }
     }
 
     /** Replaces the open queue with [id] by the result of [change]. Does nothing if none is open. */
