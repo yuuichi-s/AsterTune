@@ -81,6 +81,9 @@ data class QueueSnapshot(
     /** Returns [entries] in playback order. */
     fun playbackEntries(): List<QueueEntry> = playbackOrder.map { entries[it] }
 
+    /** Returns the current song, or the first song when [queuePos] is outside [entries]. */
+    fun currentSong(): MediaMetadata? = entries.getOrNull(queuePos.takeIf { it in entries.indices } ?: 0)?.song
+
     /** Returns the current song if it has [mediaId], or else the first song with [mediaId]. */
     fun findSong(mediaId: String): MediaMetadata? {
         val current = entries.getOrNull(queuePos)?.song

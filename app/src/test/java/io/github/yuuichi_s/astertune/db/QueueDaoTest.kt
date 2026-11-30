@@ -55,11 +55,11 @@ class QueueDaoTest {
         assertEquals(listOf(2L), openQueues.map { it.id })
         assertEquals("renamed", openQueues.single().title)
         assertEquals(5, openQueues.single().index)
-        assertEquals(listOf("song2"), openQueues.single().queue.map { it.id })
+        assertEquals(listOf("song2"), openQueues.single().entries.map { it.song.id })
 
         val expandedQueues = database.readQueue(maxQueues = 2).queues
         assertEquals(listOf(1L, 2L), expandedQueues.map { it.id })
-        assertEquals(listOf(listOf("song1"), listOf("song2")), expandedQueues.map { q -> q.queue.map { it.id } })
+        assertEquals(listOf(listOf("song1"), listOf("song2")), expandedQueues.map { q -> q.entries.map { it.song.id } })
     }
 
     @Test
@@ -120,12 +120,12 @@ class QueueDaoTest {
         assertEquals("saved queue", queue.title)
         assertEquals(7, queue.index)
         assertEquals("playlist", queue.playlistId)
-        assertEquals(listOf("song_a", "song_b", "song_c"), queue.queue.map { it.id })
+        assertEquals(listOf("song_a", "song_b", "song_c"), queue.entries.map { it.song.id })
         assertEquals(listOf(2, 0, 1), queue.shuffleOrder)
         assertEquals(true, queue.shuffled)
-        assertEquals(listOf("song_b", "song_c", "song_a"), queue.getCurrentQueueShuffled().map { it.id })
+        assertEquals(listOf("song_b", "song_c", "song_a"), queue.playbackEntries().map { it.song.id })
         assertEquals(1, queue.queuePos)
-        assertEquals("song_b", queue.getCurrentSong()?.id)
+        assertEquals("song_b", queue.currentSong()?.id)
         assertEquals(123_456L, queue.lastSongPos)
     }
 
