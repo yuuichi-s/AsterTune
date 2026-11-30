@@ -9,24 +9,29 @@
 package io.github.yuuichi_s.astertune.playback
 
 import io.github.yuuichi_s.astertune.models.MediaMetadata
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 
 /**
  * A change to the open queues, applied by [QueueController]. Indexes are in playback order.
  */
 sealed interface QueueCommand<R> {
-    /**
-     * Adds [songs] at [index] of the current queue and loads that queue into the player.
-     * The result is whether there was a current queue to add to.
-     */
+    /** Also loads the queue into the player. The result is whether there was a current queue. */
     data class AddToCurrentQueue(val index: Int, val songs: List<MediaMetadata>) : QueueCommand<Boolean>
 
     /**
-     * Adds [songs] to the queue named [queueName], creating it if none matches, and loads that
-     * queue into the player.
+     * Replaces the songs of the queue named [title], creating it if none matches, and makes it
+     * current without loading it into the player.
      */
+    data class AddControllerQueue(
+        val title: String,
+        val songs: List<MediaMetadata?>,
+        val startIndex: Int,
+    ) : QueueCommand<QueueSnapshot?>
+
+    /** Creates the queue if none matches, and loads the queue into the player. */
     data class AddToQueueByName(val queueName: String, val songs: List<MediaMetadata>) : QueueCommand<Unit>
 
-    /** Adds [songs] to the end of the queue with [queueId] and loads it into the player. */
+    /** Also loads the queue into the player. */
     data class AppendSongs(val queueId: Long, val songs: List<MediaMetadata>) : QueueCommand<Unit>
 
     /** Saves what [closing] holds before the player is closed. */
@@ -43,17 +48,36 @@ sealed interface QueueCommand<R> {
     ) : QueueCommand<Unit>
 
     /**
-     * Deletes the queue with [queueId]. If it was the current queue or the only one, loads the
-     * queue above it into the player, or does what [Close] does if there is none. The result is
-     * whether the caller has to close the player.
+     * If the deleted queue was the current queue or the only one, loads the queue above it into
+     * the player, or does what [Close] does if there is none. The result is whether the caller
+     * has to close the player.
      */
-    data class DeleteQueue(val queueId: Long, val closing: Closing) : QueueCommand<Boolean>
+    data class DeleteQueue(val queueId: Long, val closing: Closing, val start: Start) : QueueCommand<Boolean>
 
-    /** Moves a queue in the queue list. The current queue stays current. */
+    data class LoadCurrentQueue(val start: Start) : QueueCommand<Unit>
+
+    /** Also makes the queue current. The result is false if the queue is not open. */
+    data class LoadQueue(val queueId: Long, val start: Start) : QueueCommand<Boolean>
+
     data class MoveQueue(val fromIndex: Int, val toIndex: Int) : QueueCommand<Unit>
 
     /** Moves a song of the current queue. */
     data class MoveSong(val fromIndex: Int, val toIndex: Int) : QueueCommand<Unit>
+
+    /**
+     * Adds [songs] to the queue named [title] as [QueueBoard.addQueue] does, then loads that
+     * queue into the player if [load] allows.
+     */
+    data class PlayQueue(
+        val title: String,
+        val songs: List<MediaMetadata>,
+        val shuffled: Boolean,
+        val replace: Boolean,
+        val startIndex: Int,
+        val continuationEndpoint: String?,
+        val load: Load,
+        val start: Start,
+    ) : QueueCommand<QueueSnapshot?>
 
     /**
      * Removes the song at [index] of the current queue. Removes nothing when [index] is null or
@@ -64,34 +88,53 @@ sealed interface QueueCommand<R> {
         val index: Int?,
         val playerSongCount: Int,
         val closing: Closing,
+        val start: Start,
     ) : QueueCommand<SongRemoval>
 
-    /** Renames the queue with [queueId]. Does nothing if the queue is not open. */
     data class RenameQueue(val queueId: Long, val name: String) : QueueCommand<Unit>
 
-    /**
-     * Selects the song at [index] of the queue with [queueId] and loads the queue into the
-     * player from the beginning of that song. Does nothing if the queue is not open.
-     */
-    data class SelectSong(val queueId: Long, val index: Int) : QueueCommand<Unit>
+    /** Does what [QueueBoard.repairPosition] does. */
+    data class RepairPosition(val queueId: Long) : QueueCommand<QueueSnapshot?>
+
+    /** Also makes the queue current and loads it into the player. */
+    data class SelectSong(val queueId: Long, val index: Int, val start: Start) : QueueCommand<Unit>
 
     /**
-     * Selects the song at [playerIndex], then shuffles or un-shuffles the current queue and
-     * loads it into the player. The result is whether there was a current queue.
+     * Selects the song at [playerIndex] before toggling, and loads the queue into the player
+     * after. The result is whether there was a current queue.
      */
     data class ToggleShuffle(val playerIndex: Int) : QueueCommand<Boolean>
 
-    enum class SongRemoval {
-        /** Nothing was removed. */
-        NOT_REMOVED,
+    /**
+     * Where the player starts a queue that a command loads into it. If the player is already
+     * playing the selected song of the queue, the song keeps playing in each case.
+     */
+    enum class Start {
+        SAVED_POSITION,
+        BEGINNING,
 
-        /** The song was removed and its queue remains. */
+        /** For a queue whose selected song the player is already playing. */
+        KEEP_PLAYING,
+    }
+
+    /** Whether [PlayQueue] loads the queue into the player. */
+    enum class Load {
+        ALWAYS,
+
+        /** Only if the queue is the current queue after it is added. */
+        IF_CURRENT,
+
+        NEVER,
+    }
+
+    enum class SongRemoval {
+        NOT_REMOVED,
         REMOVED,
 
-        /** The song was the last one, so its queue was removed and another queue was loaded. */
+        /** The last song was removed with its queue, and another queue was loaded. */
         QUEUE_REMOVED,
 
-        /** The song was the last one, so its queue was removed, and the caller has to close the player. */
+        /** The last song was removed with its queue, and the caller has to close the player. */
         CLOSE_PLAYER,
     }
 
