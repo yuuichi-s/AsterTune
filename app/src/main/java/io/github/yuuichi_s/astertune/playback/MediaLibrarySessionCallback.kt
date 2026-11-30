@@ -29,7 +29,7 @@ import io.github.yuuichi_s.astertune.extensions.metadata
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.extensions.toggleRepeatMode
 import io.github.yuuichi_s.astertune.extensions.toggleShuffleMode
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.utils.reportException
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -119,8 +119,8 @@ class MediaLibrarySessionCallback @Inject constructor(
            val resumed = withContext(Dispatchers.Main) {
                service.resumptionQueue(q.id)?.let { openQueue ->
                    val items = openQueue.toMediaItems()
-                   openQueue.repairPosition()
-                   MediaItemsWithStartPosition(items, openQueue.getQueuePosShuffled(), openQueue.lastSongPos)
+                   val repaired = service.repairQueuePosition(openQueue.id) ?: openQueue
+                   MediaItemsWithStartPosition(items, repaired.currentPlaybackPos ?: 0, repaired.lastSongPos)
                }
            }
            if (resumed != null) {
@@ -386,7 +386,7 @@ class MediaLibrarySessionCallback @Inject constructor(
         MediaItemsWithStartPosition(added?.toMediaItems() ?: queue.first, queue.second, queue.third)
     }
 
-    private fun MultiQueueObject.toMediaItems() = getCurrentEntriesShuffled().map { it.toMediaItem() }
+    private fun QueueSnapshot.toMediaItems() = playbackEntries().map { it.toMediaItem() }
 
     /**
      * Plays the songs found for a voice request [query] from the first one. A blank query plays

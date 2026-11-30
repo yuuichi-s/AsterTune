@@ -261,6 +261,9 @@ object QueueReducer {
     /** @param playlistId Song ID to continue the queue from, or null for no continuation */
     fun withPlaylistId(q: QueueSnapshot, playlistId: String?): QueueSnapshot = q.copy(playlistId = playlistId)
 
+    /** @param positionMs Saved playback position of the current song */
+    fun withLastSongPos(q: QueueSnapshot, positionMs: Long): QueueSnapshot = q.copy(lastSongPos = positionMs)
+
     /** Sets the index of each of [queues] to its position after [firstQueueIndex]. */
     private fun renumber(queues: List<QueueSnapshot>, firstQueueIndex: Int) =
         queues.mapIndexed { i, q -> if (q.index == firstQueueIndex + i) q else q.copy(index = firstQueueIndex + i) }
