@@ -125,7 +125,7 @@
     </plurals>
     <string name="scanner_progress_syncing">Sincronizando…</string>
     <string name="scanner_strict_file_name_description">Los archivos con nombres distintos, incluida la extensión, se consideran canciones diferentes aunque la información de las canciones coincida</string>
-    <string name="experimental_settings_title">Experimental</string>
+    <string name="experimental_settings_title">Ajustes experimentales</string>
     <string name="scanner_online_artist_linking">Intenta vincular los artistas de los archivos locales con los de YouTube Music</string>
     <string name="dev_settings_description">Revela ajustes avanzados adicionales destinados al uso en desarrollo</string>
     <string name="oobe_complete">AsterTune está configurado y listo para usar. ¡Explora tu música, descubre nuevas pistas y disfruta de la experiencia!</string>
@@ -227,7 +227,7 @@
     <string name="m3u_ytm_lookup">Busca en YouTube Music canciones que no se encuentran en la base de datos de la aplicación</string>
     <string name="dl_rescan_description">Comprobar la carpeta de destino y las carpetas de origen adicionales para actualizar qué canciones están descargadas.</string>
     <string name="clear_song_cache_confirm">¿Borrar toda la caché de canciones?</string>
-    <string name="oobe_downloads_title">Canciones descargadas</string>
+    <string name="oobe_downloads_title">Carpeta de descargas</string>
     <string name="oobe_local_media_subtitle">Elige las carpetas que contienen tu música. Las escanearemos en busca de canciones para importar.</string>
     <string name="lyrics_karaoke_description">Permite la sincronización palabra por palabra de las letras. Requiere compatibilidad con el formato de las letras.</string>
     <string name="dl_extra_path_description">Cargar canciones descargadas que estén fuera de la carpeta de destino.</string>
@@ -335,7 +335,6 @@
     <string name="scan_paths_already_included">Esta carpeta ya está incluida en el escaneo. Elimínala de una de las dos listas.</string>
     <string name="scan_paths_rejected_dir">No se puede seleccionar la carpeta de descargas ni sus subcarpetas</string>
     <string name="dl_select_folder">Seleccionar carpeta</string>
-
     <string name="lastfm_connect">Conectar a Last.fm</string>
     <string name="lastfm_connect_failed">No se pudo conectar a Last.fm</string>
     <string name="lastfm_open_profile">Abrir tu perfil de Last.fm</string>
