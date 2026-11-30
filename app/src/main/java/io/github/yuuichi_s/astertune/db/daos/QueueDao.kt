@@ -12,7 +12,8 @@ import io.github.yuuichi_s.astertune.db.entities.CurrentQueueEntity
 import io.github.yuuichi_s.astertune.db.entities.QueueEntity
 import io.github.yuuichi_s.astertune.db.entities.QueueSong
 import io.github.yuuichi_s.astertune.db.entities.QueueSongMap
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueEntry
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -87,10 +88,10 @@ interface QueueDao {
      * Returns the current stored queue for resuming playback.
      * Repairs indices and positions as described in [repairQueue] without changing the database.
      */
-    suspend fun getResumptionQueue(): MultiQueueObject? = withContext(Dispatchers.IO) { resumptionQueue() }
+    suspend fun getResumptionQueue(): QueueSnapshot? = withContext(Dispatchers.IO) { resumptionQueue() }
 
     @Transaction
-    fun resumptionQueue(): MultiQueueObject? {
+    fun resumptionQueue(): QueueSnapshot? {
         val loader = RepairedQueueLoader(this)
         val order = queuesInOrder().map { it.id }
         val currentId = chooseCurrentQueue(order, savedCurrentQueue()) { loader.load(it) != null }
@@ -112,28 +113,29 @@ interface QueueDao {
     }
 
     /**
-     * Builds the queue in [stored], repaired as described in [repairQueue].
+     * Builds the queue in [stored], repaired as described in [repairQueue], with a new entry for
+     * each song.
      *
      * @return the queue and whether it was repaired, or null if it has no songs
      */
-    fun toRepairedQueue(stored: StoredQueue): Pair<MultiQueueObject, Boolean>? {
+    fun toRepairedQueue(stored: StoredQueue): Pair<QueueSnapshot, Boolean>? {
         if (stored.songs.isEmpty()) return null
         val repaired = repairQueue(stored.queue, stored.maps)
         val q = repaired?.first ?: stored.queue
         // Song mappings and songs were read together in queue-index order.
         val shuffledIndices = repaired?.second?.map { it.shuffledIndex.toInt() }
-        val queue = MultiQueueObject(
+        val entries = stored.songs.map { QueueEntry(it.song.toMediaMetadata()) }
+        val queue = QueueSnapshot(
             id = q.id,
             title = q.title,
-            queue = stored.songs.mapTo(ArrayList()) { it.song.toMediaMetadata() },
+            entries = entries,
+            shuffleOrder = stored.songs.mapIndexed { i, it -> shuffledIndices?.get(i) ?: it.shuffledIndex },
             shuffled = q.shuffled,
-            queuePos = q.queuePos,
+            selectedEntryId = entries.getOrNull(q.queuePos)?.entryId,
+            selectedIndex = q.queuePos,
             lastSongPos = q.lastSongPos,
-            index = q.index,
             playlistId = q.playlistId,
-            shuffleOrder = stored.songs.mapIndexedTo(ArrayList()) { i, it ->
-                shuffledIndices?.get(i) ?: it.shuffledIndex
-            },
+            index = q.index,
         )
         return queue to (repaired != null)
     }
@@ -241,7 +243,7 @@ interface QueueDao {
  *     queues that were not opened
  */
 data class OpenQueues(
-    val queues: List<MultiQueueObject>,
+    val queues: List<QueueSnapshot>,
     val repairedIds: Set<Long>,
     val currentQueueId: Long?,
     val firstQueueIndex: Int,
@@ -249,10 +251,10 @@ data class OpenQueues(
 
 /** Loads stored queues with [QueueDao.toRepairedQueue], reading each at most once. */
 private class RepairedQueueLoader(private val dao: QueueDao) {
-    private val loaded = HashMap<Long, Pair<MultiQueueObject, Boolean>?>()
+    private val loaded = HashMap<Long, Pair<QueueSnapshot, Boolean>?>()
 
     /** Returns null for a queue that has no songs or does not exist. */
-    fun load(id: Long): Pair<MultiQueueObject, Boolean>? =
+    fun load(id: Long): Pair<QueueSnapshot, Boolean>? =
         if (id in loaded) loaded[id]
         else dao.storedQueue(id)?.let(dao::toRepairedQueue).also { loaded[id] = it }
 }
