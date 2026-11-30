@@ -18,23 +18,16 @@ sealed interface QueueCommand<R> {
     /** Also loads the queue into the player. The result is whether there was a current queue. */
     data class AddToCurrentQueue(val index: Int, val songs: List<MediaMetadata>) : QueueCommand<Boolean>
 
-    /**
-     * Replaces the songs of the queue named [title], creating it if none matches, and makes it
-     * current without loading it into the player.
-     */
     data class AddControllerQueue(
         val title: String,
         val songs: List<MediaMetadata?>,
         val startIndex: Int,
     ) : QueueCommand<QueueSnapshot?>
 
-    /** Creates the queue if none matches, and loads the queue into the player. */
     data class AddToQueueByName(val queueName: String, val songs: List<MediaMetadata>) : QueueCommand<Unit>
 
-    /** Also loads the queue into the player. */
     data class AppendSongs(val queueId: Long, val songs: List<MediaMetadata>) : QueueCommand<Unit>
 
-    /** Saves what [closing] holds before the player is closed. */
     data class Close(val closing: Closing) : QueueCommand<Unit>
 
     /**
@@ -95,6 +88,8 @@ sealed interface QueueCommand<R> {
 
     /** Does what [QueueBoard.repairPosition] does. */
     data class RepairPosition(val queueId: Long) : QueueCommand<QueueSnapshot?>
+
+    data class SelectQueueOfEntries(val entryIds: List<Long>) : QueueCommand<QueueSnapshot?>
 
     /** Also makes the queue current and loads it into the player. */
     data class SelectSong(val queueId: Long, val index: Int, val start: Start) : QueueCommand<Unit>
