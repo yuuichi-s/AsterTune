@@ -42,14 +42,36 @@ class QueueController(
             queue != null
         }
 
+        is QueueCommand.AddToQueueByName -> {
+            val queue = board.addQueue(command.queueName, command.songs, forceInsert = true, delta = false)
+            queue?.let { board.setCurrQueue(it.id) }
+            Unit
+        }
+
         is QueueCommand.AppendSongs ->
             board.addSongsToQueue(command.queueId, Int.MAX_VALUE, command.songs)
+
+        is QueueCommand.Close -> saveForClosing(board, command.closing)
 
         is QueueCommand.ContinueQueue -> {
             board.setPlaylistId(command.queueId, command.playlistId)
             command.songs?.let { board.enqueueEnd(it) }
             Unit
         }
+
+        is QueueCommand.DeleteQueue -> {
+            val before = board.queueState
+            if (before.queue(command.queueId) == null) {
+                false
+            } else {
+                board.deleteQueue(command.queueId)
+                val currentRemoved = before.currentQueueId == command.queueId ||
+                        board.queueState.queues.isEmpty()
+                currentRemoved && loadNewCurrentQueue(board, command.closing)
+            }
+        }
+
+        is QueueCommand.MoveQueue -> board.move(command.fromIndex, command.toIndex)
 
         is QueueCommand.MoveSong -> {
             board.moveSong(command.fromIndex, command.toIndex)
@@ -62,10 +84,13 @@ class QueueController(
             when {
                 queue == null || queue.size != command.playerSongCount || index == null -> SongRemoval.NOT_REMOVED
                 !board.removeCurrentQueueSong(index) -> SongRemoval.NOT_REMOVED
-                board.queue(queue.id) == null -> SongRemoval.QUEUE_REMOVED
-                else -> SongRemoval.REMOVED
+                board.queue(queue.id) != null -> SongRemoval.REMOVED
+                loadNewCurrentQueue(board, command.closing) -> SongRemoval.CLOSE_PLAYER
+                else -> SongRemoval.QUEUE_REMOVED
             }
         }
+
+        is QueueCommand.RenameQueue -> board.renameQueue(command.queueId, command.name)
 
         is QueueCommand.SelectSong -> {
             if (board.queue(command.queueId) != null) {
@@ -89,4 +114,26 @@ class QueueController(
             queue != null
         }
     } as R
+
+    /**
+     * Call after the current queue has been removed. Loads the new current queue into the
+     * player, or does what [QueueCommand.Close] does if there is none.
+     *
+     * @return Whether the caller has to close the player
+     */
+    private fun loadNewCurrentQueue(board: QueueBoard, closing: QueueCommand.Closing): Boolean {
+        if (board.queueState.currentQueue != null) {
+            board.setCurrQueue()
+            return false
+        }
+        saveForClosing(board, closing)
+        return true
+    }
+
+    private fun saveForClosing(board: QueueBoard, closing: QueueCommand.Closing) {
+        board.recordSongPosition(closing.songId, closing.positionMs)
+        if (closing.saveQueues) {
+            board.saveAllQueues()
+        }
+    }
 }
