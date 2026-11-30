@@ -886,13 +886,8 @@ class MusicService : MediaLibraryService(),
      * Adds songs to the queue named [queueName], creating it if none matches, and makes that
      * queue current. Used by the "Add to queue" dialog. Main thread only.
      */
-    fun addToQueueByName(queueName: String, songs: List<MediaMetadata>) {
-        val board = queueBoard.value
-        val queue = board.addQueue(queueName, songs, forceInsert = true, delta = false)
-        queue?.let {
-            board.setCurrQueue(it.id)
-        }
-    }
+    fun addToQueueByName(queueName: String, songs: List<MediaMetadata>) =
+        queueController.execute(QueueCommand.AddToQueueByName(queueName, songs))
 
     /**
      * Adds songs that a media controller, such as Android Auto, is about to set on the player as
@@ -965,24 +960,28 @@ class MusicService : MediaLibraryService(),
     private fun openQueue(queueId: Long) = queueBoard.value.queue(queueId)
 
     /**
-     * Deletes the queue with [queueId] as [QueueBoard.deleteQueue] does. Leaves the player
-     * unchanged.
+     * Deletes the queue with [queueId] as [QueueCommand.DeleteQueue] does, and closes the player
+     * if needed.
      * Main thread only.
      *
-     * @return Number of remaining queues
+     * @return Whether the player was closed
      */
-    fun deleteQueue(queueId: Long): Int {
-        openQueue(queueId) ?: return queueBoard.value.queueState.queues.size
-        return queueBoard.value.deleteQueue(queueId)
+    fun deleteQueue(queueId: Long): Boolean {
+        val closing = closingState()
+        val close = queueController.execute(QueueCommand.DeleteQueue(queueId, closing))
+        if (close) {
+            stopQueueWork()
+            finishClosingPlayer(closing)
+        }
+        return close
     }
 
     /**
      * Moves a queue in the queue list. The current queue stays current.
      * Main thread only.
      */
-    fun moveQueue(fromIndex: Int, toIndex: Int) {
-        queueBoard.value.move(fromIndex, toIndex)
-    }
+    fun moveQueue(fromIndex: Int, toIndex: Int) =
+        queueController.execute(QueueCommand.MoveQueue(fromIndex, toIndex))
 
     /**
      * Makes the queue with [queueId] current and plays it from its selected song. Does nothing
@@ -1011,10 +1010,8 @@ class MusicService : MediaLibraryService(),
      * Renames the queue with [queueId] and saves it. Does nothing if the queue is not open.
      * Main thread only.
      */
-    fun renameQueue(queueId: Long, name: String) {
-        openQueue(queueId) ?: return
-        queueBoard.value.renameQueue(queueId, name)
-    }
+    fun renameQueue(queueId: Long, name: String) =
+        queueController.execute(QueueCommand.RenameQueue(queueId, name))
 
     /**
      * Shuffles or un-shuffles the current queue, keeping the player's current song, and loads
@@ -1026,7 +1023,7 @@ class MusicService : MediaLibraryService(),
         }
     }
 
-    // Main thread only. Advances when initQueue() starts or deInitQueue() runs, so that an
+    // Main thread only. Advances when initQueue() starts or stopQueueWork() runs, so that an
     // earlier initQueue() does not apply its result.
     private var queueInitGeneration = 0
 
@@ -1050,7 +1047,7 @@ class MusicService : MediaLibraryService(),
     // Main thread only.
     private var appendLaterJob: Job? = null
 
-    // deInitQueue() call count.
+    // stopQueueWork() call count.
     // Written on the main thread. Read by playQueue() from any thread.
     @Volatile
     private var dismissCount = 0
@@ -1059,7 +1056,8 @@ class MusicService : MediaLibraryService(),
      * Reloads the queue list up to the configured limit.
      * Uses stored queues when persistence is enabled, otherwise in-memory queues.
      * Updates the player when songs have been removed from its active queue.
-     * A current queue that lost all its songs is handled as in [onCurrentQueueRemoved].
+     * A current queue that lost all its songs is replaced by the queue above it, or the player
+     * is closed if there is none.
      * A dismissed player stays hidden unless its playlist matches an open queue.
      *
      * @param loadIntoPlayer Whether to load the current queue into an empty player that is not
@@ -1226,17 +1224,7 @@ class MusicService : MediaLibraryService(),
         qbInit.value = true
     }
 
-    /**
-     * Marks queues uninitialized and saves the player's dismissed state.
-     * The caller clears the player.
-     * Main thread only.
-     */
-    fun dismissQueue() {
-        deInitQueue()
-        setQueueDismissed(true)
-    }
-
-    /** Emits when [closePlayer] closes the player. */
+    /** Emits when the player is closed. */
     val playerClosed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     /**
@@ -1245,7 +1233,20 @@ class MusicService : MediaLibraryService(),
      */
     fun closePlayer() {
         // Save the queues while the player still holds the song and its position.
-        dismissQueue()
+        val closing = closingState()
+        stopQueueWork()
+        queueController.execute(QueueCommand.Close(closing))
+        finishClosingPlayer(closing)
+    }
+
+    /**
+     * Saves that the player is closed and clears it. Call after [stopQueueWork] and a command
+     * that saved the queues with [closing].
+     * Main thread only.
+     */
+    private fun finishClosingPlayer(closing: QueueCommand.Closing) {
+        releaseQueues(closing)
+        setQueueDismissed(true)
         player.clearMediaItems()
         playerClosed.tryEmit(Unit)
     }
@@ -1257,23 +1258,6 @@ class MusicService : MediaLibraryService(),
     fun loadCurrentQueueIfPlayerEmpty() {
         if (player.currentMediaItem != null) return
         queueBoard.value.setCurrQueue()
-    }
-
-    /**
-     * Call after the current queue has been removed. Loads the queue that became current,
-     * or closes the player if there is none.
-     * Main thread only.
-     *
-     * @return whether the player was closed
-     */
-    fun onCurrentQueueRemoved(): Boolean {
-        val board = queueBoard.value
-        if (board.queueState.currentQueue != null) {
-            board.setCurrQueue()
-            return false
-        }
-        closePlayer()
-        return true
     }
 
     /** Index of the player's item made from the entry [entryId], or null. Main thread only. */
@@ -1314,21 +1298,23 @@ class MusicService : MediaLibraryService(),
      * Removes a song of the current queue and the player's media item together. Does nothing
      * when the current queue and the player hold different numbers of songs, or when the player
      * holds no item of the entry.
-     * Removing the last song removes the queue and is handled as in [onCurrentQueueRemoved].
+     * Removing the last song deletes the queue as [deleteQueue] does.
      * Main thread only.
      *
      * @param entryId Entry ID of the song to remove
      */
     fun removeCurrentQueueSong(entryId: Long): CurrentQueueSongRemoval {
         val index = playerIndexOfEntry(entryId)
-        val command = QueueCommand.RemoveSong(index, player.currentTimeline.windowCount)
+        val closing = closingState()
+        val command = QueueCommand.RemoveSong(index, player.currentTimeline.windowCount, closing)
 
         return when (queueController.execute(command)) {
             QueueCommand.SongRemoval.NOT_REMOVED -> CurrentQueueSongRemoval.NOT_REMOVED
-            QueueCommand.SongRemoval.QUEUE_REMOVED -> if (onCurrentQueueRemoved()) {
+            QueueCommand.SongRemoval.QUEUE_REMOVED -> CurrentQueueSongRemoval.QUEUE_REMOVED
+            QueueCommand.SongRemoval.CLOSE_PLAYER -> {
+                stopQueueWork()
+                finishClosingPlayer(closing)
                 CurrentQueueSongRemoval.PLAYER_CLOSED
-            } else {
-                CurrentQueueSongRemoval.QUEUE_REMOVED
             }
             QueueCommand.SongRemoval.REMOVED -> {
                 player.removeMediaItem(index!!)
@@ -1346,31 +1332,58 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Saves open queue metadata when initialized and persistence is enabled,
-     * then marks the queues uninitialized.
+     * Records the player position and saves open queue metadata when initialized and
+     * persistence is enabled, then marks the queues uninitialized.
      * Retains in-memory queues and the player's playlist. Must be called on the main thread.
      *
-     * Use [dismissQueue] to persist a user dismissal.
+     * Use [closePlayer] to persist a user dismissal.
      */
     fun deInitQueue() {
         if (SERVICE_DEBUG) Log.i(TAG, "+deInitQueue()")
+        val closing = closingState()
+        stopQueueWork()
+        queueController.execute(QueueCommand.Close(closing))
+        releaseQueues(closing)
+        if (SERVICE_DEBUG) Log.i(TAG, "-deInitQueue()")
+    }
+
+    /**
+     * Stops pending queue loads and appends.
+     * Main thread only.
+     */
+    private fun stopQueueWork() {
         queueInitGeneration++
         dismissCount++
         queueLoadJob = null
         appendLaterJob?.cancel()
         appendLaterJob = null
         autoLoadWaitQueueId = null
-        recordCurrentSongPosition()
-        // An uninitialized board may not contain the stored queues, so do not save it.
-        if (qbInit.value && dataStore.get(PersistentQueueKey, true)) {
-            queueBoard.value.saveAllQueues()
+    }
+
+    /**
+     * What to save if a command closes the player. An uninitialized board may not contain the
+     * stored queues, so it is not saved.
+     * Main thread only.
+     */
+    private fun closingState() = QueueCommand.Closing(
+        songId = player.currentMediaItem?.mediaId,
+        positionMs = player.currentPosition,
+        saveQueues = qbInit.value,
+    )
+
+    /**
+     * Waits for the queues saved with [closing] to be written, and marks the queues
+     * uninitialized and the player dismissed.
+     * Main thread only.
+     */
+    private fun releaseQueues(closing: QueueCommand.Closing) {
+        if (closing.saveQueues && dataStore.get(PersistentQueueKey, true)) {
             runBlocking {
                 queueBoard.value.flushDatabaseWrites()
             }
         }
         qbInit.value = false
         queueDismissed = true
-        if (SERVICE_DEBUG) Log.i(TAG, "-deInitQueue()")
     }
 
     /**
@@ -1378,11 +1391,7 @@ class MusicService : MediaLibraryService(),
      * holds that queue's selected song.
      */
     private fun recordCurrentSongPosition() {
-        val q = queueBoard.value.getCurrentQueue() ?: return
-        val songId = player.currentMediaItem?.mediaId ?: return
-        if (q.entries.getOrNull(q.queuePos)?.song?.id == songId) {
-            queueBoard.value.setLastSongPos(q.id, player.currentPosition)
-        }
+        queueBoard.value.recordSongPosition(player.currentMediaItem?.mediaId, player.currentPosition)
     }
 
 

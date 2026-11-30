@@ -689,6 +689,17 @@ class QueueBoard(
         return queue(queueId)
     }
 
+    /**
+     * Stores [positionMs] as the resume position of the current queue, if its selected song is
+     * [songId]. Main thread only.
+     */
+    fun recordSongPosition(songId: String?, positionMs: Long) {
+        val q = getCurrentQueue() ?: return
+        if (songId != null && q.entries.getOrNull(q.queuePos)?.song?.id == songId) {
+            setLastSongPos(q.id, positionMs)
+        }
+    }
+
     /** Sets the saved playback position of a queue. Main thread only. */
     fun setLastSongPos(queueId: Long, positionMs: Long) {
         update(queueId) { QueueReducer.withLastSongPos(it, positionMs) }

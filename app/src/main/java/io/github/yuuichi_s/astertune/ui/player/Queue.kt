@@ -607,9 +607,10 @@ fun BoxScope.QueueContent(
 
 
     LaunchedEffect(Unit) {
-        // Reloads the list when a queue is added, removed, moved or renamed.
+        // Reloads the list when a queue is added, removed, moved or renamed, or another queue
+        // becomes current.
         val queueList = playerConnection.queueState
-            .distinctUntilChangedBy { state -> state.queues.map { it.id to it.title } }
+            .distinctUntilChangedBy { state -> state.currentQueueId to state.queues.map { it.id to it.title } }
         combine(queueList, playerConnection.service.qbInit) { state, init ->
             state to init
         }.collect { (state, init) ->
@@ -743,9 +744,7 @@ fun BoxScope.QueueContent(
                                         ResizableIconButton(
                                             icon = Icons.Rounded.Close,
                                             onClick = {
-                                                val remainingQueues = playerConnection.service.deleteQueue(mq.id)
-                                                val closed = (playingQueue == index || remainingQueues < 1) &&
-                                                    playerConnection.service.onCurrentQueueRemoved()
+                                                val closed = playerConnection.service.deleteQueue(mq.id)
                                                 exitDetachHead()
                                                 if (closed) {
                                                     onTerminate.invoke()
