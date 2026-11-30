@@ -121,11 +121,20 @@ class QueueBoard(
     /** Returns the open queue with [id], or null if none is open. */
     fun queue(id: Long): QueueSnapshot? = queueState.queue(id)
 
-    /**
-     * Moves a queue to the end of the queue list and makes it current without loading it into
-     * the player.
-     */
-    fun selectQueue(queueId: Long) = bubbleUp(queueId)
+    fun moveQueueToEnd(queueId: Long) {
+        val index = queueState.queues.indexOfFirst { it.id == queueId }
+        if (index < 0) return
+        move(index, queueState.queues.lastIndex)
+    }
+
+    fun makeCurrent(queueId: Long) {
+        if (queueState.queue(queueId) == null || queueState.currentQueueId == queueId) {
+            return
+        }
+
+        replace(queueState.copy(currentQueueId = queueId))
+        saveCurrentQueueId()
+    }
 
     private fun bubbleUp(id: Long) {
         if (queueState.queue(id) == null) {
