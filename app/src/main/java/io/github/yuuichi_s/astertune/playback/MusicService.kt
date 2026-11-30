@@ -723,7 +723,7 @@ class MusicService : MediaLibraryService(),
                 }
 
                 val initialStatus = withContext(Dispatchers.IO) { queue.getInitialStatus() }
-                // Rebind after a possible board replacement
+                // Read the queue again by ID, since the board may have been replaced while waiting.
                 q = q?.let { added -> queueBoard.value.queue(added.id) }
                 // do not find a title if an override is provided
                 if ((title == null) && initialStatus.title != null) {
@@ -1886,8 +1886,8 @@ class MusicService : MediaLibraryService(),
             queueBoard.value.setCurrQueuePosIndex(player.currentMediaItemIndex)
         }
 
-        // reshuffle queue when shuffle AND repeat all are enabled
-        // no, when repeat mode is on, player does not "STATE_ENDED"
+        // With repeat all, the player never reaches STATE_ENDED, so a shuffled queue is reshuffled
+        // on moving to its last song.
         if (player.currentMediaItemIndex == player.mediaItemCount - 1 &&
             (reason == MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == MEDIA_ITEM_TRANSITION_REASON_SEEK) &&
             player.shuffleModeEnabled && player.repeatMode == REPEAT_MODE_ALL

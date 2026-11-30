@@ -124,16 +124,9 @@ class QueueBoard(
     /**
      * Moves a queue to the end of the queue list and makes it current without loading it into
      * the player.
-     *
-     * @param queueId ID of the queue to select
      */
     fun selectQueue(queueId: Long) = bubbleUp(queueId)
 
-    /**
-     * Moves a queue to the end of the queue list and selects it.
-     *
-     * @param id ID of the queue to select
-     */
     private fun bubbleUp(id: Long) {
         if (queueState.queue(id) == null) {
             Log.w(TAG, "Bubble up index out of bounds")
@@ -251,7 +244,6 @@ class QueueBoard(
                     )
                 val match = case.queueId
                 val target = case.targetId
-                // add items to existing queue unconditionally
                 addSongsToQueue(target, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
                 if (shuffled) {
                     shuffle(target, false, true)
@@ -262,7 +254,6 @@ class QueueBoard(
                 }
                 update(match) { QueueReducer.withPlaylistId(it, continuationEndpoint) }
 
-                // rewrite queue
                 saveQueueSongs(target)
                 queue(match)
             }
@@ -309,7 +300,7 @@ class QueueBoard(
 
 
     /**
-     * Add songs to end of CURRENT QUEUE & update it in the player
+     * Add songs to end of current queue & update it in the player
      */
     fun enqueueEnd(mediaList: List<MediaMetadata>) {
         getCurrentQueue()?.let {
@@ -446,9 +437,6 @@ class QueueBoard(
         return queueWithId(queueId).queuePos
     }
 
-    /**
-     * Shuffles current queue
-     */
     fun shuffleCurrent(preserveCurrent: Boolean = true, bypassSaveToDb: Boolean = false) =
         shuffle(queueState.currentQueueId, preserveCurrent, bypassSaveToDb)
 
@@ -639,10 +627,8 @@ class QueueBoard(
                 if (playerIndex > 0) {
                     host.removeMediaItems(0, playerIndex)
                 }
-                // add all songs except the first one since it is already present and playing
                 host.addMediaItems(mediaItems.drop(1))
             } else {
-                // replace items up to current playing, then replace items after current
                 host.replaceMediaItems(
                     0, playerIndex,
                     mediaItems.subList(0, queuePos))
