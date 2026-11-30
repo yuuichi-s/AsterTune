@@ -134,7 +134,7 @@
     <string name="new_interface">Uus kasutajaliidese paigutus</string>
     <string name="player_background_blur">Hägustatud taust</string>
     <string name="player_background_default">Järgi kujundust</string>
-    <string name="player_background_gradient">Gradient</string>
+    <string name="player_background_gradient">Värviüleminek</string>
     <string name="player_background_style">Meediaesitaja tausta stiil</string>
     <string name="lyrics_settings_title">Laulusõnad</string>
     <string name="scanner_btn_idle">Skaneeri</string>
