@@ -10,7 +10,9 @@ package io.github.yuuichi_s.astertune.playback
 
 import android.os.Looper
 import io.github.yuuichi_s.astertune.BuildConfig
+import io.github.yuuichi_s.astertune.playback.QueueCommand.Load
 import io.github.yuuichi_s.astertune.playback.QueueCommand.SongRemoval
+import io.github.yuuichi_s.astertune.playback.QueueCommand.Start
 
 /**
  * Applies each [QueueCommand] to the board as one [QueueBoard.batch] and returns its result.
@@ -34,6 +36,19 @@ class QueueController(
 
     @Suppress("UNCHECKED_CAST")
     private fun <R> handle(board: QueueBoard, command: QueueCommand<R>): R = when (command) {
+        is QueueCommand.AddControllerQueue -> {
+            val queue = board.addQueue(
+                command.title,
+                command.songs,
+                shuffled = false,
+                replace = true,
+                delta = false,
+                startIndex = command.startIndex
+            )
+            queue?.let { board.selectQueue(it.id) }
+            queue
+        }
+
         is QueueCommand.AddToCurrentQueue -> {
             val queue = board.getCurrentQueue()
             if (queue != null) {
@@ -67,8 +82,21 @@ class QueueController(
                 board.deleteQueue(command.queueId)
                 val currentRemoved = before.currentQueueId == command.queueId ||
                         board.queueState.queues.isEmpty()
-                currentRemoved && loadNewCurrentQueue(board, command.closing)
+                currentRemoved && loadNewCurrentQueue(board, command.closing, command.start)
             }
+        }
+
+        is QueueCommand.LoadCurrentQueue -> {
+            board.setCurrQueue(command.start.shouldResume())
+            Unit
+        }
+
+        is QueueCommand.LoadQueue -> {
+            val open = board.queue(command.queueId) != null
+            if (open) {
+                board.setCurrQueue(command.queueId, command.start.shouldResume())
+            }
+            open
         }
 
         is QueueCommand.MoveQueue -> board.move(command.fromIndex, command.toIndex)
@@ -78,6 +106,26 @@ class QueueController(
             Unit
         }
 
+        is QueueCommand.PlayQueue -> {
+            val queue = board.addQueue(
+                command.title,
+                command.songs,
+                shuffled = command.shuffled,
+                startIndex = command.startIndex,
+                replace = command.replace,
+                continuationEndpoint = command.continuationEndpoint
+            )
+            val load = when (command.load) {
+                Load.ALWAYS -> true
+                Load.IF_CURRENT -> board.getCurrentQueue()?.id == queue?.id
+                Load.NEVER -> false
+            }
+            if (load) {
+                board.setCurrQueue(queue?.id, command.start.shouldResume())
+            }
+            queue
+        }
+
         is QueueCommand.RemoveSong -> {
             val queue = board.getCurrentQueue()
             val index = command.index
@@ -85,17 +133,19 @@ class QueueController(
                 queue == null || queue.size != command.playerSongCount || index == null -> SongRemoval.NOT_REMOVED
                 !board.removeCurrentQueueSong(index) -> SongRemoval.NOT_REMOVED
                 board.queue(queue.id) != null -> SongRemoval.REMOVED
-                loadNewCurrentQueue(board, command.closing) -> SongRemoval.CLOSE_PLAYER
+                loadNewCurrentQueue(board, command.closing, command.start) -> SongRemoval.CLOSE_PLAYER
                 else -> SongRemoval.QUEUE_REMOVED
             }
         }
 
         is QueueCommand.RenameQueue -> board.renameQueue(command.queueId, command.name)
 
+        is QueueCommand.RepairPosition -> board.repairPosition(command.queueId)
+
         is QueueCommand.SelectSong -> {
             if (board.queue(command.queueId) != null) {
                 board.selectSong(command.queueId, command.index)
-                board.setCurrQueue(command.queueId, false)
+                board.setCurrQueue(command.queueId, command.start.shouldResume())
             }
             Unit
         }
@@ -109,7 +159,7 @@ class QueueController(
                 } else {
                     board.unShuffleCurrent()
                 }
-                board.setCurrQueue()
+                board.setCurrQueue(Start.KEEP_PLAYING.shouldResume())
             }
             queue != null
         }
@@ -117,18 +167,20 @@ class QueueController(
 
     /**
      * Call after the current queue has been removed. Loads the new current queue into the
-     * player, or does what [QueueCommand.Close] does if there is none.
+     * player as [start] says, or does what [QueueCommand.Close] does if there is none.
      *
      * @return Whether the caller has to close the player
      */
-    private fun loadNewCurrentQueue(board: QueueBoard, closing: QueueCommand.Closing): Boolean {
+    private fun loadNewCurrentQueue(board: QueueBoard, closing: QueueCommand.Closing, start: Start): Boolean {
         if (board.queueState.currentQueue != null) {
-            board.setCurrQueue()
+            board.setCurrQueue(start.shouldResume())
             return false
         }
         saveForClosing(board, closing)
         return true
     }
+
+    private fun Start.shouldResume() = this != Start.BEGINNING
 
     private fun saveForClosing(board: QueueBoard, closing: QueueCommand.Closing) {
         board.recordSongPosition(closing.songId, closing.positionMs)

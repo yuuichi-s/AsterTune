@@ -1258,10 +1258,7 @@ fun ControlsContent(
                             .align(Alignment.Center),
                         color = skipButtonColor,
                         onClick = {
-                            if (playerConnection.player.currentMediaItem == null) {
-                                playerConnection.service.loadCurrentQueueIfPlayerEmpty()
-                            }
-                            playerConnection.player.seekToPrevious()
+                            playerConnection.service.loadQueueAndSeekToPrevious()
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                         }
                     )
@@ -1293,8 +1290,7 @@ fun ControlsContent(
                         .background(buttonContainerColor)
                         .clickable {
                             if (playerConnection.player.currentMediaItem == null) {
-                                playerConnection.service.loadCurrentQueueIfPlayerEmpty()
-                                playerConnection.player.togglePlayPause()
+                                playerConnection.service.loadQueueAndTogglePlayPause()
                             } else if (playbackState == STATE_ENDED) {
                                 playerConnection.player.seekTo(0, 0)
                                 playerConnection.player.playWhenReady = true
