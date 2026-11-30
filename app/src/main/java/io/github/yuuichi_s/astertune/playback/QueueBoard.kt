@@ -36,7 +36,7 @@ import kotlin.random.Random
  * Opens at most [maxQueues] of the given queues, keeping the current queue and the newest
  * others. The current queue is the one with `currentQueueId`, or the last queue if none matches.
  *
- * Writes the open queues to [state] each time they change.
+ * Writes the open queues to [state] each time they change, or once at the end of a [batch].
  */
 class QueueBoard(
     private val host: QueueBoardHost,
@@ -61,6 +61,9 @@ class QueueBoard(
     // Base index for renumbering and saving queues.
     val firstQueueIndex: Int
 
+    // Main thread only.
+    private var batchDepth = 0
+
     init {
         if (maxQueues < 0) {
             maxQueues = 1
@@ -78,14 +81,32 @@ class QueueBoard(
 
 
     /**
-     * Makes [new] the open queues and writes them to [state]. Each queue equal to the one with
-     * its ID in [state] is replaced by that one. Main thread only.
+     * Makes [new] the open queues and, outside a [batch], writes them to [state]. Each queue
+     * equal to the one with its ID in [state] is replaced by that one. Main thread only.
      */
     private fun replace(new: QueueState) {
         val previous = state.value.queues.associateBy { it.id }
         val queues = new.queues.map { q -> previous[q.id]?.takeIf { it == q } ?: q }
         queueState = QueueState(queues, new.currentQueueId)
-        state.value = queueState
+        if (batchDepth == 0) {
+            state.value = queueState
+        }
+    }
+
+    /**
+     * Runs [block] and writes the open queues to [state] once when the outermost call ends,
+     * instead of at each change. Main thread only.
+     */
+    fun <T> batch(block: () -> T): T {
+        batchDepth++
+        try {
+            return block()
+        } finally {
+            batchDepth--
+            if (batchDepth == 0) {
+                state.value = queueState
+            }
+        }
     }
 
     /** Replaces the open queue with [id] by the result of [change]. Does nothing if none is open. */
@@ -103,16 +124,9 @@ class QueueBoard(
     /**
      * Moves a queue to the end of the queue list and makes it current without loading it into
      * the player.
-     *
-     * @param queueId ID of the queue to select
      */
     fun selectQueue(queueId: Long) = bubbleUp(queueId)
 
-    /**
-     * Moves a queue to the end of the queue list and selects it.
-     *
-     * @param id ID of the queue to select
-     */
     private fun bubbleUp(id: Long) {
         if (queueState.queue(id) == null) {
             Log.w(TAG, "Bubble up index out of bounds")
@@ -230,7 +244,6 @@ class QueueBoard(
                     )
                 val match = case.queueId
                 val target = case.targetId
-                // add items to existing queue unconditionally
                 addSongsToQueue(target, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
                 if (shuffled) {
                     shuffle(target, false, true)
@@ -241,7 +254,6 @@ class QueueBoard(
                 }
                 update(match) { QueueReducer.withPlaylistId(it, continuationEndpoint) }
 
-                // rewrite queue
                 saveQueueSongs(target)
                 queue(match)
             }
@@ -288,7 +300,7 @@ class QueueBoard(
 
 
     /**
-     * Add songs to end of CURRENT QUEUE & update it in the player
+     * Add songs to end of current queue & update it in the player
      */
     fun enqueueEnd(mediaList: List<MediaMetadata>) {
         getCurrentQueue()?.let {
@@ -425,9 +437,6 @@ class QueueBoard(
         return queueWithId(queueId).queuePos
     }
 
-    /**
-     * Shuffles current queue
-     */
     fun shuffleCurrent(preserveCurrent: Boolean = true, bypassSaveToDb: Boolean = false) =
         shuffle(queueState.currentQueueId, preserveCurrent, bypassSaveToDb)
 
@@ -618,10 +627,8 @@ class QueueBoard(
                 if (playerIndex > 0) {
                     host.removeMediaItems(0, playerIndex)
                 }
-                // add all songs except the first one since it is already present and playing
                 host.addMediaItems(mediaItems.drop(1))
             } else {
-                // replace items up to current playing, then replace items after current
                 host.replaceMediaItems(
                     0, playerIndex,
                     mediaItems.subList(0, queuePos))
