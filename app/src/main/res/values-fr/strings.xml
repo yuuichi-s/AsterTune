@@ -98,7 +98,6 @@
     <string name="add_to_library">Ajouter à la bibliothèque</string>
     <string name="add_all_to_library">Tout ajouter à la bibliothèque</string>
     <string name="remove_from_library">Retirer de la bibliothèque</string>
-    <string name="remove_all_to_library">Tout retirer de la bibliothèque</string>
     <string name="action_download">Télécharger</string>
     <string name="downloading">Téléchargement</string>
     <string name="remove_download">Supprimer le téléchargement</string>
