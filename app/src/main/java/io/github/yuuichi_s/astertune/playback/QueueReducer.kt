@@ -29,13 +29,8 @@ sealed interface AddQueueCase {
     /** The songs missing from [queueId] are added. */
     data class AddMissing(val queueId: Long) : AddQueueCase
 
-    /**
-     * The songs are appended to [targetId], which is the extension queue of [queueId] or
-     * [queueId] itself.
-     *
-     * @param extend Whether [queueId] becomes an extension queue by adding the suffix to its title
-     */
-    data class Append(val queueId: Long, val targetId: Long, val extend: Boolean) : AddQueueCase
+    /** The songs are appended to [queueId]. */
+    data class Append(val queueId: Long) : AddQueueCase
 }
 
 /**
@@ -43,9 +38,6 @@ sealed interface AddQueueCase {
  * player or the database.
  */
 object QueueReducer {
-
-    // Extension queue titles end with a plus and a zero-width space (U+200B).
-    private const val EXTENSION_SUFFIX = " +​"
 
     /**
      * Queues opened from [queues]: the current queue and the newest others, at most [maxQueues].
@@ -163,8 +155,7 @@ object QueueReducer {
      * 3. [forceInsert] is false, every song ID of [mediaList] is in the queue, and the sizes
      *    match: [AddQueueCase.SelectOnly].
      * 4. [delta] is true: [AddQueueCase.AddMissing].
-     * 5. Otherwise: [AddQueueCase.Append] to the extension queue if one exists, or else to the
-     *    queue, which becomes an extension queue unless its title already ends with the suffix.
+     * 5. Otherwise: [AddQueueCase.Append].
      */
     fun addQueueCase(
         state: QueueState,
@@ -176,15 +167,12 @@ object QueueReducer {
     ): AddQueueCase? {
         if (mediaList.isEmpty()) return null
         val match = state.queues.firstOrNull { it.title == title } ?: return AddQueueCase.New
-        val extension = state.queues.firstOrNull { it.title == match.title + EXTENSION_SUFFIX }
         val containsAll = mediaList.all { s -> match.entries.any { s?.id == it.song.id } }
         return when {
             replace -> AddQueueCase.Replace(match.id)
             containsAll && match.size == mediaList.size && !forceInsert -> AddQueueCase.SelectOnly(match.id)
             delta -> AddQueueCase.AddMissing(match.id)
-            extension != null -> AddQueueCase.Append(match.id, extension.id, extend = false)
-            match.title.endsWith("+​") -> AddQueueCase.Append(match.id, match.id, extend = false)
-            else -> AddQueueCase.Append(match.id, match.id, extend = true)
+            else -> AddQueueCase.Append(match.id)
         }
     }
 
@@ -254,9 +242,6 @@ object QueueReducer {
         val missing = mediaList.filterNotNull().filter { s -> q.entries.none { s.id == it.song.id } }
         return selectListedSong(addSongs(q, q.size, missing), mediaList, startIndex)
     }
-
-    /** Makes the queue an extension queue by adding the suffix to its title. */
-    fun toExtensionQueue(q: QueueSnapshot): QueueSnapshot = q.copy(title = q.title + EXTENSION_SUFFIX)
 
     /** @param playlistId Song ID to continue the queue from, or null for no continuation */
     fun withPlaylistId(q: QueueSnapshot, playlistId: String?): QueueSnapshot = q.copy(playlistId = playlistId)

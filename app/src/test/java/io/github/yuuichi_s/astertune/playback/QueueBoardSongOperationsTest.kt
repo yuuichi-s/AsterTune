@@ -106,31 +106,16 @@ class QueueBoardSongOperationsTest {
     }
 
     @Test
-    fun addQueueWithoutDeltaExtendsAndRenamesQueue() {
+    fun addQueueWithoutDeltaAppendsToQueue() {
         val q = board.addQueue("A", songs("a", "b"))!!
 
         val result = board.addQueue("A", songs("b", "c"), forceInsert = true, delta = false)
 
         assertEquals(q.id, result?.id)
-        assertEquals(listOf(EXTENSION_TITLE), board.getAllQueues().map { it.title })
+        assertEquals(listOf("A"), board.getAllQueues().map { it.title })
         assertEquals(listOf("a", "b", "b", "c"), q.ids())
         assertEquals("a", q.selectedId())
         assertEquals(listOf("a", "b", "b", "c"), host.songIds)
-    }
-
-    @Test
-    fun addQueueWithoutDeltaAddsToExistingExtensionQueue() {
-        board.addQueue("A", songs("a", "b"))
-        board.addQueue("A", songs("c"), forceInsert = true, delta = false)
-        val newQueue = board.addQueue("A", songs("d"))!!
-
-        val result = board.addQueue("A", songs("e"), forceInsert = true, delta = false)
-
-        assertEquals(newQueue.id, result?.id)
-        assertEquals(setOf("A", EXTENSION_TITLE), board.getAllQueues().map { it.title }.toSet())
-        assertEquals(listOf("d"), queueTitled("A").ids())
-        assertEquals(listOf("a", "b", "c", "e"), queueTitled(EXTENSION_TITLE).ids())
-        assertEquals(listOf("a", "b", "c", "e"), host.songIds)
     }
 
     // addSongsToQueue()
@@ -352,8 +337,6 @@ class QueueBoardSongOperationsTest {
     /** ID of the selected song of this queue as the board holds it now. */
     private fun QueueSnapshot.selectedId() = board.queue(id)!!.currentSong()?.id
 
-    private fun queueTitled(title: String) = board.getAllQueues().single { it.title == title }
-
     /** Creates a queue and loads it into the player, as playing a list of songs does. */
     private fun loadQueue(vararg ids: String, startIndex: Int): QueueSnapshot {
         val q = board.addQueue("A", songs(*ids), startIndex = startIndex)!!
@@ -392,7 +375,6 @@ class QueueBoardSongOperationsTest {
     }
 
     private companion object {
-        const val EXTENSION_TITLE = "A +​"
         val SHUFFLE_IDS = arrayOf("a", "b", "c", "d", "e", "f", "g", "b")
     }
 }
