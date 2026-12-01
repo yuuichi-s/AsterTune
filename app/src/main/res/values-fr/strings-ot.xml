@@ -1,285 +1,220 @@
 <?xml version="1.0" encoding="utf-8"?>
+
+<!-- This file hosts strings specific to AsterTune. This separation allows us to easily recycle translations from upstream InnerTune,
+while also allowing users to translate our app as well. New, specific strings to AsterTune go here. -->
+
 <resources>
-    <string name="auto_playlist">Playlist Automatique</string>
-    <string name="recent_activity">Activité récente</string>
-    <string name="song_added_to_queue_end">\"%s\" ajouté à la fin de la file d\'attente</string>
-    <string name="select">Mode de sélection</string>
+<!-- General -->
+    <string name="android_auto">Android Auto</string>
+
+<!-- Bottom navigation -->
+    <string name="folders">Dossiers</string>
+    <string name="local_files">Fichiers locaux</string>
     <string name="library">Bibliothèque</string>
-    <string name="song_added_to_queue">\"%s\" inséré dans la file d\'attente</string>
-    <string name="song_playing_in_new_queue">\"%s\" en cours de lecture dans une nouvelle file d\'attente</string>
-    <string name="queue_searched_songs_ot">Recherche :</string>
-    <string name="sort_by_date_released">Date de sortie</string>
-    <string name="local_history">Locale</string>
+
+<!-- Home -->
+    <string name="recent_activity">Activité récente</string>
+
+<!-- History screen-->
+    <string name="local_history">Local</string>
+    <string name="queue_local_history">Historique (local)</string>
+    <string name="queue_remote_history">Historique (distant)</string>
     <string name="remote_history">Distant</string>
+
+<!-- Library screens -->
+    <string name="library_filter">Filtre de bibliothèque</string>
+    <string name="library_empty">Le contenu de votre bibliothèque s\'affichera ici</string>
+    <string name="missing_media_permission_warning">L\'autorisation de stockage est requise pour les médias locaux. Touchez pour accorder l\'autorisation.</string>
+
+<!-- Queue -->
+    <string name="queues_title">Files d\'attente</string>
     <string name="create_queue">Nouvelle file d\'attente</string>
-    <string name="like_all">Tout liker</string>
+    <string name="queue_searched_songs_ot">Recherche : </string>
+    <string name="song_added_to_queue">\"%s\" inséré dans la file d\'attente</string>
+    <string name="song_added_to_queue_end">\"%s\" ajouté à la fin de la file d\'attente</string>
+    <string name="song_playing_in_new_queue">\"%s\" en lecture dans une nouvelle file d\'attente</string>
+    <string name="queues_empty">Aucune file d\'attente</string>
+
+<!-- Playlist -->
+    <string name="auto_playlist">Playlist automatique</string>
+
+<!-- Menu -->
+    <string name="select">Mode sélection</string>
+    <string name="like_all">Tout aimer</string>
+    <string name="more_settings">Plus de paramètres</string>
     <string name="delete_lyric_confirm">Voulez-vous vraiment supprimer les paroles enregistrées pour \"%s\" ?</string>
+    <string name="tap_show_more">Touchez pour afficher plus d\'informations</string>
+
+<!-- Player -->
+    <string name="err_invalid_ytm_song">Impossible de lire le titre. Seuls les contenus accessibles sur YouTube Music peuvent être lus</string>
+    <string name="err_play_next_on_error">Une erreur s\'est produite. Lecture du titre suivant</string>
+    <string name="err_stop_on_error">Une erreur s\'est produite. Lecture arrêtée</string>
+    <string name="err_stop_on_too_many_errors">Trop d\'erreurs. Lecture arrêtée</string>
+    <string name="wait_to_reconnect">Patientez avant la reconnexion</string>
+
+<!-- Sort menu -->
     <string name="sort_by_date_modified">Date de modification</string>
-    <string name="sort_by_like_date">Date aimée</string>
-    <string name="sort_by_play_count">Nombre de lectures</string>
-    <string name="play_count">Nombre de lectures</string>
-    <string name="grp_interface">Interface</string>
-    <string name="grp_layout">Mise en page</string>
+    <string name="sort_by_date_released">Date de sortie</string>
+    <string name="sort_by_like_date">Date d\'ajout aux favoris</string>
+    <string name="sort_by_play_count">Nombre d\'écoutes</string>
+    <string name="sort_by_track_number">Numéro de piste</string>
+    <string name="sort_by_download_date">Date de téléchargement</string>
+
+<!-- Dialog -->
+    <string name="bits_per_sample">Bits par échantillon</string>
+    <string name="create_sync_playlist">Playlist synchronisée</string>
+    <string name="create_sync_playlist_description">Remarque : cela permet la synchronisation avec YouTube Music. Ce choix n\'est PAS modifiable par la suite. Vous ne pouvez pas ajouter de titres locaux aux playlists synchronisées.</string>
+    <string name="disc_number">Numéro de disque</string>
+    <string name="extra_details">Informations complémentaires</string>
+    <string name="file_path">Chemin du fichier</string>
+    <string name="track_number">Numéro de piste</string>
+    <string name="play_count">Nombre d\'écoutes</string>
+    <string name="playlist_add_local_to_synced_note">Remarque : l\'ajout de titres locaux aux playlists synchronisées ou distantes n\'est pas pris en charge. Toute autre combinaison est valide</string>
+    <string name="playlist_missing_note">Il vous manque des playlists ? Cliquez ici pour activer le mode synchronisation en lecture-écriture dans les paramètres</string>
+    <string name="toggle_lyrics">Afficher/masquer les paroles</string>
+
+<!-- Sync-->
+    <string name="sync_progress_active">Synchronisation avec le compte YouTube…</string>
+    <string name="sync_progress_success">Synchronisation terminée</string>
+
+<!-- Last.fm -->
+    <string name="lastfm" translatable="false">Last.fm</string>
+    <string name="lastfm_connect">Se connecter à Last.fm</string>
+    <string name="lastfm_connect_failed">Impossible de se connecter à Last.fm</string>
+    <string name="lastfm_open_profile">Ouvrir votre profil Last.fm</string>
+    <string name="lastfm_reconnect">Reconnecter Last.fm</string>
+    <string name="lastfm_reconnect_desc">Reconnectez-vous à Last.fm. L\'historique d\'écoute non envoyé reste enregistré sur cet appareil en attendant.</string>
+    <string name="lastfm_scrobble">Enregistrer les écoutes sur Last.fm</string>
+    <string name="lastfm_disconnect">Déconnecter</string>
+    <string name="lastfm_disconnect_desc">La déconnexion supprime l\'historique d\'écoute non envoyé. L\'accès d\'AsterTune reste actif jusqu\'à ce que vous le révoquiez dans vos paramètres Last.fm.</string>
+
+    <!-- Settings -->
     <string name="prefs_advanced">Avancé</string>
-    <string name="settings_debug">Déboguer</string>
+    <string name="settings_debug">Débogage</string>
+
+    <string name="grp_account_sync">Compte et synchronisation</string>
+    <string name="grp_appearance_controls">Apparence et commandes</string>
+    <string name="grp_audio">Audio</string>
+    <string name="grp_behavior">Comportement</string>
+    <string name="grp_display">Affichage</string>
+    <string name="grp_extra_scanner_settings">Critères de correspondance des titres</string>
+    <string name="grp_general">Général</string>
+    <string name="grp_interface">Interface</string>
+    <string name="grp_layout">Disposition</string>
+	<string name="grp_localization">Localisation</string>
+    <string name="grp_lyrics_format">Mise en forme</string>
+    <string name="grp_lyrics_parser">Analyseur</string>
+    <string name="grp_lyrics_source">Sources des paroles</string>
+    <string name="grp_manual_scanner">Analyseur manuel</string>
+    <string name="grp_more_settings">Plus de paramètres</string>
+    <string name="grp_now_playing">En cours de lecture</string>
+    <string name="grp_proxy">Proxy</string>
+    <string name="grp_sync">Synchronisation</string>
+
+    <!-- About settings -->
+    <string name="app_info_title">Informations sur l\'application</string>
+    <string name="check_for_update">Rechercher des mises à jour</string>
+    <string name="checking_for_update">Recherche de mises à jour</string>
+    <string name="device_info_title">Informations sur l\'appareil</string>
+    <string name="ffmpeg_lgpl">Ce logiciel utilise des bibliothèques du projet FFmpeg sous licence LGPLv2.1</string>
+    <string name="help_bug_report_action">Signaler un bug (via GitHub)</string>
+    <string name="help_contact_email_inquiries">Autres demandes (touchez pour copier l\'adresse e-mail)</string>
+    <string name="help_support_forum">Aide et assistance (via GitHub)</string>
+    <string name="no_updates_available">Aucune mise à jour disponible</string>
+    <string name="auto_update_check">Rechercher automatiquement les mises à jour</string>
+    <string name="auto_update_check_description">Rechercher une nouvelle version à l\'ouverture de l\'application</string>
+    <string name="update_available_version">La version %1$s est disponible</string>
+    <string name="update_check_failed">Impossible de rechercher des mises à jour</string>
+    <string name="update_install">Installer</string>
+    <string name="update_downloading">Téléchargement…</string>
+    <string name="update_downloading_percent">Téléchargement… %1$d%%</string>
+    <string name="update_installing">Installation…</string>
+    <string name="update_installed">Installée</string>
+    <string name="update_download_failed">Échec du téléchargement</string>
+    <string name="update_verify_failed">Le fichier téléchargé ne correspondait pas au fichier publié et a été supprimé</string>
+    <string name="update_install_aborted">L\'installation a été annulée</string>
+    <string name="update_install_failed">Échec de l\'installation %1$s</string>
+    <string name="update_install_permission_title">Autoriser l\'installation des mises à jour</string>
+    <string name="update_install_permission_message">Pour installer des mises à jour, autorisez AsterTune à installer des applications inconnues dans les paramètres Android.</string>
+    <string name="update_open_settings">Ouvrir les paramètres</string>
+    <string name="oss_licenses_title">Licences open source</string>
+    <string name="wiki">Wiki</string>
+
+<!-- Contributions -->
+    <string name="all_contributors">Afficher tous les contributeurs</string>
+    <string name="att_based_on">Basé sur</string>
+    <string name="att_contributor">Contributeur</string>
+    <string name="att_lead_developer">Développeur principal</string>
+    <string name="att_maintainer">Mainteneur</string>
+    <string name="att_project_support">Soutien au projet</string>
+    <string name="att_translator">Traducteur (%s)</string>
     <string name="attrib_zhuang">Zion Huang pour InnerTune</string>
-    <string name="special_thanks">Remerciements spéciaux</string>
+    <string name="attribution_title">Crédits</string>
+    <string name="special_thanks">Remerciements particuliers</string>
+
+<!-- Appearance settings -->
+    <string name="new_interface">Nouvelle disposition de l\'interface</string>
     <string name="player_background_blur">Flou</string>
     <string name="player_background_default">Suivre le thème</string>
     <string name="player_background_gradient">Dégradé</string>
     <string name="player_background_style">Style d\'arrière-plan du lecteur</string>
-    <string name="tab_arrangement">Organiser les onglets</string>
-    <string name="tab_arrangement_description">Choisissez les onglets à afficher en bas de l’application et leur ordre. Redémarrez l’application pour appliquer les modifications</string>
-    <string name="like_autodownload">Télécharger automatiquement vos titres préférés</string>
-    <string name="grp_localization">Localisation</string>
-    <string name="token_hidden">Appuyez pour afficher le jeton</string>
-    <string name="token_shown">Appuyez à nouveau pour copier ou modifier</string>
-    <string name="ytm_sync">Synchronisation automatique avec votre compte YouTube Music</string>
-    <string name="wifi_only">Wi-Fi uniquement</string>
-    <string name="grp_audio">Audio</string>
-    <string name="grp_proxy">Proxy</string>
-    <string name="auto_scanner_description">Actualiser périodiquement les titres locaux et les dossiers de téléchargement personnalisés lors de l\'ouverture de l\'application.</string>
-    <string name="scan_paths_title">Configurer les emplacements d’analyse…</string>
-    <string name="scan_paths_tooltip">Les sous-dossiers sont également analysés</string>
-    <string name="scan_paths_add_folder">Ajouter un nouveau dossier</string>
-    <string name="auto_scanner_title">Analyser automatiquement</string>
-    <string name="scanner_local_title">Scanner locale</string>
-    <string name="scan_paths_excl">Dossiers exclus</string>
-    <string name="grp_manual_scanner">Scanner manuel</string>
-    <string name="grp_extra_scanner_settings">Critères de correspondance des titres</string>
-    <string name="scanner_sensitivity_title">Quand considérer deux titres comme identiques</string>
-    <string name="scanner_sensitivity_L1">Correspondance titre</string>
-    <string name="scanner_sensitivity_L2">Correspondance titre et artistes</string>
-    <string name="scanner_sensitivity_L3">Correspondance titre, artistes, albums</string>
-    <string name="scanner_variant_rescan">Recharger aussi les informations des titres déjà ajoutés</string>
-    <string name="scanner_online_artist_linking">Essayer de lier les artistes des fichiers locaux avec ceux de YouTube Music</string>
-    <string name="import_failed_songs">Impossible d\'importer</string>
-    <string name="experimental_settings_title">Expérimental</string>
-    <string name="dev_settings_title">Activer les paramètres du développeur</string>
-    <string name="oobe_welcome_message">Bienvenue sur AsterTune</string>
-    <string name="oobe_complete">AsterTune est configuré et prêt à l\'emploi. Explorez votre musique, découvrez de nouveaux morceaux et profitez pleinement de l\'expérience !</string>
-    <string name="action_next">Suivant</string>
-    <string name="action_skip">Passer</string>
-    <string name="info">Information</string>
-    <string name="folders">Dossiers</string>
-    <string name="create_sync_playlist">Synchroniser la playlist</string>
-    <string name="create_sync_playlist_description">Remarque : cela permet la synchronisation avec YouTube Music. Ce paramètre ne peut pas être modifié ultérieurement. Vous ne pouvez pas ajouter de titres locaux aux playlists synchronisées.</string>
-    <string name="audio_offload">Activer le déchargement</string>
-    <string name="local_library_enable_title">Activer les médias locaux</string>
-    <string name="token_adv_login_description">Il s\'agit d\'une méthode de connexion avancée. En guise d\'alternative au portail Web, vous pouvez saisir ou mettre à jour directement votre jeton de connexion ici. Par exemple, cela peut accélérer la connexion sur plusieurs appareils. Veuillez noter que tout format de jeton non valide que l\'application ne parvient pas à analyser ne sera pas accepté</string>
-    <string name="audio_offload_description">Utilisez le chemin audio de déchargement pour la lecture audio. L\'activation de cette option peut réduire la consommation d\'énergie, mais peut entraîner des problèmes de lecture audio ou de post-traitement. Cette préférence n\'a aucun effet sur les codecs ou appareils non pris en charge.</string>
-    <string name="min_playback_duration">Durée minimale de lecture</string>
-    <string name="min_playback_duration_description">La quantité minimale d\'un titre qui doit être lu avant qu\'il soit considéré comme « lu »</string>
-    <string name="lyrics_prefer_local">Préférez les fichiers de paroles locaux</string>
-    <string name="lyrics_settings_title">Paroles</string>
-    <string name="new_interface">Nouvelle présentation de l\'interface</string>
-    <string name="slim_navbar_title">Barre de navigation fine</string>
+    <string name="show_queue_title">Afficher le nom de la file d\'attente sur le lecteur</string>
+    <string name="show_liked_and_downloaded_playlist">Afficher les playlists des titres aimés et téléchargés dans la bibliothèque</string>
+    <string name="slim_navbar_title">Barre de navigation compacte</string>
+    <string name="slim_navbar_description">Masquer les libellés texte pour réduire la hauteur de la barre de navigation</string>
     <string name="show_scrollbar_title">Barre de défilement</string>
     <string name="show_scrollbar_description">Afficher la barre de défilement</string>
-    <string name="scanner_warning">Si vous cochez la case « Réanalyser », les titres, les noms des artistes et les autres métadonnées sont relus depuis les fichiers, y compris pour les titres déjà analysés. Cela peut prendre du temps selon le nombre de titres.</string>
-    <string name="slim_navbar_description">Supprimer les étiquettes de texte pour réduire la hauteur de la barre de navigation</string>
-    <string name="show_liked_and_downloaded_playlist">Afficher les playlists des titres appréciés et téléchargés dans la bibliothèque</string>
-    <string name="keep_alive_title">Empêcher le système de tuer l\'application</string>
-    <string name="lyrics_prefer_local_description">Donnez la priorité à la résolution des fichiers de paroles locaux avant d\'utiliser tous les fournisseurs de cloud. Désactivez cette option pour donner la priorité aux fournisseurs de cloud</string>
-    <string name="persistent_queue_desc_ot">Restaurer les précédentes files d\'attente ouvertes au démarrage de l\'application</string>
-    <string name="lyrics_multiline_title">Lire les paroles sur plusieurs lignes</string>
-    <string name="m3u_import_playlist">Importer une playlist (m3u)</string>
-    <string name="keep_alive_description">Utilisez un service de premier plan persistant pour empêcher la fermeture d\'AsterTune en arrière-plan</string>
-    <string name="lyrics_multiline_description">Traitez toutes les lignes entre les points de synchronisation comme un seul texte lyrique</string>
-    <string name="lyrics_trim_title">Supprimer les espaces autour des paroles</string>
-    <string name="local_library_enable_description">Active l\'analyse des titres sur votre appareil et la vue des dossiers</string>
-    <string name="lyrics_font_Size">Taille de la police</string>
-    <string name="scanner_strict_file_name_description">Les fichiers dont les noms diffèrent, extension comprise, sont considérés comme des titres distincts, même si leurs informations musicales correspondent</string>
-    <string name="flat_subfolders_title">Aplatir les sous-dossiers</string>
-    <string name="m3u_import_playlist_failed">Échec de l\'importation</string>
-    <string name="local_player_settings_title">Médias Locaux</string>
-    <string name="flat_subfolders_description">Désactiver pour conserver la structure du fichier telle qu\'elle se trouve sur le disque</string>
-    <string name="import_innertune_tooltip">La restauration des sauvegardes InnerTune est prise en charge, malgré un risque d\'anomalies dues à des limitations techniques. Les forks ne sont PAS pris en charge.</string>
-    <string name="action_back">Retour</string>
-    <string name="oobe_use_backup">Restaurer les données à partir d\'une sauvegarde</string>
-    <string name="oobe_skip_setup">Passer la configuration</string>
-    <string name="scan_paths_incl">Dossiers à analyser</string>
-    <string name="scanner_strict_file_name_title">Noms de fichiers stricts</string>
-    <string name="dev_settings_description">Révèle des paramètres avancés supplémentaires destinés à une utilisation en développement</string>
-    <string name="sync_progress_active">Synchronisation avec le compte YouTube…</string>
-    <string name="sync_progress_success">Synchronisation terminée</string>
-    <string name="tab_arrangement_home_required">L\'onglet Accueil est obligatoire.</string>
-    <string name="scanner_manual_btn">Déclencher la synchronisation manuelle</string>
-    <string name="scanner_missing_storage_perm">Le scanner multimédia local nécessite des autorisations de stockage pour fonctionner</string>
-    <string name="scanner_progress_scanning">Analyse…</string>
-    <string name="scanner_scan_fail">Échec de l\'analyse</string>
-    <string name="scanner_ytm_link_fail">La tâche de liaison des artistes YouTube a échoué</string>
-    <string name="scanner_ytm_link_success">Le travail de création de liens vers les artistes YouTube est terminé</string>
-    <plurals name="scanner_n_song_found">
-        <item quantity="one">%d titre trouvé</item>
-        <item quantity="many">%d titres trouvés</item>
-        <item quantity="other">%d titres trouvés</item>
-    </plurals>
-    <string name="grp_lyrics_parser">Analyseur</string>
-    <string name="grp_lyrics_source">Sources des paroles</string>
-    <string name="swipe2Queue_description">Faites glisser un titre pour l\'ajouter à la file d\'attente directement après le titre en cours de lecture</string>
-    <plurals name="scanner_n_song_processed">
-        <item quantity="one">%d titre traité</item>
-        <item quantity="many">%d titres traités</item>
-        <item quantity="other">%d titres traités</item>
-    </plurals>
-    <string name="swipe2Queue">Glisser pour mettre en file d’attente</string>
-    <string name="playlist_add_local_to_synced_note">Remarque : l\'ajout de titres locaux aux playlists synchronisées / distants n\'est pas pris en charge. Toute autre combinaison est valide</string>
-    <string name="grp_lyrics_format">Formatage</string>
-    <string name="tab_arrangement_disable_tip">--- Faites glisser ci-dessous pour désactiver ---</string>
-    <string name="scanner_progress_syncing">Synchronisation…</string>
-    <string name="scanner_ytm_link_start">Démarrage de la création de liens d\'artistes sur YouTube…</string>
-    <string name="err_stop_on_error">Une erreur s\'est produite. La lecture s\'est arrêtée</string>
-    <string name="err_play_next_on_error">Une erreur s\'est produite. Lecture suivante</string>
-    <string name="err_stop_on_too_many_errors">Trop d\'erreurs. La lecture est arrêtée</string>
-    <string name="wait_to_reconnect">Attendez pour vous reconnecter</string>
-    <string name="grp_general">Général</string>
-    <string name="queue_local_history">Historique (locale)</string>
-    <string name="queue_remote_history">Historique (à distance)</string>
-    <string name="scanner_progress_complete">Analyse terminée</string>
-    <string name="scanner_btn_idle">Analyse</string>
-    <string name="action_cancel">Annuler</string>
-    <string name="queues_empty">Pas de files d\'attente</string>
-    <string name="queues_title">Files d\'attente</string>
-    <string name="pause_remote_listen_history">Suspendre le partage de l\'historique d\'écoute avec YouTube Music</string>
-    <string name="swipe_to_skip_title">Balayer horizontalement pour changer de titre</string>
-    <string name="swipe_to_skip_description">Activer le balayage horizontal dans le lecteur pour changer de titre</string>
-    <string name="filter_arrangement">Organiser les filtres</string>
-    <string name="filter_arrangement_description">Choisissez les filtres à afficher sur l’écran de la bibliothèque</string>
-    <string name="home_sections_title">Sections de l’accueil</string>
-    <string name="home_sections_description">Choisissez le contenu à afficher sur l’écran d’accueil</string>
-    <string name="home_sections_chips">Boutons de catégories</string>
-    <string name="home_sections_chips_description">Affiche en haut de l’accueil des boutons pour filtrer les sections de YouTube Music</string>
-    <string name="home_sections_ytm">Sections de YouTube Music</string>
-    <string name="home_sections_ytm_description">Comprend les recommandations, les éléments de votre bibliothèque, les mix recommandés, les recommandations quotidiennes et plus encore</string>
-    <string name="home_sections_mood">Ambiance et Genres</string>
-    <string name="home_sections_mood_description">Affiche en bas de l’accueil des boutons pour parcourir la musique par humeur ou par genre</string>
-    <string name="home_sections_keep_one">Gardez au moins un élément activé.</string>
-    <string name="restart_to_apply_changes">Redémarrez l’application pour appliquer les modifications.</string>
-    <string name="android_auto">Android Auto</string>
-    <string name="missing_media_permission_warning">Des autorisations de stockage sont requises pour les médias locaux. Cliquez pour accorder l\'autorisation.</string>
-    <string name="more_settings">Plus de paramètres</string>
-    <string name="grp_account_sync">Compte et Synchronisation</string>
-    <string name="sync_conflict_overwrite">Remplacer le contenu local par du contenu distant</string>
-    <string name="sync_conflict_title">Résolution des conflits</string>
-    <string name="sync_mode">Mode de synchronisation</string>
-    <string name="sync_mode_ro">Lecture seule (Afficher le contenu distant)</string>
-    <string name="sync_conflict_add_only">Conservez tout le contenu local, ajoutez du nouveau contenu distant</string>
-    <string name="sync_mode_rw">Lecture / Écriture (permet également de modifier le contenu distant)</string>
-    <string name="grp_sync">Synchroniser</string>
-    <string name="playlist_missing_note">Playlists manquantes ? Cliquez ici pour activer la synchronisation en lecture/écriture dans les paramètres.</string>
-    <string name="checking_for_update">Vérification des mises à jour</string>
-    <string name="no_updates_available">Aucune mise à jour disponible</string>
-    <string name="check_for_update">Vérifier les mises à jour</string>
-    <string name="grp_behavior">Comportement</string>
-    <string name="library_empty">Le contenu de votre bibliothèque s\'affichera ici</string>
-    <string name="tablet_ui_title">Forcer l\'interface utilisateur de la tablette</string>
-    <string name="lyrics_karaoke_hz_title">Ajuster la vitesse de mise à jour des paroles du karaoké</string>
-    <string name="import_success_songs">Importé avec succès</string>
-    <string name="m3u_export">Exporter en tant que fichier M3U</string>
-    <string name="speed_very_slow">Très lent</string>
-    <string name="speed_slow">Lent</string>
-    <string name="speed_medium">Moyen</string>
-    <string name="speed_fast">Rapide</string>
-    <string name="speed_very_fast">Très rapide</string>
-    <string name="lyrics_karaoke_description">Permet la synchronisation mot à mot des paroles. Nécessite la prise en charge du format des paroles.</string>
-    <string name="m3u_ytm_lookup">Rechercher sur YouTube Music des titres non trouvées dans la base de données de l\'application</string>
-    <string name="tablet_ui_title_description">Forcer une interface fractionnée optimisée pour les grands écrans. Ce paramètre n\'a aucun effet si les exigences minimales en matière de largeur ne sont pas respectées.</string>
-    <string name="attribution_title">Attribution</string>
-    <string name="oss_licenses_title">Licences open source</string>
-    <string name="lyrics_karaoke_title">Paroles de style karaoké.</string>
-    <string name="disable_lm_confirm">Désactiver les médias locaux ? Vos fichiers musicaux et les données des titres déjà présents dans votre bibliothèque ne seront pas supprimés.</string>
-    <string name="scanner_progress_discovering">À la découverte…</string>
-    <string name="scanner_progress_processing">Traitement…</string>
-    <string name="clear_image_cache_confirm">Vider tout le cache des images ?</string>
-    <string name="clear_song_cache_confirm">Vider tout le cache des titres ?</string>
-    <string name="dl_extra_path_title">Dossiers sources supplémentaires</string>
-    <string name="dl_main_path_description">Les titres téléchargés sont déplacés automatiquement vers ce dossier. Les titres déjà présents dans le stockage privé de l’application sont aussi déplacés.</string>
-    <string name="dl_rescan_confirm">Analyser le dossier de destination et les dossiers sources supplémentaires ?\nCela peut prendre quelques minutes selon le nombre de fichiers.</string>
-    <string name="oobe_ytm_integration">Intégration de YouTube Music</string>
-    <string name="oobe_ytm_integration_description">Accédez à vos morceaux préférés en toute transparence</string>
-    <string name="oobe_ad_free_exp">Pas de publicités sur YouTube</string>
-    <string name="oobe_local_music_support">Prise en charge de la musique locale</string>
-    <string name="oobe_local_music_support_description">Lisez vos fichiers musicaux (ex. MP3, OGG, FLAC, etc.)</string>
-    <string name="oobe_ytm_logon_title">Compte</string>
-    <string name="oobe_local_media_title">Médias locaux</string>
-    <string name="oobe_local_media_subtitle">Choisissez les dossiers contenant votre musique. Nous les analyserons pour trouver les morceaux à importer.</string>
-    <string name="oobe_downloads_title">Téléchargements de chansons</string>
-    <string name="oobe_downloads_subtitle">Choisissez un dossier de destination pour les titres téléchargés (facultatif).</string>
-    <string name="oobe_complete_title">Vous êtes prêt !</string>
-    <string name="scan_paths_description">Choisissez les dossiers à analyser</string>
-    <string name="oobe_interface_subtitle">Personnalisez l\'apparence d\'AsterTune et le contenu qu\'il vous montre.</string>
-    <string name="scanner_rejected_dir">Sélection non valide. Un dossier d\'analyse ne peut pas être un sous-répertoire du dossier de téléchargement, ni le dossier de téléchargement lui-même.</string>
-    <string name="clear_downloads_confirm">Supprimer tous les titres téléchargés du stockage privé de l’application ?\nLes fichiers des dossiers seront conservés.</string>
-    <string name="oobe_ad_free_exp_description">Profitez d\'une lecture de musique ininterrompue</string>
-    <string name="dl_oobe_tooltip">Si vous définissez un dossier, les titres téléchargés y seront enregistrés. Sinon, ils seront enregistrés dans le stockage privé de l’application.</string>
-    <string name="oobe_ytm_logon_subtitle">Connectez-vous à votre compte YouTube Music pour synchroniser et accéder à votre contenu privé. Cette option est facultative.</string>
-    <string name="dl_rescan_description">Vérifier le dossier de destination et les dossiers sources supplémentaires pour mettre à jour la liste des titres téléchargés.</string>
-    <string name="dl_migrate_confirm">Déplacer les titres téléchargés vers ce dossier ?\n\n%s\n\nLes données d’origine dans le stockage privé de l’application seront supprimées.</string>
-    <string name="dl_migrate_title">Déplacer les titres téléchargés vers le dossier</string>
-    <string name="dl_migrate_description">Déplacer les titres du stockage privé de l’application vers le dossier sélectionné.</string>
-    <string name="dl_main_path_title">Destination des titres téléchargés</string>
-    <string name="dl_rescan_title">Analyser les dossiers</string>
-    <string name="dl_extra_path_description">Charger les titres téléchargés qui se trouvent hors du dossier de destination.</string>
-    <string name="dl_calculate_size">Calculer l’espace occupé par les dossiers</string>
-    <string name="dl_size_used_cache">Stockage privé de l’application : %s</string>
-    <string name="dl_size_used_main">Destination des titres téléchargés : %s</string>
-    <string name="dl_size_used_extra">Dossiers sources supplémentaires : %s</string>
-    <string name="dl_storage_tooltip">Stockage privé de l’application\nLes titres téléchargés sont enregistrés ici par défaut. Les gestionnaires de fichiers habituels ne peuvent pas y accéder directement.\n\nDestination des titres téléchargés\nLorsque vous définissez la destination, les titres déjà présents dans le stockage privé de l’application sont aussi déplacés. Pour déplacer à nouveau les titres qui n’ont pas pu l’être, utilisez « Déplacer les titres téléchargés vers le dossier ». Ils restent ensuite lisibles dans AsterTune et accessibles depuis un gestionnaire de fichiers. Choisissez un dossier vide réservé à ces titres.\n\nDossiers sources supplémentaires\nCette option permet de charger les titres téléchargés qui se trouvent hors du dossier de destination. Par exemple, après avoir restauré les données de l’application, ajoutez les dossiers et sélectionnez « Analyser les dossiers ». Seuls les titres déjà répertoriés dans l’application sont pris en compte.</string>
-    <string name="scanner_sensitivity_L0">Prendre le premier résultat fourni par YouTube lorsque la recherche sur YouTube est activée, sinon faire correspondre le titre.</string>
-    <string name="app_info_title">Informations sur l\'application</string>
-    <string name="device_info_title">Informations sur l\'appareil</string>
-    <string name="help_bug_report_action">Soumettre un rapport de bogue (via GitHub)</string>
-    <string name="help_contact_email_inquiries">Autres demandes (Appuyez pour copier l\'e-mail)</string>
-    <string name="help_support_forum">Aide et support (via GitHub)</string>
-    <string name="wiki">Wiki</string>
-    <string name="err_invalid_ytm_song">Impossible de lire le titre. Seul le contenu accessible sur YouTube Music peut être lu.</string>
-    <string name="err_restore_incompatible_database">Impossible de restaurer une base de données incompatible</string>
-    <string name="m3u_import_failed">Aucun titre trouvé. Fichier M3U invalide ou aucun titre correspondant trouvé.</string>
-    <string name="tap_show_more">Appuyez pour afficher plus d\'informations</string>
-    <string name="all_contributors">Afficher tous les contributeurs</string>
-    <string name="att_contributor">Contributeur</string>
-    <string name="att_lead_developer">Développeur principal</string>
-    <string name="att_maintainer">Mainteneur</string>
-    <string name="att_project_support">Accompagnement de projet</string>
-    <string name="att_translator">Traducteur (%s)</string>
-    <string name="lyrics_synced_clickable">Paroles cliquables</string>
-    <string name="sort_by_track_number">Numéro de piste</string>
-    <string name="bits_per_sample">Bits par échantillon</string>
-    <string name="disc_number">Numéro de disque</string>
-    <string name="extra_details">Détails supplémentaires</string>
-    <string name="file_path">Chemin du fichier</string>
-    <string name="track_number">Numéro de piste</string>
-    <string name="ffmpeg_lgpl">Ce logiciel utilise les bibliothèques du projet FFmpeg sous la licence LGPLv2.1</string>
-    <string name="seek_increment">Intervalle d\'avance/retour rapide</string>
-    <plurals name="second">
-        <item quantity="one">%d seconde</item>
-        <item quantity="many">%d secondes</item>
-        <item quantity="other">%d secondes</item>
-    </plurals>
-    <string name="library_filter">Filtre de Bibliothèque</string>
-    <string name="toggle_lyrics">Basculer les paroles</string>
-    <string name="audio_decoder_ffmpeg_only">Donner la priorité aux décodeurs FFmpeg</string>
-    <string name="audio_decoder_preference">Décodeur audio</string>
-    <string name="audio_decoder_system_only">Décodeurs système uniquement</string>
-    <string name="audio_decoder_system_with_ffmpeg">Donner la priorité aux décodeurs système</string>
-    <string name="max_queues_title">Nombre maximal de files d\'attente</string>
-    <string name="oobe_cache_title">Cache de chansons</string>
-    <string name="oobe_cache_subtitle">Choisissez la taille du cache des chansons. Cela peut contribuer à réduire les problèmes de lecture sur Internet ou via l\'API YouTube.</string>
-    <string name="grp_more_settings">Plus de paramètres</string>
-    <string name="auto_scanner_tooltip">L\'analyse automatique prend en compte les titres ajoutés et supprimés. Pour actualiser aussi les métadonnées des titres déjà analysés, cochez la case « Réanalyser » dans « Scanner manuel ».</string>
-    <string name="scanner_auto_end">L\'actualisation des médias locaux et des téléchargements de titres est terminée !</string>
-    <string name="scanner_auto_start">Actualisation des dossiers de téléchargement de médias locaux et de titres…</string>
-    <string name="scanner_strict_file_paths_title">Faire correspondre les chemins de fichiers au lieu des métadonnées</string>
-    <string name="scanner_strict_file_paths_description">Les fichiers dont les chemins diffèrent sont considérés comme des titres distincts. Déplacer ou renommer un fichier peut l\'ajouter à la bibliothèque comme un autre titre</string>
-    <string name="restore_lm_tooltip">Lors d\'une nouvelle installation de l\'application, il se peut que les chemins de téléchargement personnalisés et d\'analyse des médias locaux ne fonctionnent pas. Pour résoudre ce problème, supprimez-les puis ajoutez-les à nouveau.</string>
-    <string name="local_files">Local</string>
-    <string name="show_queue_title">Afficher le nom de la file d\'attente dans le lecteur</string>
     <string name="slider_style_title">Style du curseur</string>
     <string name="slider_style_squiggly">Ondulé</string>
     <string name="slider_style_default">Par défaut</string>
     <string name="slider_style_slim">Fin</string>
-    <string name="sleep_timer_fade">Fondu de sortie</string>
+    <string name="tab_arrangement">Organiser les onglets</string>
+    <string name="tab_arrangement_description">Choisissez les onglets affichés en bas de l\'application et leur ordre. Redémarrez l\'application pour appliquer les modifications</string>
+    <string name="tab_arrangement_disable_tip">--- Faites glisser ici pour désactiver ---</string>
+    <string name="tab_arrangement_home_required">L\'onglet Accueil est obligatoire.</string>
+    <string name="tablet_ui_title">Forcer l\'interface tablette</string>
+    <string name="tablet_ui_title_description">Forcer une interface scindée optimisée pour les grands écrans. Ce paramètre n\'a aucun effet si la largeur minimale requise n\'est pas atteinte</string>
+    <string name="filter_arrangement">Organiser les filtres</string>
+    <string name="filter_arrangement_description">Choisissez les filtres affichés sur l\'écran Bibliothèque</string>
+    <string name="home_sections_title">Sections de l\'accueil</string>
+    <string name="home_sections_description">Choisissez les éléments à afficher sur l\'écran d\'accueil</string>
+    <string name="home_sections_chips">Boutons de catégorie</string>
+    <string name="home_sections_chips_description">Affiche des boutons en haut de l\'accueil pour filtrer les sections YouTube Music</string>
+    <string name="home_sections_ytm">Sections YouTube Music</string>
+    <string name="home_sections_ytm_description">Inclut les recommandations, les éléments de votre bibliothèque, les mix recommandés, les recommandations quotidiennes, et plus encore</string>
+    <string name="home_sections_mood">Ambiances et genres</string>
+    <string name="home_sections_mood_description">Affiche des boutons en bas de l\'accueil pour parcourir la musique par ambiance ou par genre</string>
+    <string name="home_sections_keep_one">Conservez au moins un élément activé.</string>
+
+<!-- Content settings -->
+    <string name="like_autodownload">Télécharger automatiquement vos titres aimés</string>
+    <string name="token_adv_login_description">Il s\'agit d\'une méthode de connexion AVANCÉE. Comme alternative au portail web, vous pouvez saisir ou mettre à jour directement votre jeton de connexion ici. Cela peut par exemple accélérer la connexion sur plusieurs appareils. Veuillez noter que tout format de jeton invalide que l\'application ne parvient pas à analyser ne sera pas accepté</string>
+    <string name="token_hidden">Touchez pour afficher le jeton</string>
+    <string name="token_shown">Touchez à nouveau pour copier ou modifier</string>
+    <string name="sync_conflict_add_only">Conserver tout le contenu local et ajouter le nouveau contenu distant</string>
+    <string name="sync_conflict_overwrite">Écraser le contenu local par le contenu distant</string>
+    <string name="sync_conflict_title">Résolution des conflits</string>
+    <string name="sync_mode">Mode de synchronisation</string>
+    <string name="sync_mode_ro">Lecture seule (afficher le contenu distant)</string>
+    <string name="sync_mode_rw">Lecture-écriture (autoriser également les modifications du contenu distant)</string>
+    <string name="ytm_sync">Synchroniser automatiquement avec votre compte YouTube Music</string>
+    <string name="wifi_only">Wi-Fi uniquement</string>
+
+    <!-- Player settings -->
+    <string name="audio_decoder_ffmpeg_only">Prioriser les décodeurs FFmpeg</string>
+    <string name="audio_decoder_preference">Décodeur audio</string>
+    <string name="audio_decoder_system_only">Décodeurs système uniquement</string>
+    <string name="audio_decoder_system_with_ffmpeg">Prioriser les décodeurs système</string>
+    <string name="audio_gapless_offload" translatable="false">Gapless offload</string>
+    <string name="audio_gapless_offload_description" translatable="false">Allow gapless offload if supported by the device and audio format. Some devices advertise support (Ex. Google Pixel 9 series), but the feature is good as useless in ExoPlayer because playback breaks after playing one song. When troubleshooting issues with offload, we suggest turning gapless offload off</string>
+    <string name="audio_offload">Activer le déchargement audio (offload)</string>
+    <string name="audio_offload_description">Utiliser le chemin audio déchargé pour la lecture. L\'activation de cette option peut réduire la consommation d\'énergie, mais peut entraîner des problèmes de lecture ou de post-traitement. Cette préférence n\'a aucun effet sur les codecs ou appareils non pris en charge</string>
+    <string name="keep_alive_title">Empêcher le système de fermer l\'application</string>
+    <string name="keep_alive_description">Utiliser un service persistant au premier plan pour éviter qu\'AsterTune ne soit fermée en arrière-plan</string>
+    <string name="persistent_queue_desc_ot">Restaurer la ou les files d\'attente ouvertes précédentes au démarrage de l\'application</string>
+    <string name="min_playback_duration">Durée minimale de lecture</string>
+    <string name="min_playback_duration_description">Durée minimale pendant laquelle un titre doit être lu avant d\'être considéré comme \"lu\"</string>
+    <string name="sleep_timer_fade">Fondu de fermeture</string>
     <string name="sleep_timer_fade_duration">Durée du fondu</string>
     <string name="sleep_timer_fade_duration_desc">Secondes pendant lesquelles baisser le volume avant l\'arrêt</string>
     <string name="sleep_timer_default_time">Durée par défaut de la minuterie</string>
@@ -287,60 +222,215 @@
     <string name="sleep_timer_second_unit">s</string>
     <string name="sleep_timer_stop">Arrêter la minuterie</string>
     <string name="sleep_timer_show_on_player">Bouton sur l\'écran du lecteur</string>
-    <string name="sleep_timer_show_on_player_desc">Afficher un bouton de minuterie de sommeil sur l\'écran du lecteur</string>
-    <string name="download_on_wifi_only_title">Télécharger uniquement en Wi-Fi</string>
-    <string name="download_on_wifi_only_description">Attendre en cas de connexion mobile et lancer le téléchargement une fois connecté au Wi-Fi.</string>
-    <string name="download_waiting_for_wifi">Le téléchargement commencera une fois connecté au Wi-Fi</string>
+    <string name="sleep_timer_show_on_player_desc">Afficher un bouton de minuterie de mise en veille sur l\'écran du lecteur</string>
+    <string name="swipe2Queue">Glisser pour mettre en file d\'attente</string>
+    <string name="swipe2Queue_description">Faites glisser un titre pour l\'ajouter à \"Lire ensuite\" juste après le titre en cours de lecture</string>
+    <string name="seek_increment">Pas de recherche</string>
+    <string name="youtube_music" translatable="false">YouTube Music</string>
+
+<!--Lyrics settings -->
+    <string name="lyrics_font_Size">Taille de police</string>
+    <string name="lyrics_karaoke_title">Paroles style karaoké.</string>
+    <string name="lyrics_karaoke_description">Active la synchronisation des paroles mot par mot. Nécessite un format de paroles compatible.</string>
+    <string name="lyrics_karaoke_hz_title">Ajuster la vitesse de mise à jour des paroles karaoké</string>
+    <string name="lyrics_multiline_title">Lire les paroles multilignes</string>
+    <string name="lyrics_multiline_description">Traiter toutes les lignes entre deux repères de synchronisation comme un seul texte de paroles</string>
+    <string name="lyrics_prefer_local">Préférer les fichiers de paroles locaux</string>
+    <string name="lyrics_prefer_local_description">Prioriser la recherche de fichiers de paroles locaux avant d\'utiliser tous les fournisseurs en ligne. Désactivez cette option pour prioriser les fournisseurs en ligne</string>
     <string name="lyrics_prefetch_title">Précharger les paroles à venir</string>
     <string name="lyrics_prefetch_description">Récupérer à l\'avance les paroles des prochains titres de la file d\'attente</string>
-    <string name="lyrics_prefetch_count_title">Nombre de titres dont les paroles doivent être préchargées</string>
-    <string name="off">Désactivé</string>
-    <string name="sort_by_download_date">Date de téléchargement</string>
-    <string name="grp_appearance_controls">Apparence et commandes</string>
-    <string name="grp_display">Affichage</string>
-    <string name="grp_now_playing">Lecture en cours</string>
-    <string name="att_based_on">Basé sur</string>
-    <string name="tap_artwork_to_show_lyrics_title">Toucher la pochette pour afficher les paroles</string>
-    <string name="tap_artwork_to_show_lyrics_description">Afficher les paroles en touchant la pochette dans le lecteur</string>
-    <string name="clear_downloads_description">Les fichiers du dossier de destination et des dossiers sources supplémentaires seront conservés.</string>
-    <string name="dl_extra_path_dialog_description">Ajoutez des dossiers contenant des titres déjà téléchargés. Seuls les titres déjà répertoriés dans l’application sont pris en compte. Sélectionnez ensuite « Analyser les dossiers ».</string>
+    <string name="lyrics_prefetch_count_title">Nombre de titres à précharger</string>
+    <string name="lyrics_settings_title">Paroles</string>
+    <string name="lyrics_synced_clickable">Paroles cliquables</string>
+    <string name="lyrics_trim_title">Supprimer les espaces autour des paroles</string>
+
+<!-- Local player settings -->
+    <string name="local_library_enable_title">Activer les médias locaux</string>
+    <string name="local_library_enable_description">Activer l\'analyse des titres sur votre appareil et l\'exploration des dossiers</string>
+    <string name="local_player_settings_title">Médias locaux</string>
+    <string name="flat_subfolders_title">Aplatir les sous-dossiers</string>
+    <string name="flat_subfolders_description">Désactivez pour conserver la structure des dossiers telle qu\'elle apparaît sur le stockage</string>
+    <string name="disable_lm_confirm">Désactiver les médias locaux ? Vos fichiers musicaux et les données des titres déjà présents dans votre bibliothèque ne seront pas supprimés.</string>
+
+<!-- Scanner settings -->
+    <string name="auto_scanner_title">Analyse automatique</string>
+    <string name="auto_scanner_description">Actualiser périodiquement les titres locaux et les dossiers de téléchargement personnalisés à l\'ouverture de l\'application</string>
+    <string name="auto_scanner_tooltip">Les analyses automatiques détectent les titres ajoutés et supprimés. Pour mettre à jour également les métadonnées des titres déjà analysés, cochez la case de réanalyse dans l\'analyseur manuel.</string>
+
+    <string name="scan_paths_title">Configurer les emplacements d\'analyse…</string>
+    <string name="scan_paths_dialog_title">Configurer les emplacements d\'analyse</string>
+    <string name="scan_paths_description">Choisir les dossiers à analyser</string>
+    <string name="scan_paths_excluded_description">Choisir les dossiers à exclure des analyses</string>
+    <string name="scan_paths_tooltip">Les sous-dossiers sont également analysés</string>
+    <string name="scan_paths_add_folder">Ajouter un nouveau dossier</string>
+    <string name="scan_paths_incl">Dossiers analysés</string>
+    <string name="scan_paths_excl">Dossiers exclus</string>
+    <string name="scan_paths_already_excluded">Ce dossier est déjà exclu de l\'analyse. Retirez-le de l\'une des listes.</string>
+    <string name="scan_paths_already_included">Ce dossier est déjà inclus dans l\'analyse. Retirez-le de l\'une des listes.</string>
+    <string name="scanner_local_title">Analyseur local</string>
+    <string name="scanner_manual_btn">Déclencher une synchronisation manuelle</string>
+    <string name="scanner_rejected_dir">Sélection invalide. Un dossier d\'analyse ne peut pas être un sous-dossier du dossier de téléchargement, ni le dossier de téléchargement lui-même</string>
+    <string name="scan_paths_rejected_dir">Le dossier de téléchargement et ses sous-dossiers ne peuvent pas être sélectionnés</string>
+    <string name="scanner_warning">Cochez la case de réanalyse pour relire les titres des chansons, les noms d\'artistes et les autres métadonnées depuis les fichiers, y compris pour les titres déjà analysés. Cela peut prendre du temps selon le nombre de titres.</string>
+
+<!-- Scanner progress strings-->
+    <string name="scanner_missing_storage_perm">L\'analyseur de médias locaux nécessite les autorisations de stockage pour fonctionner</string>
+
+    <string name="scanner_auto_end">Actualisation des médias locaux et des téléchargements de titres terminée !</string>
+    <string name="scanner_auto_start">Actualisation des médias locaux et des dossiers de téléchargement…</string>
+
+    <string name="scanner_btn_idle">Analyser</string>
+    <string name="scanner_progress_complete">Analyse terminée</string>
+    <string name="scanner_progress_discovering">Découverte…</string>
+    <string name="scanner_progress_processing">Traitement…</string>
+	<string name="scanner_progress_scanning">Analyse en cours…</string>
+    <string name="scanner_progress_syncing">Synchronisation…</string>
+	<string name="scanner_scan_fail">Échec de l\'analyse</string>
+    <string name="scanner_scan_canceled">Analyse annulée</string>
+
+	<string name="scanner_ytm_link_fail">Échec de l\'association des artistes YouTube</string>
+	<string name="scanner_ytm_link_start">Démarrage de l\'association des artistes YouTube…</string>
+	<string name="scanner_ytm_link_success">Association des artistes YouTube terminée</string>
+
+    <plurals name="scanner_n_song_processed">
+        <item quantity="one">%d titre traité</item>
+        <item quantity="other">%d titres traités</item>
+    </plurals>
+    <plurals name="scanner_n_song_found">
+        <item quantity="one">%d titre trouvé</item>
+        <item quantity="other">%d titres trouvés</item>
+    </plurals>
+
+    <!-- Scanner parameter settings-->
+    <string name="scanner_strict_file_name_title">Noms de fichiers stricts</string>
+    <string name="scanner_strict_file_name_description">Traiter les fichiers portant des noms différents, y compris l\'extension, comme des titres distincts même si leurs informations correspondent</string>
+    <string name="scanner_strict_file_paths_title">Faire correspondre les chemins de fichiers plutôt que les métadonnées</string>
+    <string name="scanner_strict_file_paths_description">Traiter les fichiers situés à des chemins différents comme des titres distincts. Déplacer ou renommer un fichier peut l\'ajouter comme un titre distinct dans votre bibliothèque</string>
+    <string name="scanner_sensitivity_title">Critères de correspondance des titres</string>
+    <string name="scanner_sensitivity_L0">Prendre le premier résultat fourni par YouTube lorsque la recherche sur YouTube est activée, sinon faire correspondre le titre</string>
+    <string name="scanner_sensitivity_L1">Faire correspondre le titre</string>
+    <string name="scanner_sensitivity_L2">Faire correspondre le titre et les artistes</string>
+    <string name="scanner_sensitivity_L3">Faire correspondre le titre, les artistes et les albums</string>
+
+
+    <string name="scanner_variant_rescan">Recharger également les informations des titres existants</string>
+    <string name="scanner_online_artist_linking">Tenter d\'associer les artistes des fichiers locaux à ceux de YouTube Music</string>
+
+<!-- Storage setting -->
+    <string name="download_on_wifi_only_title">Télécharger uniquement en Wi-Fi</string>
+    <string name="download_on_wifi_only_description">Patienter sur les données mobiles et lancer le téléchargement une fois connecté au Wi-Fi.</string>
+    <string name="download_waiting_for_wifi">Le téléchargement démarrera dès la connexion au Wi-Fi</string>
+    <string name="clear_downloads_confirm">Supprimer tous les titres téléchargés du stockage privé de l\'application ?\nLes fichiers présents dans les dossiers seront conservés.</string>
+    <string name="clear_downloads_description">Les fichiers présents dans le dossier de destination et les dossiers sources supplémentaires seront conservés.</string>
+    <string name="clear_image_cache_confirm">Vider l\'intégralité du cache des images ?</string>
+    <string name="clear_song_cache_confirm">Vider l\'intégralité du cache audio ?</string>
+    <string name="dl_calculate_size">Calculer l\'espace utilisé par les dossiers</string>
+    <string name="dl_extra_path_title">Dossiers sources supplémentaires</string>
+    <string name="dl_extra_path_description">Charger les titres téléchargés enregistrés en dehors du dossier de destination.</string>
+    <string name="dl_extra_path_dialog_description">Ajoutez les dossiers contenant des titres déjà téléchargés. Seuls les titres déjà enregistrés dans l\'application sont inclus. Après l\'ajout des dossiers, sélectionnez Réanalyser les dossiers.</string>
+    <string name="dl_migrate_title">Déplacer les titres téléchargés vers un dossier</string>
+    <string name="dl_migrate_description">Déplacer les titres du stockage privé de l\'application vers le dossier sélectionné.</string>
+    <string name="dl_migrate_confirm">Déplacer les titres téléchargés vers ce dossier ?\n\n%s\n\nLes données d\'origine dans le stockage privé de l\'application seront supprimées.</string>
     <string name="dl_migrate_action">Déplacer</string>
     <string name="dl_move_failed_title">Impossible de déplacer le titre téléchargé</string>
-    <string name="dl_move_failed_count_text">Titres qui n’ont pas pu être déplacés : %d.</string>
-    <string name="dl_path_not_set">Non défini</string>
+    <string name="dl_move_failed_count_text">Titres n\'ayant pas pu être déplacés : %d.</string>
+    <string name="dl_main_path_title">Destination des titres téléchargés</string>
+    <string name="dl_main_path_description">Les titres téléchargés sont déplacés automatiquement vers ce dossier. Les titres déjà présents dans le stockage privé de l\'application sont également déplacés.</string>
+    <string name="dl_path_not_set">Non définie</string>
     <string name="dl_add_folder">Ajouter un dossier</string>
-    <string name="dl_subfolders_tooltip">Les sous-dossiers sont également pris en compte.</string>
-    <string name="dl_rescan_action">Analyser</string>
-    <string name="dl_saved_files_title">Charger des fichiers enregistrés</string>
-    <string name="scan_paths_dialog_title">Configurer les emplacements d’analyse</string>
-    <string name="scan_paths_excluded_description">Choisissez les dossiers à exclure de l’analyse</string>
-    <string name="scan_paths_already_excluded">Ce dossier est déjà exclu de l’analyse. Retirez-le de l’une des deux listes.</string>
-    <string name="scan_paths_already_included">Ce dossier est déjà inclus dans l’analyse. Retirez-le de l’une des deux listes.</string>
-    <string name="scan_paths_rejected_dir">Le dossier de téléchargement et ses sous-dossiers ne peuvent pas être sélectionnés</string>
     <string name="dl_select_folder">Sélectionner un dossier</string>
-    <string name="scanner_scan_canceled">Analyse annulée</string>
-    <string name="lastfm_connect">Se connecter à Last.fm</string>
-    <string name="lastfm_connect_failed">Impossible de se connecter à Last.fm</string>
-    <string name="lastfm_open_profile">Ouvrez votre profil Last.fm</string>
-    <string name="lastfm_reconnect">Se reconnecter à Last.fm</string>
-    <string name="lastfm_reconnect_desc">Reconnectez-vous à Last.fm. L\'historique d\'écoute non envoyé restera sur cet appareil jusqu\'à ce moment-là.</string>
-    <string name="lastfm_scrobble">Enregistrer les écoutes sur Last.fm</string>
-    <string name="lastfm_disconnect">Se déconnecter</string>
-    <string name="lastfm_disconnect_desc">La déconnexion efface l\'historique d\'écoute non envoyé. L\'accès d\'AsterTune reste actif jusqu\'à ce que vous le supprimiez dans vos paramètres Last.fm.</string>
-    <string name="auto_update_check">Vérifier automatiquement les mises à jour</string>
-    <string name="auto_update_check_description">Vérifier si une nouvelle version est disponible à l\'ouverture de l\'application</string>
-    <string name="update_available_version">La version %1$s est disponible</string>
-    <string name="update_check_failed">Impossible de vérifier les mises à jour</string>
-    <string name="update_install">Installer</string>
-    <string name="update_downloading">Téléchargement…</string>
-    <string name="update_downloading_percent">Téléchargement… %1$d %%</string>
-    <string name="update_installing">Installation…</string>
-    <string name="update_installed">Installation terminée</string>
-    <string name="update_download_failed">Échec du téléchargement</string>
-    <string name="update_verify_failed">Le fichier téléchargé ne correspond pas au fichier publié et a été supprimé</string>
-    <string name="update_install_aborted">L\'installation a été annulée</string>
-    <string name="update_install_failed">Échec de l\'installation %1$s</string>
-    <string name="update_install_permission_title">Autoriser l\'installation des mises à jour</string>
-    <string name="update_install_permission_message">Pour installer les mises à jour, autorisez AsterTune à installer des applications inconnues dans les paramètres Android.</string>
-    <string name="update_open_settings">Ouvrir les paramètres</string>
+    <string name="dl_subfolders_tooltip">Les sous-dossiers sont également inclus.</string>
+    <string name="dl_oobe_tooltip">Si vous définissez un dossier, les titres téléchargés y sont enregistrés. Sinon, ils sont enregistrés dans le stockage privé de l\'application.</string>
+    <string name="dl_rescan_title">Réanalyser les dossiers</string>
+    <string name="dl_rescan_description">Vérifier le dossier de destination et les dossiers sources supplémentaires pour mettre à jour la liste des titres téléchargés.</string>
+    <string name="dl_rescan_confirm">Réanalyser le dossier de destination et les dossiers sources supplémentaires ?\nCela peut prendre quelques minutes selon le nombre de fichiers.</string>
+    <string name="dl_rescan_action">Réanalyser</string>
+    <string name="dl_size_used_cache">Stockage privé de l\'application : %s</string>
+    <string name="dl_size_used_main">Destination des titres téléchargés : %s</string>
+    <string name="dl_size_used_extra">Dossiers sources supplémentaires : %s</string>
+    <string name="dl_storage_tooltip">Stockage privé de l\'application\nLes titres téléchargés y sont enregistrés par défaut. Les gestionnaires de fichiers standards ne peuvent pas y accéder directement.\n\nDestination des titres téléchargés\nLorsque vous définissez une destination, les titres déjà présents dans le stockage privé de l\'application y sont également déplacés. Pour les titres qui n\'ont pas pu être déplacés, utilisez \"Déplacer les titres téléchargés vers un dossier\" pour réessayer. Les titres déplacés restent lisibles dans AsterTune et accessibles via un gestionnaire de fichiers. Choisissez un dossier vide dédié à ces titres.\n\nDossiers sources supplémentaires\nUtilisez des titres téléchargés enregistrés en dehors du dossier de destination. Par exemple, après avoir restauré les données de l\'application, ajoutez les dossiers puis sélectionnez Réanalyser les dossiers. Seuls les titres déjà enregistrés dans l\'application sont inclus.</string>
+    <string name="restart_to_apply_changes">Un redémarrage de l\'application est nécessaire pour que les modifications prennent effet.</string>
+
+<!-- Privacy settings -->
+    <string name="pause_remote_listen_history">Suspendre le partage de l\'historique d\'écoute avec YouTube Music</string>
+
+<!-- Backup and restore settings -->
+    <string name="err_restore_incompatible_database">Impossible de restaurer une base de données incompatible</string>
+    <string name="import_innertune_tooltip">La restauration des sauvegardes InnerTune est prise en charge, bien que des anomalies restent possibles en raison de limitations techniques. Les forks ne sont PAS pris en charge.</string>
+	<string name="restore_lm_tooltip">Lors d\'une nouvelle installation de l\'application, les chemins de téléchargement personnalisés et d\'analyse des médias locaux peuvent ne pas fonctionner. Pour résoudre ce problème, supprimez-les puis ajoutez-les à nouveau.</string>
+
+<!-- Experimental settings -->
+    <string name="experimental_settings_title">Expérimental</string>
+    <string name="dev_settings_title">Activer les paramètres développeur</string>
+    <string name="dev_settings_description">Affiche des paramètres avancés supplémentaires destinés au développement</string>
+
+    <string name="swipe_to_skip_title">Glisser horizontalement pour changer de titre</string>
+    <string name="swipe_to_skip_description">Activer le balayage horizontal dans le lecteur pour passer d\'un titre à l\'autre</string>
+
+    <string name="tap_artwork_to_show_lyrics_title">Toucher la pochette pour afficher les paroles</string>
+    <string name="tap_artwork_to_show_lyrics_description">Afficher les paroles en touchant la pochette dans le lecteur</string>
+
+    <string name="max_queues_title">Nombre maximal de files d\'attente</string>
+
+<!-- Setup wizard -->
+    <string name="oobe_welcome_message">Bienvenue dans AsterTune</string>
+
+    <!-- Landing -->
+    <string name="oobe_ytm_integration">Intégration YouTube Music</string>
+    <string name="oobe_ytm_integration_description">Accédez facilement à vos morceaux favoris</string>
+    <string name="oobe_ad_free_exp">Aucune publicité YouTube</string>
+    <string name="oobe_ad_free_exp_description">Profitez d\'une lecture musicale sans interruption</string>
+    <string name="oobe_local_music_support">Prise en charge étendue de la musique locale</string>
+    <string name="oobe_local_music_support_description">Lisez vos fichiers musicaux (ex. : MP3, OGG, FLAC, etc.)</string>
+    <string name="oobe_use_backup">Restaurer les données depuis une sauvegarde</string>
+    <string name="oobe_skip_setup">Ignorer la configuration</string>
+
+    <!-- Interface setup page -->
+    <string name="oobe_interface_subtitle">Personnalisez l\'apparence d\'AsterTune et les contenus qui vous sont affichés.</string>
+
+    <!-- Account setup page -->
+    <string name="oobe_ytm_logon_title">Compte</string>
+    <string name="oobe_ytm_logon_subtitle">Connectez-vous à votre compte YouTube Music pour synchroniser et accéder aux contenus privés du compte. Cette étape est facultative.</string>
+
+    <!-- Local media setup -->
+    <string name="oobe_local_media_title">Médias locaux</string>
+    <string name="oobe_local_media_subtitle">Choisissez les dossiers contenant votre musique. Nous les analyserons pour importer les titres.</string>
+
+    <!-- Downloads -->
+    <string name="oobe_cache_title">Cache des titres</string>
+    <string name="oobe_cache_subtitle">Choisissez une taille pour le cache des titres. Cela peut aider à réduire les problèmes de lecture liés à Internet ou à l\'API YouTube</string>
+    <string name="oobe_downloads_title">Téléchargements de titres</string>
+    <string name="oobe_downloads_subtitle">Choisissez un dossier de destination pour les titres téléchargés (facultatif).</string>
+
+    <!-- Setup complete -->
+    <string name="oobe_complete_title">Tout est prêt !</string>
+    <string name="oobe_complete">AsterTune est configurée et prête à l\'emploi. Explorez votre musique, découvrez de nouveaux morceaux et profitez de l\'expérience !</string>
+
+<!-- M3U -->
+    <string name="import_failed_songs">Impossible d\'importer</string>
+    <string name="import_success_songs">Importation réussie</string>
+    <string name="m3u_export">Exporter en fichier M3U</string>
+    <string name="m3u_import_failed">\"Aucun titre trouvé. Fichier M3U invalide ou aucune correspondance trouvée\"</string>
+    <string name="m3u_import_playlist">Importer une playlist (m3u)</string>
+    <string name="m3u_import_playlist_failed">Échec de l\'importation</string>
+    <string name="m3u_ytm_lookup">Rechercher sur YouTube Music les titres absents de la base de données de l\'application</string>
+
+<!-- Misc -->
+    <string name="action_back">Retour</string>
+    <string name="action_next">Suivant</string>
+    <string name="action_skip">Ignorer</string>
+    <string name="action_cancel">Annuler</string>
+    <string name="info">Informations</string>
+    <string name="off">Désactivé</string>
+    <plurals name="second">
+        <item quantity="one">%d seconde</item>
+        <item quantity="other">%d secondes</item>
+    </plurals>
+    <string name="speed_very_slow">Très lente</string>
+    <string name="speed_slow">Lente</string>
+    <string name="speed_medium">Moyenne</string>
+    <string name="speed_fast">Rapide</string>
+    <string name="speed_very_fast">Très rapide</string>
+    <string name="dl_saved_files_title">Charger les fichiers enregistrés</string>
+
 </resources>
