@@ -36,6 +36,8 @@ class FakeQueueBoardHost(
 
     override val currentSongId get() = songs.getOrNull(currentMediaItemIndex)?.song?.id
 
+    override fun getQueueEntryAt(index: Int) = songs[index]
+
     override var shuffleModeEnabled = false
         set(value) {
             calls += Call("setShuffleModeEnabled", listOf(value))
@@ -59,6 +61,27 @@ class FakeQueueBoardHost(
     override fun addMediaItems(entries: List<QueueEntry>) {
         calls += Call("addMediaItems", listOf(entries.map { it.song.id }))
         songs.addAll(entries)
+    }
+
+    override fun addMediaItems(index: Int, entries: List<QueueEntry>) {
+        calls += Call("addMediaItems", listOf(index, entries.map { it.song.id }))
+        if (songs.isEmpty()) {
+            songs.addAll(entries)
+        } else {
+            replace(index, index, entries)
+        }
+    }
+
+    override fun moveMediaItem(currentIndex: Int, newIndex: Int) {
+        calls += Call("moveMediaItem", listOf(currentIndex, newIndex))
+        val to = newIndex.coerceAtMost(songs.size - 1)
+        songs.add(to, songs.removeAt(currentIndex))
+        currentMediaItemIndex = when (currentMediaItemIndex) {
+            currentIndex -> to
+            in (currentIndex + 1)..to -> currentMediaItemIndex - 1
+            in to until currentIndex -> currentMediaItemIndex + 1
+            else -> currentMediaItemIndex
+        }
     }
 
     override fun removeMediaItems(fromIndex: Int, toIndex: Int) {
