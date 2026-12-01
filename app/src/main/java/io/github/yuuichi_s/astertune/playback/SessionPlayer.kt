@@ -11,13 +11,15 @@ package io.github.yuuichi_s.astertune.playback
 import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
+import androidx.media3.common.SimpleBasePlayer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import io.github.yuuichi_s.astertune.extensions.queueEntry
 
 /**
  * The player that the media session controls. Forwards to [player], except that changes to the
- * playlist go to [queue], which changes the current queue and the player together.
+ * playlist and the shuffle mode go to [queue], which changes the current queue and the player
+ * together. Reports the shuffle mode of the current queue.
  */
 class SessionPlayer(
     player: Player,
@@ -28,6 +30,11 @@ class SessionPlayer(
      * Indexes are those of the player's songs. Main thread only.
      */
     interface QueueRequests {
+        /** Whether the current queue is shuffled. */
+        val shuffled: Boolean
+
+        fun setShuffled(shuffled: Boolean)
+
         /** Called before songs that all carry a queue entry are set on the player. */
         fun selectQueueOfEntries(entryIds: List<Long>)
 
@@ -44,6 +51,25 @@ class SessionPlayer(
         fun replaceSongs(entryIds: List<Long>, index: Int, mediaItems: List<MediaItem>): ListenableFuture<*>
     }
 
+    // Main thread only.
+    private var selectingQueue = false
+
+    /**
+     * Call after the current queue changes. Main thread only. While the session sets songs, the
+     * new state is reported after they are set.
+     */
+    fun onQueueChanged() {
+        if (!selectingQueue) invalidateState()
+    }
+
+    override fun getState(): SimpleBasePlayer.State =
+        super.getState().buildUpon().setShuffleModeEnabled(queue.shuffled).build()
+
+    override fun handleSetShuffleModeEnabled(shuffleModeEnabled: Boolean): ListenableFuture<*> {
+        queue.setShuffled(shuffleModeEnabled)
+        return Futures.immediateVoidFuture()
+    }
+
     override fun handleSetMediaItems(
         mediaItems: List<MediaItem>,
         startIndex: Int,
@@ -51,7 +77,12 @@ class SessionPlayer(
     ): ListenableFuture<*> {
         val entryIds = mediaItems.mapNotNull { it.queueEntry?.entryId }
         if (entryIds.isNotEmpty() && entryIds.size == mediaItems.size) {
-            queue.selectQueueOfEntries(entryIds)
+            selectingQueue = true
+            try {
+                queue.selectQueueOfEntries(entryIds)
+            } finally {
+                selectingQueue = false
+            }
         }
         return super.handleSetMediaItems(mediaItems, startIndex, startPositionMs)
     }

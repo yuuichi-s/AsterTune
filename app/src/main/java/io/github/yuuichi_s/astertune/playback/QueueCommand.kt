@@ -52,7 +52,6 @@ sealed interface QueueCommand<R> {
         val playerIndex: Int,
         val playerSongCount: Int,
         val reason: Int,
-        val shuffleModeEnabled: Boolean,
         val repeatMode: Int,
         val closed: Boolean,
     ) : QueueCommand<SongTransitionResult>

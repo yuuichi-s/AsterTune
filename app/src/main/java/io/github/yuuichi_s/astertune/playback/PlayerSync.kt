@@ -12,7 +12,7 @@ import android.util.Log
 import io.github.yuuichi_s.astertune.constants.QUEUE_DEBUG
 import io.github.yuuichi_s.astertune.models.QueueEntry
 
-/** Writes a queue's songs and shuffle mode to the player. Main thread only. */
+/** Writes a queue's songs to the player. Main thread only. */
 class PlayerSync(private val host: QueueBoardHost) {
     private val TAG = PlayerSync::class.simpleName.toString()
 
@@ -153,12 +153,6 @@ class PlayerSync(private val host: QueueBoardHost) {
                 items.addAll(index, added)
                 index = addEnd
             }
-        }
-    }
-
-    fun setShuffleModeEnabled(shuffled: Boolean) {
-        if (host.shuffleModeEnabled != shuffled) {
-            host.shuffleModeEnabled = shuffled
         }
     }
 
