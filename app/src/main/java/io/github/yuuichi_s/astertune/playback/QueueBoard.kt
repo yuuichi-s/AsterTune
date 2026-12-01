@@ -337,7 +337,7 @@ class QueueBoard(
         Log.d(TAG, "Inserting at position: ${pos.coerceIn(0, q.size)}")
         update(queueId) { QueueReducer.addSongs(it, pos, mediaList) }
 
-        setCurrQueue(queueId, false)
+        setCurrQueue(queueId, false, writeDifferences = true)
 
         if (saveToDb) {
             saveQueueSongs(queueId)
@@ -597,7 +597,15 @@ class QueueBoard(
      *     an already-playing target keeps its position regardless of this flag
      * @return Selected song index in playback order, or null when the player is cleared
      */
-    fun setCurrQueue(queueId: Long?, shouldResume: Boolean = true): Int? {
+    fun setCurrQueue(queueId: Long?, shouldResume: Boolean = true): Int? =
+        setCurrQueue(queueId, shouldResume, writeDifferences = false)
+
+    /**
+     * Does what the public [setCurrQueue] does.
+     *
+     * @param writeDifferences Whether to write the songs with [PlayerSync.update] instead of [PlayerSync.load]
+     */
+    private fun setCurrQueue(queueId: Long?, shouldResume: Boolean, writeDifferences: Boolean): Int? {
         val item = queueId?.let { queue(it) }
         if (QUEUE_DEBUG)
             Log.d(
@@ -624,13 +632,23 @@ class QueueBoard(
                         "queuePos: $queuePos, real queuePos: ${q.queuePos}, lastSongPos: $lastSongPos" +
                         "ids: ${host.currentSongId}, ${mediaItems[queuePos].song.id}"
             )
-        playerSync.load(mediaItems, queuePos, lastSongPos)
+
+        if (writeDifferences) {
+            playerSync.update(mediaItems, queuePos, lastSongPos)
+        } else {
+            playerSync.load(mediaItems, queuePos, lastSongPos)
+        }
 
         bubbleUp(q.id)
         // Player listeners called above may have changed the queue.
         playerSync.setShuffleModeEnabled(queue(q.id)?.shuffled ?: q.shuffled)
         host.onQueueLoaded()
         return queuePos
+    }
+
+    /** Updates the player to match the current queue as [PlayerSync.sync] does. Main thread only. */
+    fun syncPlayerWithCurrentQueue() {
+        queueState.currentQueue?.let { playerSync.sync(it.playbackEntries()) }
     }
 
     /**

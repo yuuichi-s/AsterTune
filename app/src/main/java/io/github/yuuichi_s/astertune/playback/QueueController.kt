@@ -10,6 +10,7 @@ package io.github.yuuichi_s.astertune.playback
 
 import android.os.Looper
 import io.github.yuuichi_s.astertune.BuildConfig
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.playback.QueueCommand.Load
 import io.github.yuuichi_s.astertune.playback.QueueCommand.SongRemoval
 import io.github.yuuichi_s.astertune.playback.QueueCommand.Start
@@ -102,8 +103,11 @@ class QueueController(
         is QueueCommand.MoveQueue -> board.move(command.fromIndex, command.toIndex)
 
         is QueueCommand.MoveSong -> {
-            board.moveSong(command.fromIndex, command.toIndex)
-            Unit
+            val index = board.getCurrentQueue()?.playbackIndexOf(command.entryId)
+            if (index != null) {
+                board.moveSong(index, command.toIndex)
+            }
+            index != null
         }
 
         is QueueCommand.PlayQueue -> {
@@ -128,9 +132,9 @@ class QueueController(
 
         is QueueCommand.RemoveSong -> {
             val queue = board.getCurrentQueue()
-            val index = command.index
+            val index = queue?.playbackIndexOf(command.entryId)?.takeIf { command.playerHoldsEntry }
             when {
-                queue == null || queue.size != command.playerSongCount || index == null -> SongRemoval.NOT_REMOVED
+                queue == null || index == null -> SongRemoval.NOT_REMOVED
                 !board.removeCurrentQueueSong(index) -> SongRemoval.NOT_REMOVED
                 board.queue(queue.id) != null -> SongRemoval.REMOVED
                 loadNewCurrentQueue(board, command.closing, command.start) -> SongRemoval.CLOSE_PLAYER
@@ -191,6 +195,10 @@ class QueueController(
     }
 
     private fun Start.shouldResume() = this != Start.BEGINNING
+
+    /** Index in playback order of the entry [entryId], or null if the queue has none. */
+    private fun QueueSnapshot.playbackIndexOf(entryId: Long): Int? =
+        playbackEntries().indexOfFirst { it.entryId == entryId }.takeIf { it >= 0 }
 
     private fun saveForClosing(board: QueueBoard, closing: QueueCommand.Closing) {
         board.recordSongPosition(closing.songId, closing.positionMs)

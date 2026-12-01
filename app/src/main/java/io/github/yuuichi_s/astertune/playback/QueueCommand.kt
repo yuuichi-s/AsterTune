@@ -54,8 +54,11 @@ sealed interface QueueCommand<R> {
 
     data class MoveQueue(val fromIndex: Int, val toIndex: Int) : QueueCommand<Unit>
 
-    /** Moves a song of the current queue. */
-    data class MoveSong(val fromIndex: Int, val toIndex: Int) : QueueCommand<Unit>
+    /**
+     * Moves the song of the entry [entryId] in the current queue to [toIndex] in playback order.
+     * The result is false if the current queue has no such entry.
+     */
+    data class MoveSong(val entryId: Long, val toIndex: Int) : QueueCommand<Boolean>
 
     /**
      * Adds [songs] to the queue named [title] as [QueueBoard.addQueue] does, then loads that
@@ -73,13 +76,14 @@ sealed interface QueueCommand<R> {
     ) : QueueCommand<QueueSnapshot?>
 
     /**
-     * Removes the song at [index] of the current queue. Removes nothing when [index] is null or
-     * the current queue does not have [playerSongCount] songs. Removing the last song deletes
-     * the queue as [DeleteQueue] does.
+     * Removes the song of the entry [entryId] from the current queue. Removing the last song
+     * deletes the queue as [DeleteQueue] does.
+     *
+     * @param playerHoldsEntry Whether the player has an item of the entry. Nothing is removed if not.
      */
     data class RemoveSong(
-        val index: Int?,
-        val playerSongCount: Int,
+        val entryId: Long,
+        val playerHoldsEntry: Boolean,
         val closing: Closing,
         val start: Start,
     ) : QueueCommand<SongRemoval>

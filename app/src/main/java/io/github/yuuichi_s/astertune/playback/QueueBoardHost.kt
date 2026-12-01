@@ -27,11 +27,16 @@ interface QueueBoardHost {
     /** Song ID of the current player item, or null if there is none. */
     val currentSongId: String?
 
+    /** Queue entry of the player item at [index], or null if the item was not made from one. */
+    fun getQueueEntryAt(index: Int): QueueEntry?
+
     var shuffleModeEnabled: Boolean
 
     fun setMediaItems(entries: List<QueueEntry>)
     fun setMediaItems(entries: List<QueueEntry>, startIndex: Int, startPositionMs: Long)
     fun addMediaItems(entries: List<QueueEntry>)
+    fun addMediaItems(index: Int, entries: List<QueueEntry>)
+    fun moveMediaItem(currentIndex: Int, newIndex: Int)
     fun removeMediaItems(fromIndex: Int, toIndex: Int)
     fun replaceMediaItems(fromIndex: Int, toIndex: Int, entries: List<QueueEntry>)
 
