@@ -50,6 +50,8 @@ class QueueBoard(
 ) {
     private val TAG = QueueBoard::class.simpleName.toString()
 
+    private val playerSync = PlayerSync(host)
+
     /** Open queues, oldest first, and the current queue. Main thread only. */
     var queueState = QueueState()
         private set
@@ -597,13 +599,14 @@ class QueueBoard(
      */
     fun setCurrQueue(queueId: Long?, shouldResume: Boolean = true): Int? {
         val item = queueId?.let { queue(it) }
-        Log.d(
-            TAG,
-            "Loading queue ${item?.title ?: "null"} into player. Shuffle state = ${item?.shuffled}"
-        )
+        if (QUEUE_DEBUG)
+            Log.d(
+                TAG,
+                "Loading queue ${item?.title ?: "null"} into player. Shuffle state = ${item?.shuffled}"
+            )
 
         if (item == null || item.entries.isEmpty()) {
-            host.setMediaItems(emptyList())
+            playerSync.clear()
             return null
         }
 
@@ -611,54 +614,21 @@ class QueueBoard(
         val q = queueWithId(item.id)
         val queuePos = q.currentPlaybackPos ?: 0
         val lastSongPos = if (shouldResume) q.lastSongPos else C.TIME_UNSET
-        val realQueuePos = q.queuePos
         replace(queueState.copy(currentQueueId = q.id))
 
         val mediaItems = q.playbackEntries()
 
-        Log.d(
-            TAG, "Setting current queue. in bounds: ${queuePos >= 0 && queuePos < mediaItems.size}, " +
-                    "queuePos: $queuePos, real queuePos: ${realQueuePos}, lastSongPos: $lastSongPos" +
-                    "ids: ${host.currentSongId}, ${mediaItems[queuePos].song.id}"
-        )
-        // Keep the playing item when it matches the target song.
-        val seamlessSupported = (queuePos < mediaItems.size)
-                && host.currentSongId == mediaItems[queuePos].song.id
-        if (seamlessSupported) {
-            Log.d(TAG, "Trying seamless queue switch. Is first song?: ${queuePos == 0}")
-            val playerIndex = host.currentMediaItemIndex
-
-            if (queuePos == 0) {
-                val playerItemCount = host.mediaItemCount
-                if (playerIndex < playerItemCount - 1) {
-                    host.removeMediaItems(playerIndex + 1, playerItemCount)
-                }
-                if (playerIndex > 0) {
-                    host.removeMediaItems(0, playerIndex)
-                }
-                host.addMediaItems(mediaItems.drop(1))
-            } else {
-                host.replaceMediaItems(
-                    0, playerIndex,
-                    mediaItems.subList(0, queuePos))
-                host.replaceMediaItems(
-                    queuePos + 1, Int.MAX_VALUE,
-                    mediaItems.subList(queuePos + 1, mediaItems.size))
-            }
-            // Give the kept item this queue's entry. ExoPlayer updates an item with the same URI
-            // without interrupting playback.
-            host.replaceMediaItems(queuePos, queuePos + 1, mediaItems.subList(queuePos, queuePos + 1))
-        } else {
-            Log.d(TAG, "Seamless is not supported. Loading songs in directly")
-            host.setMediaItems(mediaItems, queuePos, lastSongPos)
-        }
+        if (QUEUE_DEBUG)
+            Log.d(
+                TAG, "Setting current queue. in bounds: ${queuePos >= 0 && queuePos < mediaItems.size}, " +
+                        "queuePos: $queuePos, real queuePos: ${q.queuePos}, lastSongPos: $lastSongPos" +
+                        "ids: ${host.currentSongId}, ${mediaItems[queuePos].song.id}"
+            )
+        playerSync.load(mediaItems, queuePos, lastSongPos)
 
         bubbleUp(q.id)
         // Player listeners called above may have changed the queue.
-        val shuffled = queue(q.id)?.shuffled ?: q.shuffled
-        if (host.shuffleModeEnabled != shuffled) {
-            host.shuffleModeEnabled = shuffled
-        }
+        playerSync.setShuffleModeEnabled(queue(q.id)?.shuffled ?: q.shuffled)
         host.onQueueLoaded()
         return queuePos
     }
