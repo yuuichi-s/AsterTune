@@ -38,7 +38,8 @@ class QueueController(
         val board = board()
 
         // The session sets the songs of a controller queue on the player after the command.
-        val syncChanges = command !is QueueCommand.AddControllerQueue
+        // A player event can arrive during another command's write to the player, so it does not write.
+        val syncChanges = command !is QueueCommand.AddControllerQueue && !command.isPlayerEvent()
         val result = board.batch {
             board.writeToPlayerAfter(syncChanges) { handle(board, command) }
         }
@@ -55,6 +56,7 @@ class QueueController(
      */
     private fun leavesPlayerMatching(command: QueueCommand<*>, result: Any?): Boolean = when (command) {
         is QueueCommand.AddControllerQueue, is QueueCommand.SelectQueueOfEntries -> false
+        is QueueCommand.PlaybackStopped, is QueueCommand.SongTransition -> false
         is QueueCommand.DeleteQueue -> result != true
         is QueueCommand.RemoveSong -> result != SongRemoval.CLOSE_PLAYER
         else -> true
@@ -171,9 +173,17 @@ class QueueController(
             }
         }
 
+        is QueueCommand.PlaybackStopped -> board.recordSongPosition(command.songId, command.positionMs)
+
         is QueueCommand.RenameQueue -> board.renameQueue(command.queueId, command.name)
 
         is QueueCommand.RepairPosition -> board.repairPosition(command.queueId)
+
+        is QueueCommand.Reshuffle -> {
+            board.shuffleCurrent(command.preserveCurrent)
+            board.setCurrQueue()
+            Unit
+        }
 
         is QueueCommand.SelectQueueOfEntries -> {
             val queue = board.queueState.queues.firstOrNull { q ->
@@ -193,6 +203,8 @@ class QueueController(
             }
             Unit
         }
+
+        is QueueCommand.SongTransition -> board.onSongTransition(command)
 
         is QueueCommand.ToggleShuffle -> {
             board.setCurrQueuePosIndex(command.playerIndex)
@@ -225,6 +237,9 @@ class QueueController(
     }
 
     private fun Start.shouldResume() = this != Start.BEGINNING
+
+    private fun QueueCommand<*>.isPlayerEvent() =
+        this is QueueCommand.PlaybackStopped || this is QueueCommand.SongTransition
 
     /** Index in playback order of the entry [entryId], or null if the queue has none. */
     private fun QueueSnapshot.playbackIndexOf(entryId: Long): Int? =
