@@ -30,8 +30,6 @@ interface QueueBoardHost {
     /** Queue entry of the player item at [index], or null if the item was not made from one. */
     fun getQueueEntryAt(index: Int): QueueEntry?
 
-    var shuffleModeEnabled: Boolean
-
     fun setMediaItems(entries: List<QueueEntry>)
     fun setMediaItems(entries: List<QueueEntry>, startIndex: Int, startPositionMs: Long)
     fun addMediaItems(entries: List<QueueEntry>)

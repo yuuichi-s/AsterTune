@@ -191,7 +191,6 @@ class QueueController(
             }
             queue?.let {
                 board.makeCurrent(it.id)
-                board.setPlayerShuffleMode(it.shuffled)
                 board.queue(it.id)
             }
         }
