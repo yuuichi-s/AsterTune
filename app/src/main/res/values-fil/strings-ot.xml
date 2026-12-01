@@ -166,7 +166,7 @@
     <string name="new_interface">Bagong layout ng interface</string>
     <string name="player_background_blur">Blur</string>
     <string name="player_background_default">Sundin ang tema</string>
-    <string name="player_background_gradient">Gradient</string>
+    <string name="player_background_gradient">Transisyon ng kulay</string>
     <string name="player_background_style">Estilo ng background ng player</string>
     <string name="show_queue_title">Ipakita ang pangalan ng queue sa player</string>
     <string name="show_liked_and_downloaded_playlist">Ipakita sa library ang mga playlist ng mga ni-like at na-download na kanta</string>
