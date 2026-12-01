@@ -531,13 +531,36 @@ class QueueBoard(
      * @return Whether a matching queue was found
      */
     fun selectQueueInPlayer(): Boolean {
-        val playerIds = List(host.mediaItemCount) { host.getMediaItemIdAt(it) }
+        val playerIds = playerSongIds()
         if (playerIds.isEmpty()) return false
-        fun inPlayer(q: QueueSnapshot) = q.playbackEntries().map { it.song.id } == playerIds
-        if (getCurrentQueue()?.let { inPlayer(it) } == true) return true
-        val q = queueState.queues.lastOrNull { inPlayer(it) } ?: return false
-        bubbleUp(q.id)
-        return true
+        val selection = QueueReducer.selectQueueOfPlayer(queueState, playerIds, firstQueueIndex)
+        if (selection.state != queueState) {
+            replace(selection.state)
+        }
+        if (selection.moved) {
+            saveAllQueues()
+            saveCurrentQueueId()
+        }
+        return selection.found
+    }
+
+    private fun playerSongIds() = List(host.mediaItemCount) { host.getMediaItemIdAt(it) }
+
+    /**
+     * Applies [transition] as [QueueReducer.songTransition] does, and saves the changed queues.
+     * Main thread only.
+     */
+    fun onSongTransition(transition: QueueCommand.SongTransition): QueueCommand.SongTransitionResult {
+        val change = QueueReducer.songTransition(queueState, transition, ::playerSongIds, firstQueueIndex)
+        if (change.state != queueState) {
+            replace(change.state)
+        }
+        if (change.moved) {
+            saveAllQueues()
+            saveCurrentQueueId()
+        }
+        change.selectedQueueId?.let { saveQueue(it) }
+        return change.result
     }
 
     /**

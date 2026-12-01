@@ -9,6 +9,7 @@
 package io.github.yuuichi_s.astertune.playback
 
 import androidx.media3.common.C
+import androidx.media3.common.Player
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.QueueEntry
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
@@ -104,6 +105,89 @@ object QueueReducer {
         val newCurrentIndex = if (index <= currentIndex) currentIndex - 1 else currentIndex
         return QueueState(queues, queues.getOrNull(newCurrentIndex)?.id)
     }
+
+    /**
+     * Makes current the open queue whose songs in playback order match [playerSongIds], preferring
+     * the current queue. Another queue is moved to the end of the queue list as [selectQueue] does.
+     * Without a current queue, the last queue becomes current even if no queue matches.
+     */
+    fun selectQueueOfPlayer(state: QueueState, playerSongIds: List<String>, firstQueueIndex: Int): QueueOfPlayer {
+        fun inPlayer(q: QueueSnapshot) = q.playbackEntries().map { it.song.id } == playerSongIds
+        if (state.currentQueue?.let { inPlayer(it) } == true) return QueueOfPlayer(state, found = true, moved = false)
+        val resolved = selectLastIfNoCurrent(state)
+        val q = resolved.queues.lastOrNull { inPlayer(it) } ?: return QueueOfPlayer(resolved, found = false, moved = false)
+        return QueueOfPlayer(selectQueue(resolved, q.id, firstQueueIndex), found = true, moved = true)
+    }
+
+    /**
+     * @param found Whether a queue matches the player's songs
+     * @param moved Whether that queue was moved to the end of the queue list
+     */
+    data class QueueOfPlayer(val state: QueueState, val found: Boolean, val moved: Boolean)
+
+    /**
+     * How the queues change when the player moves to another song.
+     * 1. If the player is closed and has a song, the closed state ends if [selectQueueOfPlayer]
+     *    finds a queue.
+     * 2. Unless the player stays closed, the player's song is selected in the current queue, found
+     *    by its entry ID. Selecting a different song clears the saved playback position. Without a
+     *    current queue, the last queue becomes current and no song is selected.
+     * 3. With shuffle and repeat all, the player never reaches its end, so moving to its last song
+     *    automatically or by seeking asks for a reshuffle.
+     *
+     * @param playerSongIds Returns the song IDs of the player's songs. Called only in step 1.
+     */
+    fun songTransition(
+        state: QueueState,
+        transition: QueueCommand.SongTransition,
+        playerSongIds: () -> List<String>,
+        firstQueueIndex: Int,
+    ): SongTransition {
+        var s = state
+        var moved = false
+        var endsClosed = false
+        if (transition.closed && transition.hasSong) {
+            val selection = selectQueueOfPlayer(s, playerSongIds(), firstQueueIndex)
+            s = selection.state
+            moved = selection.moved
+            endsClosed = selection.found
+        }
+
+        var selectedQueueId: Long? = null
+        if (transition.hasSong && (!transition.closed || endsClosed)) {
+            val q = s.currentQueue
+            if (q == null) {
+                s = selectLastIfNoCurrent(s)
+            } else {
+                val index = q.playbackEntries().indexOfFirst { it.entryId == transition.entryId }
+                if (transition.entryId != null && index >= 0) {
+                    val selected = selectSong(q, index, clearPositionOnChange = true)
+                    s = s.copy(queues = s.queues.map { if (it.id == q.id) selected else it })
+                    selectedQueueId = q.id
+                }
+            }
+        }
+
+        val reshuffle = transition.playerIndex == transition.playerSongCount - 1 &&
+                (transition.reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
+                        transition.reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) &&
+                transition.shuffleModeEnabled && transition.repeatMode == Player.REPEAT_MODE_ALL
+        return SongTransition(s, moved, selectedQueueId, QueueCommand.SongTransitionResult(endsClosed, reshuffle))
+    }
+
+    /**
+     * @param moved Whether the current queue was moved to the end of the queue list
+     * @param selectedQueueId ID of the queue whose song was selected, or null if none was
+     */
+    data class SongTransition(
+        val state: QueueState,
+        val moved: Boolean,
+        val selectedQueueId: Long?,
+        val result: QueueCommand.SongTransitionResult,
+    )
+
+    private fun selectLastIfNoCurrent(state: QueueState): QueueState =
+        if (state.currentQueue == null) state.copy(currentQueueId = state.queues.lastOrNull()?.id) else state
 
     fun renameQueue(state: QueueState, id: Long, name: String): QueueState =
         state.copy(queues = state.queues.map { if (it.id == id) it.copy(title = name) else it })
