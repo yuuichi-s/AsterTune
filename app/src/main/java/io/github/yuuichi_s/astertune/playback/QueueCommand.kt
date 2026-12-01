@@ -24,6 +24,10 @@ sealed interface QueueCommand<R> {
         val startIndex: Int,
     ) : QueueCommand<QueueSnapshot?>
 
+    /**
+     * Adds [songs] to the end of the queue named [queueName], or to a new queue with that name if
+     * none is open, and loads that queue into the player.
+     */
     data class AddToQueueByName(val queueName: String, val songs: List<MediaMetadata>) : QueueCommand<Unit>
 
     data class AppendSongs(val queueId: Long, val songs: List<MediaMetadata>) : QueueCommand<Unit>
