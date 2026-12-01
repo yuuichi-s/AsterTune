@@ -176,6 +176,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.guava.asListenableFuture
+import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -460,7 +462,7 @@ class MusicService : MediaLibraryService(),
 
         mediaSession = MediaLibrarySession.Builder(
             this,
-            SessionPlayer(player, ::selectSessionQueue),
+            SessionPlayer(player, sessionQueueRequests),
             mediaLibrarySessionCallback
         )
             .setSessionActivity(
@@ -920,15 +922,36 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Makes the open queue of the songs that the media session is about to set on the player
-     * current, and matches the player's shuffle mode to it. Main thread only.
-     *
-     * @param entryIds Entry IDs of the songs in order
+     * Applies the media session's changes to the player's songs to the current queue, as the
+     * queue screen does. Other apps change the queue this way even while it is locked.
      */
-    private fun selectSessionQueue(entryIds: List<Long>) {
-        val queue = queueController.execute(QueueCommand.SelectQueueOfEntries(entryIds)) ?: return
-        if (player.shuffleModeEnabled != queue.shuffled) {
-            player.shuffleModeEnabled = queue.shuffled
+    private val sessionQueueRequests = object : SessionPlayer.QueueRequests {
+        /** Also matches the player's shuffle mode to the queue. */
+        override fun selectQueueOfEntries(entryIds: List<Long>) {
+            val queue = queueController.execute(QueueCommand.SelectQueueOfEntries(entryIds)) ?: return
+            if (player.shuffleModeEnabled != queue.shuffled) {
+                player.shuffleModeEnabled = queue.shuffled
+            }
+        }
+
+        override fun moveSong(entryId: Long, toIndex: Int) = moveCurrentQueueSong(entryId, toIndex)
+
+        override fun removeSong(entryId: Long) {
+            removeCurrentQueueSong(entryId)
+        }
+
+        override fun close() = closePlayer()
+
+        override fun addSongs(index: Int, mediaItems: List<MediaItem>): ListenableFuture<*> =
+            enqueue(mediaItems) { index }.asListenableFuture()
+
+        override fun replaceSongs(
+            entryIds: List<Long>,
+            index: Int,
+            mediaItems: List<MediaItem>,
+        ): ListenableFuture<*> = scope.future {
+            enqueue(mediaItems) { index }.await()
+            entryIds.forEach { removeCurrentQueueSong(it) }
         }
     }
 

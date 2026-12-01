@@ -299,6 +299,26 @@ class MediaLibrarySessionCallback @Inject constructor(
         } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
     }
 
+    /**
+     * Resolves the songs that a controller adds to the player to songs of the database, and
+     * leaves out the others. Songs that controllers got from this app carry no URI.
+     */
+    override fun onAddMediaItems(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        mediaItems: MutableList<MediaItem>,
+    ): ListenableFuture<MutableList<MediaItem>> = scope.future(Dispatchers.IO) {
+        mediaItems.mapNotNull { item ->
+            val ids = listOfNotNull(
+                item.mediaId.takeIf { it.isNotEmpty() },
+                // Library items carry the path of the song, which ends with its ID.
+                item.mediaId.substringAfterLast('/').takeIf { it.isNotEmpty() },
+                item.localConfiguration?.customCacheKey,
+            ).distinct()
+            ids.firstNotNullOfOrNull { database.song(it).first() }?.toMediaItem()
+        }.toMutableList()
+    }
+
     override fun onSetMediaItems(
         mediaSession: MediaSession,
         controller: MediaSession.ControllerInfo,
