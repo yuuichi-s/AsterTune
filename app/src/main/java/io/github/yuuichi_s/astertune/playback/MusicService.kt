@@ -33,7 +33,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Player.EVENT_MEDIA_ITEM_TRANSITION
 import androidx.media3.common.Player.EVENT_POSITION_DISCONTINUITY
 import androidx.media3.common.Player.EVENT_TIMELINE_CHANGED
-import androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
 import androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
 import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
@@ -1934,7 +1933,9 @@ class MusicService : MediaLibraryService(),
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (!isPlaying) {
-            recordCurrentSongPosition()
+            queueController.execute(
+                QueueCommand.PlaybackStopped(player.currentMediaItem?.mediaId, player.currentPosition)
+            )
         } else {
             val waitQueueId = autoLoadWaitQueueId
             autoLoadWaitQueueId = null
@@ -1954,12 +1955,20 @@ class MusicService : MediaLibraryService(),
         }
 
         updateLyricsFetchTargets()
-        // End the dismissed state only when the player's playlist matches an open queue.
-        if (queueDismissed && mediaItem != null) {
-            val playerHoldsOpenQueue = queueBoard.value.selectQueueInPlayer()
-            if (playerHoldsOpenQueue) {
-                onQueueLoaded()
-            }
+        val transition = queueController.execute(
+            QueueCommand.SongTransition(
+                entryId = mediaItem?.queueEntry?.entryId,
+                hasSong = mediaItem != null,
+                playerIndex = player.currentMediaItemIndex,
+                playerSongCount = player.mediaItemCount,
+                reason = reason,
+                shuffleModeEnabled = player.shuffleModeEnabled,
+                repeatMode = player.repeatMode,
+                closed = queueDismissed,
+            )
+        )
+        if (transition.endsClosed) {
+            onQueueLoaded()
         }
         // A song that got playing again starts with a full budget next time it comes round.
         mediaItem?.mediaId?.let { streamRefreshes.remove(it) }
@@ -1980,23 +1989,12 @@ class MusicService : MediaLibraryService(),
             }
         }
 
-        // Keep the queue's selected song when the player is cleared or remains dismissed.
-        if (mediaItem != null && !queueDismissed) {
-            queueBoard.value.setCurrQueuePosIndex(player.currentMediaItemIndex)
-        }
-
-        // With repeat all, the player never reaches STATE_ENDED, so a shuffled queue is reshuffled
-        // on moving to its last song.
-        if (player.currentMediaItemIndex == player.mediaItemCount - 1 &&
-            (reason == MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == MEDIA_ITEM_TRANSITION_REASON_SEEK) &&
-            player.shuffleModeEnabled && player.repeatMode == REPEAT_MODE_ALL
-        ) {
+        if (transition.reshuffle) {
             scope.launch(SilentHandler) {
                 // Defer reshuffling for 200 ms after the media-item transition callback.
                 delay(200)
                 if (queueDismissed) return@launch
-                queueBoard.value.shuffleCurrent(player.mediaItemCount > 2)
-                queueBoard.value.setCurrQueue()
+                queueController.execute(QueueCommand.Reshuffle(preserveCurrent = player.mediaItemCount > 2))
             }
         }
 

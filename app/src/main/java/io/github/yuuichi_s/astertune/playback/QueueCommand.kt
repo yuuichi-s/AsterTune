@@ -34,6 +34,35 @@ sealed interface QueueCommand<R> {
 
     data class Close(val closing: Closing) : QueueCommand<Unit>
 
+    /** The player stopped playing. Stores the position as [QueueBoard.recordSongPosition] does. */
+    data class PlaybackStopped(val songId: String?, val positionMs: Long) : QueueCommand<Unit>
+
+    /** Shuffles the current queue again and loads it into the player. */
+    data class Reshuffle(val preserveCurrent: Boolean) : QueueCommand<Unit>
+
+    /**
+     * The player moved to another song. Changes the queues as [QueueReducer.songTransition] does.
+     *
+     * @param entryId Entry ID of the player's song, or null if there is no song or it has no entry
+     * @param reason One of the `Player.MEDIA_ITEM_TRANSITION_REASON_` values
+     */
+    data class SongTransition(
+        val entryId: Long?,
+        val hasSong: Boolean,
+        val playerIndex: Int,
+        val playerSongCount: Int,
+        val reason: Int,
+        val shuffleModeEnabled: Boolean,
+        val repeatMode: Int,
+        val closed: Boolean,
+    ) : QueueCommand<SongTransitionResult>
+
+    /**
+     * @param endsClosed Whether the closed state of the player ended
+     * @param reshuffle Whether to reshuffle the current queue with [Reshuffle]
+     */
+    data class SongTransitionResult(val endsClosed: Boolean, val reshuffle: Boolean)
+
     /**
      * Sets the song ID to continue the queue with [queueId] from. Then, unless [songs] is null,
      * adds them to the end of the current queue and loads it into the player.
