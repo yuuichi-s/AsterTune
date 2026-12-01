@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Isključeno</string>
     <string name="home_sections_title">Odjeljci početne stranice</string>
+    <string name="home_sections_description">Odaberite što će se prikazivati na početnoj stranici</string>
     <string name="home_sections_chips">Gumbi kategorija</string>
     <string name="home_sections_chips_description">Prikazuje gumbe na vrhu početne stranice za filtriranje odjeljaka servisa YouTube Music</string>
     <string name="home_sections_ytm">Odjeljci servisa YouTube Music</string>

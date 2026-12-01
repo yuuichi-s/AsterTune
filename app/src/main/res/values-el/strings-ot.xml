@@ -53,6 +53,7 @@
     <string name="slim_navbar_title">Λεπτή γραμμή πλοήγησης</string>
     <string name="slim_navbar_description">Αφαίρεση ετικετών κειμένου για τη μείωση ύψους της γραμμής πλοήγησης</string>
     <string name="home_sections_title">Ενότητες αρχικής</string>
+    <string name="home_sections_description">Επιλέξτε τι θα εμφανίζεται στην αρχική οθόνη</string>
     <string name="home_sections_chips">Κουμπιά κατηγοριών</string>
     <string name="home_sections_chips_description">Εμφανίζει κουμπιά στο πάνω μέρος της αρχικής για φιλτράρισμα των ενοτήτων του YouTube Music</string>
     <string name="home_sections_ytm">Ενότητες του YouTube Music</string>

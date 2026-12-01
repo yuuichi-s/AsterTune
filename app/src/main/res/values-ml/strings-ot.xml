@@ -2,6 +2,7 @@
 <resources>
     <string name="off">ഓഫാണ്</string>
     <string name="home_sections_title">ഹോം വിഭാഗങ്ങൾ</string>
+    <string name="home_sections_description">ഹോം സ്ക്രീനിൽ കാണിക്കേണ്ട ഉള്ളടക്കം തിരഞ്ഞെടുക്കുക</string>
     <string name="home_sections_chips">കാറ്റഗറി ബട്ടണുകൾ</string>
     <string name="home_sections_chips_description">YouTube Music വിഭാഗങ്ങൾ ഫിൽട്ടർ ചെയ്യാനുള്ള ബട്ടണുകൾ ഹോമിന്റെ മുകളിൽ കാണിക്കുന്നു</string>
     <string name="home_sections_ytm">YouTube Music വിഭാഗങ്ങൾ</string>

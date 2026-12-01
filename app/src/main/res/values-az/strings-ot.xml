@@ -67,6 +67,7 @@
     <string name="help_support_forum">Dəstək</string>
     <string name="off">Deaktiv</string>
     <string name="home_sections_title">Ana səhifə bölmələri</string>
+    <string name="home_sections_description">Ana səhifədə göstəriləcək məzmunu seçin</string>
     <string name="home_sections_chips">Kateqoriya düymələri</string>
     <string name="home_sections_chips_description">Ana səhifənin yuxarısında YouTube Music bölmələrini süzmək üçün düymələr göstərir</string>
     <string name="home_sections_ytm">YouTube Music bölmələri</string>

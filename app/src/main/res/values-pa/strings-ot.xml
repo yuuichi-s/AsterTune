@@ -2,6 +2,7 @@
 <resources>
     <string name="off">ਬੰਦ ਹੈ</string>
     <string name="home_sections_title">ਹੋਮ ਦੇ ਭਾਗ</string>
+    <string name="home_sections_description">ਹੋਮ ਸਕ੍ਰੀਨ \'ਤੇ ਦਿਖਾਈ ਜਾਣ ਵਾਲੀ ਸਮੱਗਰੀ ਚੁਣੋ</string>
     <string name="home_sections_chips">ਸ਼੍ਰੇਣੀ ਬਟਨ</string>
     <string name="home_sections_chips_description">YouTube Music ਦੇ ਭਾਗਾਂ ਨੂੰ ਫਿਲਟਰ ਕਰਨ ਲਈ ਹੋਮ ਸਕ੍ਰੀਨ ਦੇ ਉੱਪਰਲੇ ਹਿੱਸੇ ਵਿੱਚ ਬਟਨ ਦਿਖਾਉਂਦਾ ਹੈ</string>
     <string name="home_sections_ytm">YouTube Music ਦੇ ਭਾਗ</string>

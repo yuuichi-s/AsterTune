@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Av</string>
     <string name="home_sections_title">Seksjoner på startsiden</string>
+    <string name="home_sections_description">Velg hva som skal vises på startsiden</string>
     <string name="home_sections_chips">Kategoriknapper</string>
     <string name="home_sections_chips_description">Viser knapper øverst på startsiden for å filtrere seksjonene fra YouTube Music</string>
     <string name="home_sections_ytm">Seksjoner fra YouTube Music</string>

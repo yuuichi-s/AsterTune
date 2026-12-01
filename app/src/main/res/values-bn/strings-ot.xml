@@ -2,6 +2,7 @@
 <resources>
     <string name="off">বন্ধ আছে</string>
     <string name="home_sections_title">হোমের বিভাগসমূহ</string>
+    <string name="home_sections_description">হোম স্ক্রিনে কী দেখানো হবে তা বেছে নিন</string>
     <string name="home_sections_chips">ক্যাটাগরি বোতাম</string>
     <string name="home_sections_chips_description">YouTube Music-এর বিভাগগুলো ফিল্টার করার জন্য হোমের উপরে বোতাম দেখায়</string>
     <string name="home_sections_ytm">YouTube Music-এর বিভাগসমূহ</string>

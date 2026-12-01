@@ -2,6 +2,7 @@
 <resources>
     <string name="off">ఆఫ్‌లో ఉంది</string>
     <string name="home_sections_title">హోమ్ స్క్రీన్‌లోని విభాగాలు</string>
+    <string name="home_sections_description">హోమ్ స్క్రీన్‌లో చూపించాల్సిన అంశాలను ఎంచుకోండి</string>
     <string name="home_sections_chips">వర్గం బటన్‌లు</string>
     <string name="home_sections_chips_description">YouTube Music విభాగాలను ఫిల్టర్ చేయడానికి హోమ్ స్క్రీన్ పైభాగంలో బటన్‌లను చూపుతుంది</string>
     <string name="home_sections_ytm">YouTube Music విభాగాలు</string>

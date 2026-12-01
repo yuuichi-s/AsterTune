@@ -125,6 +125,7 @@
     <string name="filter_arrangement">Organitza els filtres</string>
     <string name="filter_arrangement_description">Tria quins filtres es mostren a la pantalla de la biblioteca</string>
     <string name="home_sections_title">Seccions de l’inici</string>
+    <string name="home_sections_description">Tria què vols mostrar a la pantalla d’inici</string>
     <string name="home_sections_chips">Botons de categories</string>
     <string name="home_sections_chips_description">Mostra botons a la part superior de l’inici per a filtrar les seccions de YouTube Music</string>
     <string name="home_sections_ytm">Seccions de YouTube Music</string>

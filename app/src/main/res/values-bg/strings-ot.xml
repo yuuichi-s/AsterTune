@@ -175,6 +175,7 @@
     <string name="filter_arrangement">Подреждане на филтри</string>
     <string name="filter_arrangement_description">Изберете кои филтри да се показват на екрана на библиотеката</string>
     <string name="home_sections_title">Секции на началната страница</string>
+    <string name="home_sections_description">Изберете какво да се показва на началната страница</string>
     <string name="home_sections_chips">Бутони за категории</string>
     <string name="home_sections_chips_description">Показва бутони в горната част на началната страница за филтриране на секциите от YouTube Music</string>
     <string name="home_sections_ytm">Секции от YouTube Music</string>

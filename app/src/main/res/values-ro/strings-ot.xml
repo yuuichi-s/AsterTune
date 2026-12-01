@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Dezactivat</string>
     <string name="home_sections_title">Secțiunile paginii de pornire</string>
+    <string name="home_sections_description">Alege ce se afișează pe pagina de pornire</string>
     <string name="home_sections_chips">Butoane de categorii</string>
     <string name="home_sections_chips_description">Afișează în partea de sus a paginii de pornire butoane pentru filtrarea secțiunilor YouTube Music</string>
     <string name="home_sections_ytm">Secțiuni YouTube Music</string>

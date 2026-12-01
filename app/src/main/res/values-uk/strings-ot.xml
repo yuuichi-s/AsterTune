@@ -149,6 +149,7 @@
     <string name="filter_arrangement">Упорядкувати фільтри</string>
     <string name="filter_arrangement_description">Виберіть, які фільтри відображатимуться на екрані бібліотеки</string>
     <string name="home_sections_title">Розділи головної</string>
+    <string name="home_sections_description">Виберіть, що показувати на головній сторінці</string>
     <string name="home_sections_chips">Кнопки категорій</string>
     <string name="home_sections_chips_description">Показує вгорі головної кнопки для фільтрування розділів YouTube Music</string>
     <string name="home_sections_ytm">Розділи YouTube Music</string>

@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Выключана</string>
     <string name="home_sections_title">Раздзелы галоўнай</string>
+    <string name="home_sections_description">Выберыце, што паказваць на галоўнай старонцы</string>
     <string name="home_sections_chips">Кнопкі катэгорый</string>
     <string name="home_sections_chips_description">Паказвае кнопкі ўверсе галоўнай для фільтрацыі раздзелаў YouTube Music</string>
     <string name="home_sections_ytm">Раздзелы YouTube Music</string>

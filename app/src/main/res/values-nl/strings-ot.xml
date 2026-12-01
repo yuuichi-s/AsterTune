@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Uit</string>
     <string name="home_sections_title">Secties op Home</string>
+    <string name="home_sections_description">Kies wat je op Home wilt weergeven</string>
     <string name="home_sections_chips">Categorieknoppen</string>
     <string name="home_sections_chips_description">Toont knoppen bovenaan Home om de secties van YouTube Music te filteren</string>
     <string name="home_sections_ytm">Secties van YouTube Music</string>

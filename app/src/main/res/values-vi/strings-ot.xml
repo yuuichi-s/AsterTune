@@ -54,6 +54,7 @@
     <string name="filter_arrangement">Sắp xếp bộ lọc</string>
     <string name="filter_arrangement_description">Chọn các bộ lọc sẽ hiển thị trên màn hình Thư viện</string>
     <string name="home_sections_title">Các mục trên Trang chủ</string>
+    <string name="home_sections_description">Chọn nội dung hiển thị trên Trang chủ</string>
     <string name="home_sections_chips">Nút danh mục</string>
     <string name="home_sections_chips_description">Hiển thị các nút ở đầu Trang chủ để lọc các mục của YouTube Music</string>
     <string name="home_sections_ytm">Các mục của YouTube Music</string>

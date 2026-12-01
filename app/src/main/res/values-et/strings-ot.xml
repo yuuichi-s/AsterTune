@@ -153,6 +153,7 @@
     <string name="filter_arrangement">Muuda filtreid</string>
     <string name="filter_arrangement_description">Vali, milliseid filtreid muusikakogu vaates kuvatakse</string>
     <string name="home_sections_title">Avalehe jaotised</string>
+    <string name="home_sections_description">Vali, mida avalehel kuvatakse</string>
     <string name="home_sections_chips">Kategooria nupud</string>
     <string name="home_sections_chips_description">Näitab avalehe ülaosas nuppe YouTube Musicu jaotiste filtreerimiseks</string>
     <string name="home_sections_ytm">YouTube Musicu jaotised</string>

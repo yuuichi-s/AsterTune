@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Izklopljeno</string>
     <string name="home_sections_title">Razdelki domače strani</string>
+    <string name="home_sections_description">Izberite, kaj naj bo prikazano na domači strani</string>
     <string name="home_sections_chips">Gumbi kategorij</string>
     <string name="home_sections_chips_description">Na vrhu domače strani prikaže gumbe za filtriranje razdelkov YouTube Music</string>
     <string name="home_sections_ytm">Razdelki YouTube Music</string>

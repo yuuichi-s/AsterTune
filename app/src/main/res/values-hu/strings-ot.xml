@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Ki</string>
     <string name="home_sections_title">A kezdőlap szakaszai</string>
+    <string name="home_sections_description">Válaszd ki, mi jelenjen meg a kezdőlapon</string>
     <string name="home_sections_chips">Kategóriagombok</string>
     <string name="home_sections_chips_description">Gombokat jelenít meg a kezdőlap tetején a YouTube Music-szakaszok szűréséhez</string>
     <string name="home_sections_ytm">YouTube Music-szakaszok</string>

@@ -2,6 +2,7 @@
 <resources>
     <string name="off">ஆஃப்</string>
     <string name="home_sections_title">முகப்புத் திரையின் பிரிவுகள்</string>
+    <string name="home_sections_description">முகப்புத் திரையில் காட்ட வேண்டியவற்றைத் தேர்ந்தெடுக்கவும்</string>
     <string name="home_sections_chips">வகைப்பாடு பொத்தான்கள்</string>
     <string name="home_sections_chips_description">YouTube Music பிரிவுகளை வடிகட்ட முகப்புத் திரையின் மேற்பகுதியில் பொத்தான்களைக் காட்டும்</string>
     <string name="home_sections_ytm">YouTube Music பிரிவுகள்</string>

@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Pois päältä</string>
     <string name="home_sections_title">Kotinäkymän osiot</string>
+    <string name="home_sections_description">Valitse kotinäkymässä näytettävä sisältö</string>
     <string name="home_sections_chips">Luokkapainikkeet</string>
     <string name="home_sections_chips_description">Näyttää kotinäkymän yläosassa painikkeet YouTube Musicin osioiden suodattamiseen</string>
     <string name="home_sections_ytm">YouTube Musicin osiot</string>

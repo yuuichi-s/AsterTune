@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Vypnuté</string>
     <string name="home_sections_title">Sekcie domovskej stránky</string>
+    <string name="home_sections_description">Vyberte, čo sa má zobrazovať na domovskej stránke</string>
     <string name="home_sections_chips">Tlačidlá kategórií</string>
     <string name="home_sections_chips_description">Zobrazí v hornej časti domovskej stránky tlačidlá na filtrovanie sekcií YouTube Music</string>
     <string name="home_sections_ytm">Sekcie YouTube Music</string>

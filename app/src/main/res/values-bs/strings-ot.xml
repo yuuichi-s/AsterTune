@@ -2,6 +2,7 @@
 <resources>
     <string name="off">Isključeno</string>
     <string name="home_sections_title">Sekcije početne stranice</string>
+    <string name="home_sections_description">Odaberite šta će se prikazivati na početnoj stranici</string>
     <string name="home_sections_chips">Dugmad kategorija</string>
     <string name="home_sections_chips_description">Prikazuje dugmad na vrhu početne stranice za filtriranje YouTube Music sekcija</string>
     <string name="home_sections_ytm">YouTube Music sekcije</string>
