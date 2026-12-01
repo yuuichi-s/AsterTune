@@ -116,7 +116,10 @@ class PlayerConnection(
     var queuePlaylistId = MutableStateFlow<String?>(null)
     val currentWindowIndex = MutableStateFlow(-1)
 
-    val shuffleModeEnabled = MutableStateFlow(false)
+    /** Whether the current queue is shuffled. */
+    val shuffleModeEnabled: StateFlow<Boolean> = queueState
+        .map { it.currentQueue?.shuffled == true }
+        .stateIn(scope, SharingStarted.Lazily, queueState.value.currentQueue?.shuffled == true)
     val repeatMode = MutableStateFlow(REPEAT_MODE_OFF)
 
     val canSkipPrevious = MutableStateFlow(true)
@@ -133,7 +136,6 @@ class PlayerConnection(
         queueWindows.value = player.getQueueWindows()
         currentWindowIndex.value = player.getCurrentQueueIndex()
         currentMediaItemIndex.value = player.currentMediaItemIndex
-        shuffleModeEnabled.value = player.shuffleModeEnabled
         repeatMode.value = player.repeatMode
 
         scope.launch {
@@ -228,12 +230,7 @@ class PlayerConnection(
      * Shuffles the queue
      */
     fun triggerShuffle() {
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
-        updateCanSkipPreviousAndNext()
-    }
-
-    override fun onShuffleModeEnabledChanged(enabled: Boolean) {
-        shuffleModeEnabled.value = enabled
+        service.triggerShuffle()
         updateCanSkipPreviousAndNext()
     }
 

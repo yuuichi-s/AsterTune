@@ -36,7 +36,8 @@ import kotlin.random.Random
  * Opens at most [maxQueues] of the given queues, keeping the current queue and the newest
  * others. The current queue is the one with `currentQueueId`, or the last queue if none matches.
  *
- * Writes the open queues to [state] each time they change, or once at the end of a [batch].
+ * Writes the open queues to [state] each time they change, or once at the end of a [batch], and
+ * then calls [onStateChanged].
  */
 class QueueBoard(
     private val host: QueueBoardHost,
@@ -47,6 +48,7 @@ class QueueBoard(
     private val random: Random = Random,
     currentQueueId: Long? = null,
     private val state: MutableStateFlow<QueueState> = MutableStateFlow(QueueState()),
+    private val onStateChanged: () -> Unit = {},
 ) {
     private val TAG = QueueBoard::class.simpleName.toString()
 
@@ -91,7 +93,7 @@ class QueueBoard(
         val queues = new.queues.map { q -> previous[q.id]?.takeIf { it == q } ?: q }
         queueState = QueueState(queues, new.currentQueueId)
         if (batchDepth == 0) {
-            state.value = queueState
+            publish()
         }
     }
 
@@ -106,9 +108,14 @@ class QueueBoard(
         } finally {
             batchDepth--
             if (batchDepth == 0) {
-                state.value = queueState
+                publish()
             }
         }
+    }
+
+    private fun publish() {
+        state.value = queueState
+        onStateChanged()
     }
 
     /** Replaces the open queue with [id] by the result of [change]. Does nothing if none is open. */
@@ -680,7 +687,6 @@ class QueueBoard(
 
                 // Player listeners called above may have changed the queue. bubbleUp() saves it.
                 bubbleUp(q.id)
-                playerSync.setShuffleModeEnabled(queue(q.id)?.shuffled ?: q.shuffled)
                 host.onQueueLoaded()
             }
         }
@@ -727,11 +733,6 @@ class QueueBoard(
         val entries = q.playbackEntries()
         return host.mediaItemCount == entries.size &&
                 entries.indices.all { host.getQueueEntryAt(it)?.entryId == entries[it].entryId }
-    }
-
-    /** Writes at once, also inside [writeToPlayerAfter]. Main thread only. */
-    fun setPlayerShuffleMode(shuffled: Boolean) {
-        playerSync.setShuffleModeEnabled(shuffled)
     }
 
     /**

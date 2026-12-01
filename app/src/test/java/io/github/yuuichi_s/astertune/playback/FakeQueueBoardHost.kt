@@ -38,12 +38,6 @@ class FakeQueueBoardHost(
 
     override fun getQueueEntryAt(index: Int) = songs[index]
 
-    override var shuffleModeEnabled = false
-        set(value) {
-            calls += Call("setShuffleModeEnabled", listOf(value))
-            field = value
-        }
-
     override fun setMediaItems(entries: List<QueueEntry>) {
         calls += Call("setMediaItems", listOf(entries.map { it.song.id }))
         songs.clear()

@@ -110,7 +110,6 @@ class QueueControllerPlayerEventTest {
                 playerIndex = playerIndex,
                 playerSongCount = host.mediaItemCount,
                 reason = Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
-                shuffleModeEnabled = false,
                 repeatMode = Player.REPEAT_MODE_OFF,
                 closed = closed,
             )
