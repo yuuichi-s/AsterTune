@@ -160,10 +160,9 @@ class QueueBoard(
      *    keeps the songs and updates the selected song.
      * 4. [delta] is true: adds songs whose IDs are absent to the end of the playback order and
      *    updates the selected song.
-     * 5. Otherwise: appends to an existing extension queue, or extends the matching queue
-     *    and adds the extension suffix to its title.
+     * 5. Otherwise: appends to the matching queue.
      *
-     * Appending loads the destination queue into the player and preserves the selected song
+     * Appending loads the matching queue into the player and preserves the selected song
      * unless [shuffled] is true.
      * Creating a queue at the queue limit removes the oldest queue other than the current one.
      * If the current queue is the only queue, it is removed and the new queue becomes current.
@@ -180,8 +179,7 @@ class QueueBoard(
      * @param startIndex Initial position when creating or replacing a queue. In cases 3 and 4,
      *     selects the song identified by [mediaList] at this index, if found. Ignored when
      *     appending; [shuffled] overrides the selection.
-     * @return The new queue or the queue matching [title], or null for an empty [mediaList].
-     *     Appending to a separate extension queue still returns the original matching queue.
+     * @return The new queue or the queue matching [title], or null for an empty [mediaList]
      */
     fun addQueue(
         title: String,
@@ -244,28 +242,16 @@ class QueueBoard(
                 queue(match)
             }
             is AddQueueCase.Append -> {
-                if (QUEUE_DEBUG)
-                    Log.d(
-                        TAG,
-                        if (case.extend) {
-                            "Adding to queue: extension queue rename + extension queue additive"
-                        } else {
-                            "Adding to queue: extension queue additive"
-                        }
-                    )
+                if (QUEUE_DEBUG)  Log.d(TAG, "Adding to queue: additive")
+
                 val match = case.queueId
-                val target = case.targetId
-                addSongsToQueue(target, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
+                addSongsToQueue(match, Int.MAX_VALUE, mediaList.filterNotNull(), saveToDb = false)
                 if (shuffled) {
-                    shuffle(target, false, true)
-                    update(target) { QueueReducer.withPlaylistId(it, continuationEndpoint) }
-                }
-                if (case.extend) {
-                    update(match) { QueueReducer.toExtensionQueue(it) }
+                    shuffle(match, false, true)
                 }
                 update(match) { QueueReducer.withPlaylistId(it, continuationEndpoint) }
 
-                saveQueueSongs(target)
+                saveQueueSongs(match)
                 queue(match)
             }
         }
@@ -589,7 +575,8 @@ class QueueBoard(
     }
 
     /**
-     * Loads a queue into the player. Must be called on the main thread.
+     * Loads a queue into the player. Must be called on the main thread. Inside
+     * [writeToPlayerAfter], makes the queue current at once and loads it when that call ends.
      *
      * @param queueId ID of the queue to load; null, a queue that is not open, or an empty queue
      *     clears the player
@@ -614,41 +601,114 @@ class QueueBoard(
             )
 
         if (item == null || item.entries.isEmpty()) {
-            playerSync.clear()
+            writeToPlayer(PlayerWrite.Clear)
             return null
         }
 
         repairPosition(item.id)
         val q = queueWithId(item.id)
-        val queuePos = q.currentPlaybackPos ?: 0
-        val lastSongPos = if (shouldResume) q.lastSongPos else C.TIME_UNSET
         replace(queueState.copy(currentQueueId = q.id))
+        writeToPlayer(PlayerWrite.Load(q.id, shouldResume, writeDifferences))
 
-        val mediaItems = q.playbackEntries()
-
-        if (QUEUE_DEBUG)
-            Log.d(
-                TAG, "Setting current queue. in bounds: ${queuePos >= 0 && queuePos < mediaItems.size}, " +
-                        "queuePos: $queuePos, real queuePos: ${q.queuePos}, lastSongPos: $lastSongPos" +
-                        "ids: ${host.currentSongId}, ${mediaItems[queuePos].song.id}"
-            )
-
-        if (writeDifferences) {
-            playerSync.update(mediaItems, queuePos, lastSongPos)
-        } else {
-            playerSync.load(mediaItems, queuePos, lastSongPos)
-        }
-
-        bubbleUp(q.id)
-        // Player listeners called above may have changed the queue.
-        playerSync.setShuffleModeEnabled(queue(q.id)?.shuffled ?: q.shuffled)
-        host.onQueueLoaded()
-        return queuePos
+        return q.currentPlaybackPos ?: 0
     }
 
-    /** Updates the player to match the current queue as [PlayerSync.sync] does. Main thread only. */
-    fun syncPlayerWithCurrentQueue() {
-        queueState.currentQueue?.let { playerSync.sync(it.playbackEntries()) }
+    /** A write to the player asked for by [setCurrQueue]. */
+    private sealed interface PlayerWrite {
+        data object Clear : PlayerWrite
+        data class Load(val queueId: Long, val shouldResume: Boolean, val writeDifferences: Boolean) : PlayerWrite
+    }
+
+    // Main thread only.
+    private var deferringPlayerWrites = false
+
+    // Main thread only.
+    private var pendingPlayerWrite: PlayerWrite? = null
+
+    private fun writeToPlayer(write: PlayerWrite) {
+        if (deferringPlayerWrites) {
+            pendingPlayerWrite = write
+        } else {
+            write(write)
+        }
+    }
+
+    private fun write(write: PlayerWrite) {
+        when (write) {
+            PlayerWrite.Clear -> playerSync.clear()
+            is PlayerWrite.Load -> {
+                val q = queue(write.queueId) ?: return
+                val queuePos = q.currentPlaybackPos ?: 0
+                val lastSongPos = if (write.shouldResume) q.lastSongPos else C.TIME_UNSET
+                val mediaItems = q.playbackEntries()
+
+                if (QUEUE_DEBUG)
+                    Log.d(
+                        TAG, "Setting current queue. in bounds: ${queuePos >= 0 && queuePos < mediaItems.size}, " +
+                                "queuePos: $queuePos, real queuePos: ${q.queuePos}, lastSongPos: $lastSongPos" +
+                                "ids: ${host.currentSongId}, ${mediaItems[queuePos].song.id}"
+                    )
+
+                if (write.writeDifferences) {
+                    playerSync.update(mediaItems, queuePos, lastSongPos)
+                } else {
+                    playerSync.load(mediaItems, queuePos, lastSongPos)
+                }
+
+                // Player listeners called above may have changed the queue. bubbleUp() saves it.
+                bubbleUp(q.id)
+                playerSync.setShuffleModeEnabled(queue(q.id)?.shuffled ?: q.shuffled)
+                host.onQueueLoaded()
+            }
+        }
+    }
+
+    /**
+     * Runs [block], then writes to the player once. Main thread only.
+     * - If [setCurrQueue] was called in [block], writes as the last call asked.
+     * - Otherwise, if the player held the entries of the current queue before [block] and that
+     *   queue is still current, writes the changes to its entries as [PlayerSync.sync] does.
+     *
+     * A call made inside [block] only runs its own block.
+     *
+     * @param syncChanges Whether to write the changes in the second case
+     */
+    fun <T> writeToPlayerAfter(syncChanges: Boolean, block: () -> T): T {
+        if (deferringPlayerWrites) return block()
+
+        val currentBefore = queueState.currentQueue
+        val playerHeldCurrent = syncChanges && currentBefore != null && playerHolds(currentBefore)
+        val result: T
+        val write: PlayerWrite?
+        deferringPlayerWrites = true
+        try {
+            result = block()
+        } finally {
+            deferringPlayerWrites = false
+            write = pendingPlayerWrite
+            pendingPlayerWrite = null
+        }
+
+        if (write != null) {
+            write(write)
+        } else if (playerHeldCurrent) {
+            queueState.currentQueue
+                ?.takeIf { it.id == currentBefore.id }
+                ?.let { playerSync.sync(it.playbackEntries()) }
+        }
+        return result
+    }
+
+    /** Whether the player holds the entries of [q] in playback order. */
+    private fun playerHolds(q: QueueSnapshot): Boolean {
+        val entries = q.playbackEntries()
+        return host.mediaItemCount == entries.size &&
+                entries.indices.all { host.getQueueEntryAt(it)?.entryId == entries[it].entryId }
+    }
+
+    /** Writes at once, also inside [writeToPlayerAfter]. Main thread only. */
+    fun setPlayerShuffleMode(shuffled: Boolean) {
+        playerSync.setShuffleModeEnabled(shuffled)
     }
 
     /**
