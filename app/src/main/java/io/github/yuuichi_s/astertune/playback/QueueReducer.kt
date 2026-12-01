@@ -132,8 +132,8 @@ object QueueReducer {
      * 2. Unless the player stays closed, the player's song is selected in the current queue, found
      *    by its entry ID. Selecting a different song clears the saved playback position. Without a
      *    current queue, the last queue becomes current and no song is selected.
-     * 3. With shuffle and repeat all, the player never reaches its end, so moving to its last song
-     *    automatically or by seeking asks for a reshuffle.
+     * 3. With the current queue shuffled and repeat all, the player never reaches its end, so
+     *    moving to its last song automatically or by seeking asks for a reshuffle.
      *
      * @param playerSongIds Returns the song IDs of the player's songs. Called only in step 1.
      */
@@ -171,7 +171,7 @@ object QueueReducer {
         val reshuffle = transition.playerIndex == transition.playerSongCount - 1 &&
                 (transition.reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO ||
                         transition.reason == Player.MEDIA_ITEM_TRANSITION_REASON_SEEK) &&
-                transition.shuffleModeEnabled && transition.repeatMode == Player.REPEAT_MODE_ALL
+                s.currentQueue?.shuffled == true && transition.repeatMode == Player.REPEAT_MODE_ALL
         return SongTransition(s, moved, selectedQueueId, QueueCommand.SongTransitionResult(endsClosed, reshuffle))
     }
 

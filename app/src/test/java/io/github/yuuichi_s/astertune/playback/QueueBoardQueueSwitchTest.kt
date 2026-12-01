@@ -9,7 +9,10 @@
 package io.github.yuuichi_s.astertune.playback
 
 import android.app.Application
+import android.os.Looper
 import androidx.media3.common.C
+import androidx.media3.common.MediaItem
+import androidx.media3.common.SimpleBasePlayer
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.createEmptyTestDatabase
 import io.github.yuuichi_s.astertune.models.MediaMetadata
@@ -149,14 +152,17 @@ class QueueBoardQueueSwitchTest {
 
     @Test
     fun loadingQueueSetsItsShuffleState() {
+        val sessionPlayer = boardReportedBySessionPlayer()
         val a = board.addQueue("A", songs("a", "b", "c"))!!
         val b = board.addQueue("B", songs(*SHUFFLE_IDS), shuffled = true)!!
 
         board.setCurrQueue(b.id)
-        assertTrue(host.shuffleModeEnabled)
+        assertTrue(board.queueState.currentQueue!!.shuffled)
+        assertTrue(sessionPlayer.shuffleModeEnabled)
 
         board.setCurrQueue(a.id)
-        assertFalse(host.shuffleModeEnabled)
+        assertFalse(board.queueState.currentQueue!!.shuffled)
+        assertFalse(sessionPlayer.shuffleModeEnabled)
     }
 
     // selectQueueInPlayer()
@@ -400,6 +406,29 @@ class QueueBoardQueueSwitchTest {
     /** Creates a board from stored queues, as the service does at startup. */
     private fun storedBoard(vararg queues: QueueSnapshot) =
         QueueBoard(host, queues = queues.toList(), maxQueues = 5, storedQueuesLoaded = true, random = Random(1))
+
+    /** Replaces the board with one connected to the returned session player as in the service. */
+    private fun boardReportedBySessionPlayer(): SessionPlayer {
+        val sessionPlayer = SessionPlayer(EmptyPlayer(), BoardShuffle())
+        board = QueueBoard(host, maxQueues = 5, random = Random(1), onStateChanged = sessionPlayer::onQueueChanged)
+        return sessionPlayer
+    }
+
+    private class EmptyPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
+        override fun getState() = SimpleBasePlayer.State.Builder().build()
+    }
+
+    private inner class BoardShuffle : SessionPlayer.QueueRequests {
+        override val shuffled get() = board.queueState.currentQueue?.shuffled == true
+        override fun setShuffled(shuffled: Boolean) = throw UnsupportedOperationException()
+        override fun selectQueueOfEntries(entryIds: List<Long>) = throw UnsupportedOperationException()
+        override fun moveSong(entryId: Long, toIndex: Int) = throw UnsupportedOperationException()
+        override fun removeSong(entryId: Long) = throw UnsupportedOperationException()
+        override fun close() = throw UnsupportedOperationException()
+        override fun addSongs(index: Int, mediaItems: List<MediaItem>) = throw UnsupportedOperationException()
+        override fun replaceSongs(entryIds: List<Long>, index: Int, mediaItems: List<MediaItem>) =
+            throw UnsupportedOperationException()
+    }
 
     /** Makes A, C, B the queue order with B selected. */
     private fun selectLastOfThreeQueues() {

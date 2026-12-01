@@ -240,11 +240,6 @@ class MusicService : MediaLibraryService(),
         override fun getMediaItemIdAt(index: Int) = player.getMediaItemAt(index).mediaId
         override val currentSongId get() = player.currentMetadata?.id
         override fun getQueueEntryAt(index: Int) = player.getMediaItemAt(index).queueEntry
-        override var shuffleModeEnabled: Boolean
-            get() = player.shuffleModeEnabled
-            set(value) {
-                player.shuffleModeEnabled = value
-            }
 
         override fun setMediaItems(entries: List<QueueEntry>) =
             player.setMediaItems(entries.map { it.toMediaItem() })
@@ -277,7 +272,9 @@ class MusicService : MediaLibraryService(),
 
     /** Copy of the open queues for reading from any thread. Changes go through this service. */
     val queueState: StateFlow<QueueState> = mutableQueueState
-    private val queueBoard = MutableStateFlow(QueueBoard(queueBoardHost, maxQueues = 1, state = mutableQueueState))
+    private val queueBoard = MutableStateFlow(
+        QueueBoard(queueBoardHost, maxQueues = 1, state = mutableQueueState, onStateChanged = ::onQueueStateChanged)
+    )
     private val queueController = QueueController(
         board = { queueBoard.value },
         reportOffMainThread = { message ->
@@ -304,6 +301,7 @@ class MusicService : MediaLibraryService(),
     lateinit var downloadCache: SimpleCache
 
     lateinit var player: ExoPlayer
+    private lateinit var sessionPlayer: SessionPlayer
     private lateinit var mediaSession: MediaLibrarySession
 
     // Player components
@@ -461,7 +459,11 @@ class MusicService : MediaLibraryService(),
 
                 // misc
                 setOffloadEnabled(dataStore.get(AudioOffloadKey, false))
+
+                // The session follows the shuffle order for next and previous while the queue is shuffled.
+                setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
             }
+        sessionPlayer = SessionPlayer(player, sessionQueueRequests)
 
         mediaLibrarySessionCallback.apply {
             service = this@MusicService
@@ -472,7 +474,7 @@ class MusicService : MediaLibraryService(),
 
         mediaSession = MediaLibrarySession.Builder(
             this,
-            SessionPlayer(player, sessionQueueRequests),
+            sessionPlayer,
             mediaLibrarySessionCallback
         )
             .setSessionActivity(
@@ -932,10 +934,19 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Applies the media session's changes to the player's songs to the current queue, as the
-     * queue screen does. Other apps change the queue this way even while it is locked.
+     * Applies the media session's changes to the player's songs and shuffle mode to the current
+     * queue, as the queue screen does. Other apps change the queue this way even while it is locked.
      */
     private val sessionQueueRequests = object : SessionPlayer.QueueRequests {
+        override val shuffled get() = queueState.value.currentQueue?.shuffled == true
+
+        override fun setShuffled(shuffled: Boolean) {
+            val q = queueBoard.value.getCurrentQueue()
+            if (q != null && q.shuffled != shuffled) {
+                triggerShuffle()
+            }
+        }
+
         override fun selectQueueOfEntries(entryIds: List<Long>) {
             queueController.execute(QueueCommand.SelectQueueOfEntries(entryIds))
         }
@@ -1092,6 +1103,12 @@ class MusicService : MediaLibraryService(),
     fun triggerShuffle() {
         if (queueController.execute(QueueCommand.ToggleShuffle(player.currentMediaItemIndex))) {
             updateNotification()
+        }
+    }
+
+    private fun onQueueStateChanged() {
+        if (::sessionPlayer.isInitialized) {
+            sessionPlayer.onQueueChanged()
         }
     }
 
@@ -1270,6 +1287,7 @@ class MusicService : MediaLibraryService(),
             storedQueuesLoaded,
             currentQueueId = currentQueueId,
             state = mutableQueueState,
+            onStateChanged = ::onQueueStateChanged,
         )
         val playerHoldsOpenQueue = queueDismissed && queueBoard.value.selectQueueInPlayer()
         recordCurrentSongPosition()
@@ -1777,12 +1795,13 @@ class MusicService : MediaLibraryService(),
 // Misc
 
     fun updateNotification() {
+        val shuffled = queueBoard.value.getCurrentQueue()?.shuffled == true
         mediaSession.setCustomLayout(
             listOf(
                 CommandButton.Builder(ICON_UNDEFINED)
-                    .setDisplayName(getString(if (queueBoard.value.getCurrentQueue()?.shuffled == true) R.string.action_shuffle_off else R.string.action_shuffle_on))
+                    .setDisplayName(getString(if (shuffled) R.string.action_shuffle_off else R.string.action_shuffle_on))
                     .setSessionCommand(CommandToggleShuffle)
-                    .setCustomIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle_off)
+                    .setCustomIconResId(if (shuffled) R.drawable.shuffle_on else R.drawable.shuffle_off)
                     .build(),
                 CommandButton.Builder(ICON_UNDEFINED)
                     .setDisplayName(
@@ -1962,7 +1981,6 @@ class MusicService : MediaLibraryService(),
                 playerIndex = player.currentMediaItemIndex,
                 playerSongCount = player.mediaItemCount,
                 reason = reason,
-                shuffleModeEnabled = player.shuffleModeEnabled,
                 repeatMode = player.repeatMode,
                 closed = queueDismissed,
             )
@@ -2245,7 +2263,6 @@ class MusicService : MediaLibraryService(),
         if (BuildConfig.DEBUG && events.containsAny(
                 EVENT_TIMELINE_CHANGED,
                 EVENT_MEDIA_ITEM_TRANSITION,
-                Player.EVENT_SHUFFLE_MODE_ENABLED_CHANGED,
             )
         ) {
             checkQueuePlayerMismatch(player)
@@ -2256,8 +2273,9 @@ class MusicService : MediaLibraryService(),
     private var lastQueuePlayerMismatch: String? = null
 
     /**
-     * Reports with a warning log and a Toast when the current queue and [player] differ in song
-     * order, current song or shuffle state. Repeats of the last report are skipped.
+     * Reports with a warning log and a Toast when the current queue differs from [player] in song
+     * order or current song, or from the session's player in shuffle state. Repeats of the last
+     * report are skipped.
      * Reads the queues without changing them. Main thread only.
      */
     private fun checkQueuePlayerMismatch(player: Player) {
@@ -2272,7 +2290,7 @@ class MusicService : MediaLibraryService(),
         val queueSongId = queue?.let { it.entries.getOrNull(it.queuePos)?.song?.id }
         val playerSongId = player.currentMediaItem?.mediaId
         val queueShuffled = queue?.shuffled
-        val playerShuffled = player.shuffleModeEnabled
+        val playerShuffled = sessionPlayer.shuffleModeEnabled
 
         fun Any?.orNoQueue() = if (queue == null) "no queue" else toString()
         val summaries = ArrayList<String>()
@@ -2323,13 +2341,6 @@ class MusicService : MediaLibraryService(),
                 settings[RepeatModeKey] = repeatMode
             }
         }
-    }
-
-    override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-        val q = queueBoard.value.getCurrentQueue()
-        player.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(player.mediaItemCount))
-        if (q == null || q.shuffled == shuffleModeEnabled) return
-        triggerShuffle()
     }
 
 
