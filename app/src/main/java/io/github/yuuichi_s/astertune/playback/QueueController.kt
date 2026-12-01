@@ -17,22 +17,47 @@ import io.github.yuuichi_s.astertune.playback.QueueCommand.Start
 
 /**
  * Applies each [QueueCommand] to the board as one [QueueBoard.batch] and returns its result.
+ * Writes to the player once after each command, as [QueueBoard.writeToPlayerAfter] does.
  * Main thread only.
  *
  * @param board Returns the board that holds the open queues
  * @param reportOffMainThread Called in debug builds with a message when a command is executed
  *     off the main thread
+ * @param checkPlayer Called in debug builds after a command that leaves the player matching the
+ *     current queue
  */
 class QueueController(
     private val board: () -> QueueBoard,
     private val reportOffMainThread: (String) -> Unit,
+    private val checkPlayer: () -> Unit,
 ) {
     fun <R> execute(command: QueueCommand<R>): R {
         if (BuildConfig.DEBUG && Looper.myLooper() != Looper.getMainLooper()) {
             reportOffMainThread("${command::class.simpleName} on ${Thread.currentThread().name}")
         }
         val board = board()
-        return board.batch { handle(board, command) }
+
+        // The session sets the songs of a controller queue on the player after the command.
+        val syncChanges = command !is QueueCommand.AddControllerQueue
+        val result = board.batch {
+            board.writeToPlayerAfter(syncChanges) { handle(board, command) }
+        }
+
+        if (BuildConfig.DEBUG && leavesPlayerMatching(command, result)) {
+            checkPlayer()
+        }
+        return result
+    }
+
+    /**
+     * Whether the player matches the current queue after [command] returns [result]. It does not
+     * when the session sets songs next, or when [result] tells the caller to close the player.
+     */
+    private fun leavesPlayerMatching(command: QueueCommand<*>, result: Any?): Boolean = when (command) {
+        is QueueCommand.AddControllerQueue, is QueueCommand.SelectQueueOfEntries -> false
+        is QueueCommand.DeleteQueue -> result != true
+        is QueueCommand.RemoveSong -> result != SongRemoval.CLOSE_PLAYER
+        else -> true
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -59,8 +84,12 @@ class QueueController(
         }
 
         is QueueCommand.AddToQueueByName -> {
+            // Adding to an open queue already loads it.
+            val open = board.queueState.queues.any { it.title == command.queueName }
             val queue = board.addQueue(command.queueName, command.songs, forceInsert = true, delta = false)
-            queue?.let { board.setCurrQueue(it.id) }
+            if (!open) {
+                queue?.let { board.setCurrQueue(it.id) }
+            }
             Unit
         }
 
@@ -152,6 +181,7 @@ class QueueController(
             }
             queue?.let {
                 board.makeCurrent(it.id)
+                board.setPlayerShuffleMode(it.shuffled)
                 board.queue(it.id)
             }
         }

@@ -279,12 +279,16 @@ class MusicService : MediaLibraryService(),
     /** Copy of the open queues for reading from any thread. Changes go through this service. */
     val queueState: StateFlow<QueueState> = mutableQueueState
     private val queueBoard = MutableStateFlow(QueueBoard(queueBoardHost, maxQueues = 1, state = mutableQueueState))
-    private val queueController = QueueController({ queueBoard.value }) { message ->
-        Log.w(TAG, "Queue command off the main thread: $message")
-        scope.launch {
-            Toast.makeText(this@MusicService, "Queue command off the main thread: $message", Toast.LENGTH_LONG).show()
-        }
-    }
+    private val queueController = QueueController(
+        board = { queueBoard.value },
+        reportOffMainThread = { message ->
+            Log.w(TAG, "Queue command off the main thread: $message")
+            scope.launch {
+                Toast.makeText(this@MusicService, "Queue command off the main thread: $message", Toast.LENGTH_LONG).show()
+            }
+        },
+        checkPlayer = { checkQueuePlayerMismatch(player) },
+    )
     var queuePlaylistId: String? = null
 
     @Inject
@@ -933,12 +937,8 @@ class MusicService : MediaLibraryService(),
      * queue screen does. Other apps change the queue this way even while it is locked.
      */
     private val sessionQueueRequests = object : SessionPlayer.QueueRequests {
-        /** Also matches the player's shuffle mode to the queue. */
         override fun selectQueueOfEntries(entryIds: List<Long>) {
-            val queue = queueController.execute(QueueCommand.SelectQueueOfEntries(entryIds)) ?: return
-            if (player.shuffleModeEnabled != queue.shuffled) {
-                player.shuffleModeEnabled = queue.shuffled
-            }
+            queueController.execute(QueueCommand.SelectQueueOfEntries(entryIds))
         }
 
         override fun moveSong(entryId: Long, toIndex: Int) = moveCurrentQueueSong(entryId, toIndex)
@@ -1358,7 +1358,7 @@ class MusicService : MediaLibraryService(),
         }
 
     /**
-     * Moves a song of the current queue, then updates the player to match the queue.
+     * Moves a song of the current queue and the player.
      * Does nothing when the player holds no item of the entry.
      * Main thread only.
      *
@@ -1367,9 +1367,7 @@ class MusicService : MediaLibraryService(),
      */
     fun moveCurrentQueueSong(entryId: Long, toIndex: Int) {
         if (playerIndexOfEntry(entryId) == null) return
-        if (queueController.execute(QueueCommand.MoveSong(entryId, toIndex))) {
-            queueBoard.value.syncPlayerWithCurrentQueue()
-        }
+        queueController.execute(QueueCommand.MoveSong(entryId, toIndex))
     }
 
     enum class CurrentQueueSongRemoval {
@@ -1387,7 +1385,7 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Removes a song of the current queue, then updates the player to match the queue.
+     * Removes a song of the current queue and the player.
      * Does nothing when the player holds no item of the entry.
      * Removing the last song deletes the queue as [deleteQueue] does.
      * Main thread only.
@@ -1411,10 +1409,7 @@ class MusicService : MediaLibraryService(),
                 finishClosingPlayer(closing)
                 CurrentQueueSongRemoval.PLAYER_CLOSED
             }
-            QueueCommand.SongRemoval.REMOVED -> {
-                queueBoard.value.syncPlayerWithCurrentQueue()
-                CurrentQueueSongRemoval.REMOVED
-            }
+            QueueCommand.SongRemoval.REMOVED -> CurrentQueueSongRemoval.REMOVED
         }
     }
 
