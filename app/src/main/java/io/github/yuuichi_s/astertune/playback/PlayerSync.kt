@@ -66,9 +66,123 @@ class PlayerSync(private val host: QueueBoardHost) {
         }
     }
 
+    /** Does what [load] does, but writes only the differences while the player is on the entry at [queuePos]. */
+    fun update(entries: List<QueueEntry>, queuePos: Int, startPositionMs: Long) {
+        val currentEntry = if (host.mediaItemCount > 0) {
+            host.getQueueEntryAt(host.currentMediaItemIndex)
+        } else {
+            null
+        }
+
+        if (currentEntry != null && currentEntry.entryId == entries.getOrNull(queuePos)?.entryId) {
+            sync(entries)
+        } else {
+            load(entries, queuePos, startPositionMs)
+        }
+    }
+
+    /**
+     * Makes [entries] the player's playlist. Matches items to entries by entry ID and changes only
+     * the items that differ. The current item stays current unless it is removed.
+     *
+     * @param entries Songs in playback order, each with a different entry ID
+     */
+    fun sync(entries: List<QueueEntry>) {
+        val targetIndexOf = HashMap<Long, Int>(entries.size)
+        entries.forEachIndexed { index, entry -> targetIndexOf[entry.entryId] = index }
+
+        // The player's items, updated along with each change below.
+        val items = MutableList(host.mediaItemCount) { host.getQueueEntryAt(it) }
+
+        // Remove items whose entries are not in [entries], and repeated entries.
+        val seen = HashSet<Long>()
+        val keep = items.map { it != null && it.entryId in targetIndexOf && seen.add(it.entryId) }
+        var end = items.size
+        while (end > 0) {
+            if (keep[end - 1]) {
+                end--
+                continue
+            }
+            var start = end - 1
+            while (start > 0 && !keep[start - 1]) start--
+            host.removeMediaItems(start, end)
+            items.subList(start, end).clear()
+            end = start
+        }
+
+        // Leave the most items that are already in order where they are. Move each other item to
+        // just after the nearest earlier entry already placed.
+        val placed = HashSet<Int>(longestIncreasingSubsequence(items.map { targetIndexOf.getValue(it!!.entryId) }))
+        fun playerIndexOf(entryId: Long) = items.indexOfFirst { it!!.entryId == entryId }
+        for ((target, entry) in entries.withIndex()) {
+            if (target in placed) continue
+
+            val from = playerIndexOf(entry.entryId)
+            if (from < 0) continue
+
+            val before = (target - 1 downTo 0).firstOrNull { it in placed }
+            val to = when {
+                before == null -> 0
+                else -> playerIndexOf(entries[before].entryId).let { if (from < it) it else it + 1 }
+            }
+
+            if (from != to) {
+                host.moveMediaItem(from, to)
+                items.add(to, items.removeAt(from))
+            }
+            placed.add(target)
+        }
+
+        // Add the new entries, and replace items whose entry was updated.
+        val held = items.mapTo(HashSet()) { it!!.entryId }
+        var index = 0
+        while (index < entries.size) {
+            val entry = entries[index]
+            val item = items.getOrNull(index)
+            if (item != null && item.entryId == entry.entryId) {
+                if (item != entry) {
+                    host.replaceMediaItems(index, index + 1, listOf(entry))
+                    items[index] = entry
+                }
+                index++
+            } else {
+                var addEnd = index
+                while (addEnd < entries.size && entries[addEnd].entryId !in held) addEnd++
+                val added = entries.subList(index, addEnd)
+                host.addMediaItems(index, added)
+                items.addAll(index, added)
+                index = addEnd
+            }
+        }
+    }
+
     fun setShuffleModeEnabled(shuffled: Boolean) {
         if (host.shuffleModeEnabled != shuffled) {
             host.shuffleModeEnabled = shuffled
         }
+    }
+
+    /** Returns the values in one longest strictly increasing subsequence of [values]. */
+    private fun longestIncreasingSubsequence(values: List<Int>): Set<Int> {
+        // tails[k] is the index of the smallest value that ends an increasing subsequence of length k + 1.
+        val tails = ArrayList<Int>()
+        val previous = IntArray(values.size) { -1 }
+        for ((i, value) in values.withIndex()) {
+            var low = 0
+            var high = tails.size
+            while (low < high) {
+                val mid = (low + high) / 2
+                if (values[tails[mid]] < value) low = mid + 1 else high = mid
+            }
+            if (low > 0) previous[i] = tails[low - 1]
+            if (low == tails.size) tails.add(i) else tails[low] = i
+        }
+        val subsequence = HashSet<Int>(tails.size)
+        var i = tails.lastOrNull() ?: -1
+        while (i >= 0) {
+            subsequence.add(values[i])
+            i = previous[i]
+        }
+        return subsequence
     }
 }

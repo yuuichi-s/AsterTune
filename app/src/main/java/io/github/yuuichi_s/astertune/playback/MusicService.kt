@@ -240,6 +240,7 @@ class MusicService : MediaLibraryService(),
         override val currentMediaItemIndex get() = player.currentMediaItemIndex
         override fun getMediaItemIdAt(index: Int) = player.getMediaItemAt(index).mediaId
         override val currentSongId get() = player.currentMetadata?.id
+        override fun getQueueEntryAt(index: Int) = player.getMediaItemAt(index).queueEntry
         override var shuffleModeEnabled: Boolean
             get() = player.shuffleModeEnabled
             set(value) {
@@ -254,6 +255,12 @@ class MusicService : MediaLibraryService(),
 
         override fun addMediaItems(entries: List<QueueEntry>) =
             player.addMediaItems(entries.map { it.toMediaItem() })
+
+        override fun addMediaItems(index: Int, entries: List<QueueEntry>) =
+            player.addMediaItems(index, entries.map { it.toMediaItem() })
+
+        override fun moveMediaItem(currentIndex: Int, newIndex: Int) =
+            player.moveMediaItem(currentIndex, newIndex)
 
         override fun removeMediaItems(fromIndex: Int, toIndex: Int) =
             player.removeMediaItems(fromIndex, toIndex)
@@ -1351,17 +1358,18 @@ class MusicService : MediaLibraryService(),
         }
 
     /**
-     * Moves a song of the current queue and the player's media item together. Does nothing when
-     * the player holds no item of the entry.
+     * Moves a song of the current queue, then updates the player to match the queue.
+     * Does nothing when the player holds no item of the entry.
      * Main thread only.
      *
      * @param entryId Entry ID of the song to move
      * @param toIndex Destination index in playback order
      */
     fun moveCurrentQueueSong(entryId: Long, toIndex: Int) {
-        val fromIndex = playerIndexOfEntry(entryId) ?: return
-        queueController.execute(QueueCommand.MoveSong(fromIndex, toIndex))
-        player.moveMediaItem(fromIndex, toIndex)
+        if (playerIndexOfEntry(entryId) == null) return
+        if (queueController.execute(QueueCommand.MoveSong(entryId, toIndex))) {
+            queueBoard.value.syncPlayerWithCurrentQueue()
+        }
     }
 
     enum class CurrentQueueSongRemoval {
@@ -1379,20 +1387,18 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Removes a song of the current queue and the player's media item together. Does nothing
-     * when the current queue and the player hold different numbers of songs, or when the player
-     * holds no item of the entry.
+     * Removes a song of the current queue, then updates the player to match the queue.
+     * Does nothing when the player holds no item of the entry.
      * Removing the last song deletes the queue as [deleteQueue] does.
      * Main thread only.
      *
      * @param entryId Entry ID of the song to remove
      */
     fun removeCurrentQueueSong(entryId: Long): CurrentQueueSongRemoval {
-        val index = playerIndexOfEntry(entryId)
         val closing = closingState()
         val command = QueueCommand.RemoveSong(
-            index,
-            player.currentTimeline.windowCount,
+            entryId,
+            playerIndexOfEntry(entryId) != null,
             closing,
             QueueCommand.Start.SAVED_POSITION
         )
@@ -1406,7 +1412,7 @@ class MusicService : MediaLibraryService(),
                 CurrentQueueSongRemoval.PLAYER_CLOSED
             }
             QueueCommand.SongRemoval.REMOVED -> {
-                player.removeMediaItem(index!!)
+                queueBoard.value.syncPlayerWithCurrentQueue()
                 CurrentQueueSongRemoval.REMOVED
             }
         }
