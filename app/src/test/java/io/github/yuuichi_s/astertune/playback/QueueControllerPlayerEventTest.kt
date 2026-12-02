@@ -45,7 +45,7 @@ class QueueControllerPlayerEventTest {
         database = createEmptyTestDatabase()
         host = FakeQueueBoardHost(database)
         board = QueueBoard(host, maxQueues = 5, random = Random(1))
-        controller = QueueController({ board }, {}, {})
+        controller = QueueController(board, {}, {})
     }
 
     @After
