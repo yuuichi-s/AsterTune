@@ -48,17 +48,18 @@ class QueueBoard(
     private val playerSync = PlayerSync(host)
 
     /** Open queues, oldest first, and the current queue. Main thread only. */
-    var queueState = QueueState()
+    var queueState = QueueState(attachment = state.value.attachment, activeLoad = state.value.activeLoad)
         private set
 
-    private val store: QueueStore
+    private val store = QueueStore(host, storedQueuesLoaded, queueState)
 
     // Whether saves retain other non-empty stored queues.
     val storedQueuesLoaded: Boolean
         get() = store.storedQueuesLoaded
 
     // Base index for renumbering and saving queues.
-    val firstQueueIndex: Int
+    var firstQueueIndex = 0
+        private set
 
     // Main thread only.
     private var batchDepth = 0
@@ -67,16 +68,32 @@ class QueueBoard(
     private val pendingSaves = mutableListOf<(QueueState) -> Unit>()
 
     init {
-        if (maxQueues < 0) {
-            maxQueues = 1
-        }
-        val opened = QueueReducer.openQueues(queues, maxQueues, minFirstQueueIndex, currentQueueId)
+        openQueues(queues, maxQueues, minFirstQueueIndex, storedQueuesLoaded, currentQueueId)
+    }
+
+    /**
+     * Replaces the open queues with at most [maxQueues] of [queues]. Songs of a queue that is
+     * already open keep their entry IDs, as [QueueReducer.keepEntryIds] matches them.
+     *
+     * Writes nothing to the database, so changes made before this call inside a [batch] are not
+     * saved. Main thread only.
+     *
+     * @param queues Queues, oldest first
+     */
+    fun openQueues(
+        queues: List<QueueSnapshot>,
+        maxQueues: Int,
+        minFirstQueueIndex: Int,
+        storedQueuesLoaded: Boolean,
+        currentQueueId: Long?,
+    ) {
+        this.maxQueues = if (maxQueues < 0) 1 else maxQueues
+        val kept = QueueReducer.keepEntryIds(queueState, queues)
+        val opened = QueueReducer.openQueues(kept, this.maxQueues, minFirstQueueIndex, currentQueueId)
         firstQueueIndex = opened.firstQueueIndex
-        queueState = QueueState(attachment = state.value.attachment, activeLoad = state.value.activeLoad)
-        store = QueueStore(
-            host,
-            storedQueuesLoaded,
+        store.assumeSaved(
             opened.state.copy(attachment = queueState.attachment, activeLoad = queueState.activeLoad),
+            storedQueuesLoaded,
         )
         replace(opened.state)
     }
@@ -552,6 +569,9 @@ class QueueBoard(
 
     private fun playerSongIds() = List(host.mediaItemCount) { host.getMediaItemIdAt(it) }
 
+    /** Whether the player's songs are those of [q] in playback order, by song ID. */
+    fun playerHasSongsOf(q: QueueSnapshot): Boolean = q.playbackEntries().map { it.song.id } == playerSongIds()
+
     /**
      * Applies [transition] as [QueueReducer.songTransition] does, and saves the changed queues.
      * Main thread only.
@@ -615,11 +635,11 @@ class QueueBoard(
         setCurrQueue(queueId, shouldResume, writeDifferences = false)
 
     /**
-     * Does what the public [setCurrQueue] does.
+     * Does what [setCurrQueue] with two parameters does.
      *
      * @param writeDifferences Whether to write the songs with [PlayerSync.update] instead of [PlayerSync.load]
      */
-    private fun setCurrQueue(queueId: Long?, shouldResume: Boolean, writeDifferences: Boolean): Int? {
+    fun setCurrQueue(queueId: Long?, shouldResume: Boolean, writeDifferences: Boolean): Int? {
         val item = queueId?.let { queue(it) }
         if (QUEUE_DEBUG)
             Log.d(

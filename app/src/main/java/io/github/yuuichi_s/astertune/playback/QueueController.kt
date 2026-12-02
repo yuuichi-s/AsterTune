@@ -20,14 +20,14 @@ import io.github.yuuichi_s.astertune.playback.QueueCommand.Start
  * Writes to the player once after each command, as [QueueBoard.writeToPlayerAfter] does.
  * Main thread only.
  *
- * @param board Returns the board that holds the open queues
+ * @param board Board that holds the open queues
  * @param reportOffMainThread Called in debug builds with a message when a command is executed
  *     off the main thread
  * @param checkPlayer Called in debug builds after a command that leaves the player matching the
  *     current queue
  */
 class QueueController(
-    private val board: () -> QueueBoard,
+    private val board: QueueBoard,
     private val reportOffMainThread: (String) -> Unit,
     private val checkPlayer: () -> Unit,
 ) {
@@ -38,7 +38,6 @@ class QueueController(
         if (BuildConfig.DEBUG && Looper.myLooper() != Looper.getMainLooper()) {
             reportOffMainThread("${command::class.simpleName} on ${Thread.currentThread().name}")
         }
-        val board = board()
 
         // The session sets the songs of a controller queue on the player after the command.
         // A player event, and a load started while handling one, can arrive during another
@@ -66,6 +65,8 @@ class QueueController(
         is QueueCommand.PlaybackStopped, is QueueCommand.SongTransition -> false
         is QueueCommand.StartLoad -> false
         is QueueCommand.PlayQueue -> (result as QueueCommand.PlayQueueResult).applied
+        is QueueCommand.OpenStoredQueues -> (result as QueueCommand.StoredQueuesResult).playerLoaded
+        is QueueCommand.ReopenQueues -> result == true
         is QueueCommand.AppendSongs, is QueueCommand.ContinueQueue -> result == true
         is QueueCommand.DeleteQueue -> result != true
         is QueueCommand.RemoveSong -> result != SongRemoval.CLOSE_PLAYER
@@ -154,6 +155,40 @@ class QueueController(
 
         is QueueCommand.MoveQueue -> board.move(command.fromIndex, command.toIndex)
 
+        is QueueCommand.OpenStoredQueues -> {
+            val previousQueue = board.getCurrentQueue()
+                ?.takeIf { board.queueState.attachment == QueueState.Attachment.ATTACHED }
+            val playerQueueId = previousQueue?.takeIf { board.playerHasSongsOf(it) }?.id
+            var playerLoaded = openQueues(
+                board,
+                command.queues,
+                command.maxQueues,
+                command.firstQueueIndex,
+                storedQueuesLoaded = true,
+                command.currentQueueId,
+                command.player,
+            )
+            board.saveQueueSongs(command.repairedIds)
+            var closePlayer = false
+            if (previousQueue != null && previousQueue.id != command.currentQueueId) {
+                if (command.currentQueueId == null) {
+                    closePlayer = true
+                } else if (playerQueueId != null) {
+                    board.setCurrQueue()
+                    playerLoaded = true
+                } else {
+                    board.saveCurrentQueueId()
+                }
+            } else if (playerQueueId != null) {
+                val current = board.getCurrentQueue()
+                if (current != null && current.id == playerQueueId) {
+                    board.setCurrQueue(current.id, shouldResume = true, writeDifferences = true)
+                    playerLoaded = true
+                }
+            }
+            QueueCommand.StoredQueuesResult(closePlayer, playerLoaded)
+        }
+
         is QueueCommand.MoveSong -> {
             val index = board.getCurrentQueue()?.playbackIndexOf(command.entryId)
             if (index != null) {
@@ -204,6 +239,16 @@ class QueueController(
         is QueueCommand.PlaybackStopped -> board.recordSongPosition(command.songId, command.positionMs)
 
         is QueueCommand.RenameQueue -> board.renameQueue(command.queueId, command.name)
+
+        is QueueCommand.ReopenQueues -> openQueues(
+            board,
+            board.queueState.queues,
+            command.maxQueues,
+            board.firstQueueIndex,
+            board.storedQueuesLoaded,
+            board.queueState.currentQueueId,
+            command.player,
+        )
 
         is QueueCommand.RepairPosition -> board.repairPosition(command.queueId)
 
@@ -267,6 +312,30 @@ class QueueController(
         }
         saveForClosing(board, closing)
         return true
+    }
+
+    /** Does what [QueueCommand.ReopenQueues] does with [queues] instead of the open queues. */
+    private fun openQueues(
+        board: QueueBoard,
+        queues: List<QueueSnapshot>,
+        maxQueues: Int,
+        minFirstQueueIndex: Int,
+        storedQueuesLoaded: Boolean,
+        currentQueueId: Long?,
+        player: QueueCommand.PlayerPosition,
+    ): Boolean {
+        board.openQueues(queues, maxQueues, minFirstQueueIndex, storedQueuesLoaded, currentQueueId)
+        val closed = board.queueState.attachment == QueueState.Attachment.DISMISSED
+        val playerHoldsOpenQueue = closed && board.selectQueueInPlayer()
+        board.recordSongPosition(player.songId, player.positionMs)
+        if (closed && !playerHoldsOpenQueue) return false
+
+        board.setAttachment(QueueState.Attachment.ATTACHED)
+        if (playerHoldsOpenQueue) {
+            board.setCurrQueuePosIndex(player.index)
+            board.setCurrQueue()
+        }
+        return playerHoldsOpenQueue
     }
 
     private fun Start.shouldResume() = this != Start.BEGINNING
