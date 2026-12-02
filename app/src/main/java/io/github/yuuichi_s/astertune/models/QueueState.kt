@@ -16,7 +16,19 @@ package io.github.yuuichi_s.astertune.models
 data class QueueState(
     val queues: List<QueueSnapshot> = emptyList(),
     val currentQueueId: Long? = null,
+    val attachment: Attachment = Attachment.UNLOADED,
 ) {
+    enum class Attachment {
+        /** The queues are not loaded, and the player is not closed. */
+        UNLOADED,
+
+        /** The queues are loaded, and the player is open. */
+        ATTACHED,
+
+        /** The player is closed. */
+        DISMISSED,
+    }
+
     val currentQueue: QueueSnapshot?
         get() = currentQueueId?.let { queue(it) }
 
