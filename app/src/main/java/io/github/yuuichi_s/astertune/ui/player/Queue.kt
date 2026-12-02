@@ -144,6 +144,7 @@ import io.github.yuuichi_s.astertune.extensions.toggleRepeatMode
 import io.github.yuuichi_s.astertune.extensions.usesLandscapePlayer
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.models.QueueEntry
+import io.github.yuuichi_s.astertune.models.QueueState
 import io.github.yuuichi_s.astertune.playback.MusicService.CurrentQueueSongRemoval
 import io.github.yuuichi_s.astertune.playback.PlayerConnection
 import io.github.yuuichi_s.astertune.ui.component.BottomSheet
@@ -161,7 +162,6 @@ import io.github.yuuichi_s.astertune.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
@@ -607,20 +607,25 @@ fun BoxScope.QueueContent(
 
 
     LaunchedEffect(Unit) {
-        // Reloads the list when a queue is added, removed, moved or renamed, or another queue
-        // becomes current.
-        val queueList = playerConnection.queueState
-            .distinctUntilChangedBy { state -> state.currentQueueId to state.queues.map { it.id to it.title } }
-        combine(queueList, playerConnection.service.qbInit) { state, init ->
-            state to init
-        }.collect { (state, init) ->
-            if (PLAYER_DEBUG) Log.d("Queue.kt", "Trigger loading queue. init = $init")
-            if (init) {
-                mutableQueues.clear()
-                mutableQueues.addAll(state.queues)
-                playingQueue = state.queues.indexOfFirst { it.id == state.currentQueueId }
+        // Reloads the list when the queues are loaded with the player open, and after that when
+        // a queue is added, removed, moved or renamed, or another queue becomes current.
+        playerConnection.queueState
+            .distinctUntilChangedBy { state ->
+                Triple(
+                    state.attachment == QueueState.Attachment.ATTACHED,
+                    state.currentQueueId,
+                    state.queues.map { it.id to it.title },
+                )
             }
-        }
+            .collect { state ->
+                val attached = state.attachment == QueueState.Attachment.ATTACHED
+                if (PLAYER_DEBUG) Log.d("Queue.kt", "Trigger loading queue. attached = $attached")
+                if (attached) {
+                    mutableQueues.clear()
+                    mutableQueues.addAll(state.queues)
+                    playingQueue = state.queues.indexOfFirst { it.id == state.currentQueueId }
+                }
+            }
     }
 
     val queueHeader: @Composable ColumnScope.(Modifier) -> Unit = { modifier ->

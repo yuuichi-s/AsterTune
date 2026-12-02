@@ -22,8 +22,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Saves the open queues of one [QueueBoard] to the database. Writes run one at a time, in the
- * order they are requested, on a thread shared by all stores. Main thread only.
+ * Saves the open queues of one [QueueBoard] to the database, and whether the player is closed.
+ * Writes run one at a time, in the order they are requested, on a thread shared by all stores.
+ * Main thread only.
  *
  * The save methods other than [saveChanges] write even what has not changed.
  * Only deletions are written when [QueueBoardHost.persistQueues] is false.
@@ -46,11 +47,17 @@ class QueueStore(
      * - A new queue, or one whose songs or shuffle order changed, is saved with its songs.
      * - A queue with other changes is saved without its songs.
      * - A changed current queue ID is saved.
+     * - Whether the player is closed is saved when it changes, even if queues are not persisted.
      */
     fun saveChanges(state: QueueState) {
         val before = saved
         saved = state
         if (before == state) return
+
+        val dismissed = state.attachment == QueueState.Attachment.DISMISSED
+        if ((before.attachment == QueueState.Attachment.DISMISSED) != dismissed) {
+            databaseScope.launch { host.savePlayerDismissed(dismissed) }
+        }
 
         val persist = host.persistQueues()
         var currentSaved = false

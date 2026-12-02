@@ -159,6 +159,7 @@ import io.github.yuuichi_s.astertune.extensions.togglePlayPause
 import io.github.yuuichi_s.astertune.extensions.toggleRepeatMode
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
+import io.github.yuuichi_s.astertune.models.QueueState
 import io.github.yuuichi_s.astertune.playback.PlayerConnection
 import io.github.yuuichi_s.astertune.ui.component.BottomSheet
 import io.github.yuuichi_s.astertune.ui.component.BottomSheetState
@@ -206,13 +207,13 @@ fun BottomSheetPlayer(
 
     val showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
 
-    val qbInit by playerConnection.service.qbInit.collectAsState()
+    val attached = queueState.attachment == QueueState.Attachment.ATTACHED
 
     // Runs when a queue is added, removed, moved or renamed, not when songs in a queue change.
     val queueIdsAndTitles = queueState.queues.map { it.id to it.title }
-    LaunchedEffect(qbInit, queueIdsAndTitles) {
-        if (PLAYER_DEBUG) Log.d(TAG, "Queues changed. qbInit = $qbInit")
-        if (qbInit && queueIdsAndTitles.isNotEmpty() && state.isDismissed) {
+    LaunchedEffect(attached, queueIdsAndTitles) {
+        if (PLAYER_DEBUG) Log.d(TAG, "Queues changed. attached = $attached")
+        if (attached && queueIdsAndTitles.isNotEmpty() && state.isDismissed) {
             if (PLAYER_DEBUG) Log.d(TAG, "Triggering sheet collapseSoft")
             state.collapseSoft()
         }
