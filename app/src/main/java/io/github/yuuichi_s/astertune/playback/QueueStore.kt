@@ -42,6 +42,15 @@ class QueueStore(
     private var saved = saved
 
     /**
+     * Records [state] as what the database holds, so that [saveChanges] saves only later
+     * changes.
+     */
+    fun assumeSaved(state: QueueState, storedQueuesLoaded: Boolean) {
+        saved = state
+        this.storedQueuesLoaded = storedQueuesLoaded
+    }
+
+    /**
      * Saves what changed since the state last given.
      * - A queue that is no longer open is deleted.
      * - A new queue, or one whose songs or shuffle order changed, is saved with its songs.

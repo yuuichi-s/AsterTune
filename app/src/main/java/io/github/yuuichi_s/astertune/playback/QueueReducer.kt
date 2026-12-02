@@ -76,6 +76,27 @@ object QueueReducer {
     data class OpenQueues(val state: QueueState, val firstQueueIndex: Int)
 
     /**
+     * Gives each song of [queues] the entry ID of a song of the open queue with the same ID in
+     * [state]. Songs are matched in order. Each song takes the entry ID of the first song of the
+     * open queue that has the same song ID and comes after the last matched song. A song without
+     * a match keeps its own entry ID.
+     */
+    fun keepEntryIds(state: QueueState, queues: List<QueueSnapshot>): List<QueueSnapshot> = queues.map { q ->
+        val open = state.queue(q.id) ?: return@map q
+        var from = 0
+        val entries = q.entries.map { e ->
+            val match = (from until open.entries.size).firstOrNull { open.entries[it].song.id == e.song.id }
+            if (match == null) {
+                e
+            } else {
+                from = match + 1
+                QueueEntry(e.song, open.entries[match].entryId)
+            }
+        }
+        q.copy(entries = entries, selectedEntryId = q.selectedEntryId?.let { entries.getOrNull(q.queuePos)?.entryId })
+    }
+
+    /**
      * Whether a result of the load [loadId] applies: the load is [QueueState.activeLoad], and the
      * queue the results go to, if any, is still current.
      */
