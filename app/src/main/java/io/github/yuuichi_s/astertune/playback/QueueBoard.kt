@@ -29,7 +29,7 @@ import kotlin.random.Random
  *
  * Writes the open queues to [state] each time they change, or once at the end of a [batch], and
  * then calls [onStateChanged]. At the same point, saves the changes to the database with a
- * [QueueStore]. Creating a board saves nothing.
+ * [QueueStore]. Creating a board saves nothing, and keeps the [QueueState.attachment] in [state].
  */
 class QueueBoard(
     private val host: QueueBoardHost,
@@ -71,7 +71,8 @@ class QueueBoard(
         }
         val opened = QueueReducer.openQueues(queues, maxQueues, minFirstQueueIndex, currentQueueId)
         firstQueueIndex = opened.firstQueueIndex
-        store = QueueStore(host, storedQueuesLoaded, opened.state)
+        queueState = QueueState(attachment = state.value.attachment)
+        store = QueueStore(host, storedQueuesLoaded, opened.state.copy(attachment = queueState.attachment))
         replace(opened.state)
     }
 
@@ -84,12 +85,22 @@ class QueueBoard(
 
     /**
      * Makes [new] the open queues and, outside a [batch], writes them to [state]. Each queue
-     * equal to the one with its ID in [state] is replaced by that one. Main thread only.
+     * equal to the one with its ID in [state] is replaced by that one. Keeps the
+     * [QueueState.attachment], which only [setAttachment] changes. Main thread only.
      */
     private fun replace(new: QueueState) {
         val previous = state.value.queues.associateBy { it.id }
         val queues = new.queues.map { q -> previous[q.id]?.takeIf { it == q } ?: q }
-        queueState = QueueState(queues, new.currentQueueId)
+        queueState = QueueState(queues, new.currentQueueId, queueState.attachment)
+        if (batchDepth == 0) {
+            publish()
+        }
+    }
+
+    /** Changes the [QueueState.attachment] as [replace] changes the open queues. Main thread only. */
+    fun setAttachment(attachment: QueueState.Attachment) {
+        if (queueState.attachment == attachment) return
+        queueState = queueState.copy(attachment = attachment)
         if (batchDepth == 0) {
             publish()
         }

@@ -118,4 +118,6 @@ class FakeQueueBoardHost(
     }
 
     override fun persistQueues() = persistQueues
+
+    override fun savePlayerDismissed(dismissed: Boolean) {}
 }
