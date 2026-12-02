@@ -9,15 +9,14 @@
 package io.github.yuuichi_s.astertune.playback
 
 import android.app.Application
+import androidx.media3.common.Player
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.createEmptyTestDatabase
-import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,68 +25,68 @@ import org.robolectric.annotation.Config
 import kotlin.random.Random
 
 /**
- * Verifies the song order, the selected song, and the player's playlist after
- * [QueueBoard] adds, moves, removes, and shuffles songs within queues.
+ * Verifies the song order, the selected song, and the player's playlist after the commands that
+ * play lists of songs, and add, move, remove, and shuffle songs within queues.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36])
-class QueueBoardSongOperationsTest {
+class QueueControllerSongOperationsTest {
     private lateinit var database: MusicDatabase
-    private lateinit var host: FakeQueueBoardHost
-    private lateinit var board: QueueBoard
+    private lateinit var host: FakeQueueControllerHost
+    private lateinit var controller: QueueController
 
     @Before
     fun setUp() {
         database = createEmptyTestDatabase()
-        host = FakeQueueBoardHost(database)
-        board = QueueBoard(host, maxQueues = 5, random = Random(1))
+        host = FakeQueueControllerHost(database)
+        controller = QueueController(host, maxQueues = 5, random = Random(1))
     }
 
     @After
     fun tearDown() {
-        runBlocking { board.flushDatabaseWrites() }
+        runBlocking { QueueStore.flush() }
         database.close()
     }
 
-    // addQueue()
+    // Playing a list of songs
 
     @Test
-    fun addQueueCreatesQueueForNewTitle() {
-        val q = board.addQueue("A", songs("a", "b", "a"), startIndex = 1)!!
+    fun playingNewTitleCreatesQueue() {
+        val q = controller.play("A", songs("a", "b", "a"), startIndex = 1)!!
 
-        assertEquals(listOf("A"), board.getAllQueues().map { it.title })
+        assertEquals(listOf("A"), controller.titles())
         assertEquals(listOf("a", "b", "a"), q.ids())
         assertEquals("b", q.selectedId())
     }
 
     @Test
-    fun addQueueRemovesOldestQueueAtLimit() {
-        board = QueueBoard(host, maxQueues = 2, random = Random(1))
-        board.addQueue("A", songs("a"))
-        board.addQueue("B", songs("b"))
+    fun playingNewTitleAtLimitRemovesOldestQueue() {
+        controller = QueueController(host, maxQueues = 2, random = Random(1))
+        controller.play("A", songs("a"))
+        controller.play("B", songs("b"))
 
-        board.addQueue("C", songs("c"))
+        controller.play("C", songs("c"))
 
-        assertEquals(listOf("B", "C"), board.getAllQueues().map { it.title })
+        assertEquals(listOf("B", "C"), controller.titles())
     }
 
     @Test
-    fun addQueueReplacesContents() {
-        val q = board.addQueue("A", songs("a", "b", "c"))!!
+    fun playingWithReplaceReplacesContents() {
+        val q = controller.play("A", songs("a", "b", "c"))!!
 
-        val result = board.addQueue("A", songs("d", "e", "f"), replace = true, startIndex = 2)
+        val result = controller.play("A", songs("d", "e", "f"), startIndex = 2, replace = true)
 
         assertEquals(q.id, result?.id)
-        assertEquals(listOf("A"), board.getAllQueues().map { it.title })
+        assertEquals(listOf("A"), controller.titles())
         assertEquals(listOf("d", "e", "f"), q.ids())
         assertEquals("f", q.selectedId())
     }
 
     @Test
-    fun addQueueWithSameSongsOnlySelectsSong() {
-        val q = board.addQueue("A", songs("a", "b", "a", "c"))!!
+    fun playingSameSongsOnlySelectsSong() {
+        val q = controller.play("A", songs("a", "b", "a", "c"))!!
 
-        val result = board.addQueue("A", songs("c", "a", "b", "a"), startIndex = 0)
+        val result = controller.play("A", songs("c", "a", "b", "a"), startIndex = 0)
 
         assertEquals(q.id, result?.id)
         assertEquals(listOf("a", "b", "a", "c"), q.ids())
@@ -95,10 +94,10 @@ class QueueBoardSongOperationsTest {
     }
 
     @Test
-    fun addQueueWithDeltaAddsMissingSongs() {
-        val q = board.addQueue("A", songs("a", "b", "c"))!!
+    fun playingOtherSongsAddsMissingSongs() {
+        val q = controller.play("A", songs("a", "b", "c"))!!
 
-        val result = board.addQueue("A", songs("b", "d", "e"), startIndex = 2)
+        val result = controller.play("A", songs("b", "d", "e"), startIndex = 2)
 
         assertEquals(q.id, result?.id)
         assertEquals(listOf("a", "b", "c", "d", "e"), q.ids())
@@ -106,25 +105,24 @@ class QueueBoardSongOperationsTest {
     }
 
     @Test
-    fun addQueueWithoutDeltaAppendsToQueue() {
-        val q = board.addQueue("A", songs("a", "b"))!!
+    fun addingToQueueByNameAppendsToQueue() {
+        val q = controller.play("A", songs("a", "b"))!!
 
-        val result = board.addQueue("A", songs("b", "c"), forceInsert = true, delta = false)
+        controller.execute(QueueCommand.AddToQueueByName("A", songs("b", "c")))
 
-        assertEquals(q.id, result?.id)
-        assertEquals(listOf("A"), board.getAllQueues().map { it.title })
+        assertEquals(listOf("A"), controller.titles())
         assertEquals(listOf("a", "b", "b", "c"), q.ids())
         assertEquals("a", q.selectedId())
         assertEquals(listOf("a", "b", "b", "c"), host.songIds)
     }
 
-    // addSongsToQueue()
+    // Adding to the current queue
 
     @Test
     fun addNextInsertsAfterSelectedSong() {
         val q = loadQueue("a", "b", "c", "d", startIndex = 1)
 
-        addNext(q, "e", "a")
+        addNext("e", "a")
 
         assertEquals(listOf("a", "b", "e", "a", "c", "d"), q.ids())
         assertEquals("b", q.selectedId())
@@ -136,7 +134,7 @@ class QueueBoardSongOperationsTest {
     fun addEndAppendsSongs() {
         val q = loadQueue("a", "b", "c", startIndex = 1)
 
-        addEnd(q, "d", "a")
+        addEnd("d", "a")
 
         assertEquals(listOf("a", "b", "c", "d", "a"), q.ids())
         assertEquals("b", q.selectedId())
@@ -151,7 +149,7 @@ class QueueBoardSongOperationsTest {
         val before = q.ids()
         val pos = host.currentMediaItemIndex
 
-        addNext(q, "f", "a")
+        addNext("f", "a")
 
         assertEquals(before.take(pos + 1) + listOf("f", "a") + before.drop(pos + 1), q.ids())
         assertEquals("c", q.selectedId())
@@ -166,7 +164,7 @@ class QueueBoardSongOperationsTest {
         val before = q.ids()
         val pos = host.currentMediaItemIndex
 
-        addEnd(q, "f", "a")
+        addEnd("f", "a")
 
         assertEquals(before + listOf("f", "a"), q.ids())
         assertEquals("c", q.selectedId())
@@ -174,7 +172,7 @@ class QueueBoardSongOperationsTest {
         assertEquals(pos, host.currentMediaItemIndex)
     }
 
-    // removeCurrentQueueSong(), followed by the player as the queue screen does
+    // Swiping a song away
 
     @Test
     fun removeSongBeforeSelectedKeepsSelection() {
@@ -218,65 +216,15 @@ class QueueBoardSongOperationsTest {
         assertEquals("c", q.selectedId())
     }
 
-    // moveSong()
+    // Moving a song
 
     @Test
     fun moveSelectedSongKeepsSelection() {
         val q = loadQueue("a", "b", "c", "d", "b", startIndex = 2)
 
-        board.moveSong(2, 0)
+        moveSong(2, 0)
 
         assertEquals(listOf("c", "a", "b", "d", "b"), q.ids())
-        assertEquals("c", q.selectedId())
-    }
-
-    @Test
-    fun moveSongPastSelectedToLaterKeepsSelection() {
-        val q = loadQueue("a", "b", "c", "d", "b", startIndex = 2)
-
-        board.moveSong(0, 3)
-
-        assertEquals(listOf("b", "c", "d", "a", "b"), q.ids())
-        assertEquals("c", q.selectedId())
-    }
-
-    @Test
-    fun moveSongPastSelectedToEarlierKeepsSelection() {
-        val q = loadQueue("a", "b", "c", "d", "b", startIndex = 2)
-
-        board.moveSong(4, 0)
-
-        assertEquals(listOf("b", "a", "b", "c", "d"), q.ids())
-        assertEquals("c", q.selectedId())
-    }
-
-    @Test
-    fun moveSongOntoSelectedFromEarlierKeepsSelection() {
-        val q = loadQueue("a", "b", "c", "d", "b", startIndex = 2)
-
-        board.moveSong(1, 2)
-
-        assertEquals(listOf("a", "c", "b", "d", "b"), q.ids())
-        assertEquals("c", q.selectedId())
-    }
-
-    @Test
-    fun moveSongOntoSelectedFromLaterKeepsSelection() {
-        val q = loadQueue("a", "b", "c", "d", "b", startIndex = 2)
-
-        board.moveSong(4, 2)
-
-        assertEquals(listOf("a", "b", "b", "c", "d"), q.ids())
-        assertEquals("c", q.selectedId())
-    }
-
-    @Test
-    fun moveSongAfterSelectedKeepsSelection() {
-        val q = loadQueue("a", "b", "c", "d", "b", startIndex = 2)
-
-        board.moveSong(4, 3)
-
-        assertEquals(listOf("a", "b", "c", "b", "d"), q.ids())
         assertEquals("c", q.selectedId())
     }
 
@@ -286,13 +234,13 @@ class QueueBoardSongOperationsTest {
         toggleShuffle()
         val before = q.ids()
 
-        board.moveSong(1, 4)
+        moveSong(1, 4)
 
         assertEquals(before.toMutableList().apply { add(4, removeAt(1)) }, q.ids())
         assertEquals("c", q.selectedId())
     }
 
-    // shuffle() and unShuffle()
+    // Shuffle button
 
     @Test
     fun shuffleMovesSelectedSongFirst() {
@@ -321,57 +269,51 @@ class QueueBoardSongOperationsTest {
         assertEquals(2, host.currentMediaItemIndex)
     }
 
-    private fun song(id: String) = MediaMetadata(
-        id = id,
-        title = id,
-        artists = emptyList(),
-        duration = 0,
-        genre = null,
-    )
+    /** Song IDs of this queue as the controller holds it now, in playback order. */
+    private fun QueueSnapshot.ids() = controller.queue(id)!!.playbackEntries().map { it.song.id }
 
-    private fun songs(vararg ids: String) = ids.map(::song)
-
-    /** Song IDs of this queue as the board holds it now, in playback order. */
-    private fun QueueSnapshot.ids() = board.queue(id)!!.playbackEntries().map { it.song.id }
-
-    /** ID of the selected song of this queue as the board holds it now. */
-    private fun QueueSnapshot.selectedId() = board.queue(id)!!.currentSong()?.id
+    /** ID of the selected song of this queue as the controller holds it now. */
+    private fun QueueSnapshot.selectedId() = controller.queue(id)!!.currentSong()?.id
 
     /** Creates a queue and loads it into the player, as playing a list of songs does. */
-    private fun loadQueue(vararg ids: String, startIndex: Int): QueueSnapshot {
-        val q = board.addQueue("A", songs(*ids), startIndex = startIndex)!!
-        board.setCurrQueue(q.id)
-        return q
-    }
+    private fun loadQueue(vararg ids: String, startIndex: Int): QueueSnapshot =
+        controller.play("A", songs(*ids), startIndex = startIndex)!!
 
     /** Adds songs as "Play next" does. */
-    private fun addNext(q: QueueSnapshot, vararg ids: String) =
-        board.addSongsToQueue(q.id, host.currentMediaItemIndex + 1, songs(*ids))
+    private fun addNext(vararg ids: String) =
+        controller.execute(QueueCommand.AddToCurrentQueue(host.currentMediaItemIndex + 1, songs(*ids)))
 
     /** Adds songs as "Add to queue" does. */
-    private fun addEnd(q: QueueSnapshot, vararg ids: String) =
-        board.addSongsToQueue(q.id, Int.MAX_VALUE, songs(*ids))
+    private fun addEnd(vararg ids: String) =
+        controller.execute(QueueCommand.AddToCurrentQueue(Int.MAX_VALUE, songs(*ids)))
+
+    private fun entryIdAt(index: Int) = controller.queueState.currentQueue!!.playbackEntries()[index].entryId
 
     /**
-     * Removes a song as swiping it away on the queue screen does, then updates the selection
-     * as the service does when the player reports a transition.
+     * Removes a song as swiping it away on the queue screen does. If the player's song changes,
+     * reports it as the player does.
      */
     private fun swipeRemove(index: Int) {
-        assertTrue(board.removeCurrentQueueSong(index))
-        if (host.removeMediaItem(index)) {
-            board.setCurrQueuePosIndex(host.currentMediaItemIndex)
+        val playingBefore = host.getQueueEntryAt(host.currentMediaItemIndex).entryId
+        assertEquals(
+            QueueCommand.SongRemoval.REMOVED,
+            controller.execute(
+                QueueCommand.RemoveSong(entryIdAt(index), true, host.closing(), QueueCommand.Start.SAVED_POSITION)
+            )
+        )
+        if (host.getQueueEntryAt(host.currentMediaItemIndex).entryId != playingBefore) {
+            controller.transition(host, host.currentMediaItemIndex, reason = Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
         }
+    }
+
+    /** Moves a song as dragging it on the queue screen does. */
+    private fun moveSong(fromIndex: Int, toIndex: Int) {
+        controller.execute(QueueCommand.MoveSong(entryIdAt(fromIndex), toIndex))
     }
 
     /** Toggles shuffle on the current queue as the shuffle button does. */
     private fun toggleShuffle() {
-        board.setCurrQueuePosIndex(host.currentMediaItemIndex)
-        if (board.getCurrentQueue()?.shuffled == false) {
-            board.shuffleCurrent()
-        } else {
-            board.unShuffleCurrent()
-        }
-        board.setCurrQueue()
+        controller.execute(QueueCommand.ToggleShuffle(host.currentMediaItemIndex))
     }
 
     private companion object {

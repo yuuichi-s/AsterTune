@@ -12,12 +12,12 @@ import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.models.QueueEntry
 
 /**
- * Player, settings, and database used by [QueueBoard].
+ * Player, settings, and database used by [QueueController].
  *
  * Player members follow the semantics of the same-named
  * [androidx.media3.common.Player] members, with songs given as [QueueEntry].
  */
-interface QueueBoardHost {
+interface QueueControllerHost {
     val mediaItemCount: Int
     val currentMediaItemIndex: Int
 
@@ -37,9 +37,7 @@ interface QueueBoardHost {
     fun moveMediaItem(currentIndex: Int, newIndex: Int)
     fun removeMediaItems(fromIndex: Int, toIndex: Int)
     fun replaceMediaItems(fromIndex: Int, toIndex: Int, entries: List<QueueEntry>)
-
-    /** Called after a queue has been loaded into the player. Main thread only. */
-    fun onQueueLoaded()
+    fun clearMediaItems()
 
     /** Whether the "persistent queue" setting is enabled. */
     fun persistQueues(): Boolean
