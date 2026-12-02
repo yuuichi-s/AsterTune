@@ -43,11 +43,41 @@ sealed interface QueueCommand<R> {
         val knownIds: Set<String>,
     ) : QueueCommand<Boolean>
 
-    /** Saves what [closing] says, and ends the [QueueState.activeLoad]. */
-    data class Close(val closing: Closing) : QueueCommand<Unit>
+    /**
+     * Closes the player. Saves what [closing] says, and ends the [QueueState.activeLoad]. The
+     * current queue stays current, so that playback can resume it.
+     */
+    data class ClosePlayer(val closing: Closing) : QueueCommand<Unit>
 
-    /** The player stopped playing. Stores the position as [QueueBoard.recordSongPosition] does. */
+    /**
+     * Loads the current queue into the player when the player holds no song and is not closed,
+     * with its selected song at the beginning. The result is the ID of the loaded queue, or null
+     * if nothing was loaded.
+     */
+    data object LoadIntoEmptyPlayer : QueueCommand<Long?>
+
+    /**
+     * The player stopped playing. Stores [positionMs] as the resume position of the current
+     * queue, if its selected song is [songId].
+     */
     data class PlaybackStopped(val songId: String?, val positionMs: Long) : QueueCommand<Unit>
+
+    /** Marks the player closed, as it was when the service last ended. */
+    data object RestoreClosed : QueueCommand<Unit>
+
+    /**
+     * Before the queues are read again from the database, stores the player's position as
+     * [PlaybackStopped] does and saves the current queue. Does nothing unless the queues are
+     * loaded and the player is not closed.
+     */
+    data class SaveBeforeReload(val songId: String?, val positionMs: Long) : QueueCommand<Unit>
+
+    /**
+     * The service ends. Saves what [closing] says, ends the [QueueState.activeLoad], ignores the
+     * results of reloads in progress, and marks the queues unloaded unless the player is closed.
+     * Leaves the player unchanged.
+     */
+    data class Unload(val closing: Closing) : QueueCommand<Unit>
 
     /** Shuffles the current queue again and loads it into the player. */
     data class Reshuffle(val preserveCurrent: Boolean) : QueueCommand<Unit>
@@ -86,8 +116,8 @@ sealed interface QueueCommand<R> {
 
     /**
      * If the deleted queue was the current queue or the only one, loads the queue above it into
-     * the player, or does what [Close] does if there is none. The result is whether the caller
-     * has to close the player.
+     * the player. If there is none above, closes the player as [ClosePlayer] does, and no queue
+     * is current. The result is whether the player was closed.
      */
     data class DeleteQueue(val queueId: Long, val closing: Closing, val start: Start) : QueueCommand<Boolean>
 
@@ -104,7 +134,8 @@ sealed interface QueueCommand<R> {
      * before, one of these applies.
      * - If the current queue lost all its songs, makes [currentQueueId] current. If the player
      *   held the songs of the queue that lost them, loads the new current queue into it. Without
-     *   a current queue, the result tells the caller to close the player.
+     *   a current queue, closes the player as [ClosePlayer] does and saves that no queue is
+     *   current.
      * - Otherwise, if the player held the songs of the current queue, writes the changes of that
      *   queue to the player as [PlayerSync.update] does.
      *
@@ -125,14 +156,14 @@ sealed interface QueueCommand<R> {
     /**
      * @param applied False if nothing changed because [OpenStoredQueues.reloadId] was not the
      *     latest reload
-     * @param closePlayer Whether the caller has to close the player
+     * @param closePlayer Whether the player was closed
      * @param playerLoaded Whether a queue was loaded into the player
      */
     data class StoredQueuesResult(val applied: Boolean, val closePlayer: Boolean, val playerLoaded: Boolean)
 
     /**
-     * Applies the queue limit [maxQueues] to the open queues as [QueueBoard.openQueues] does, and
-     * records the player's position as [QueueBoard.recordSongPosition] does. Then marks the queues
+     * Applies the queue limit [maxQueues] to the open queues, keeping the current queue and the
+     * newest others, and records the player's position as [PlaybackStopped] does. Then marks the queues
      * loaded, except while the player is closed. A closed player whose songs match an open queue
      * stops being closed, and that queue is loaded into it with the player's song selected.
      * The result is whether a queue was loaded into the player, or null if nothing changed
@@ -154,8 +185,8 @@ sealed interface QueueCommand<R> {
     data class MoveSong(val entryId: Long, val toIndex: Int) : QueueCommand<Boolean>
 
     /**
-     * Unless [songs] is empty, adds them to the queue named [title] as [QueueBoard.addQueue]
-     * does, loads that queue into the player, and makes it the load's queue. If the load already
+     * Unless [songs] is empty, adds them to the queue named [title], or to a new queue with that
+     * name, loads that queue into the player, and makes it the load's queue. If the load already
      * had another queue, that queue is deleted.
      */
     data class PlayQueue(
@@ -187,7 +218,10 @@ sealed interface QueueCommand<R> {
 
     data class RenameQueue(val queueId: Long, val name: String) : QueueCommand<Unit>
 
-    /** Does what [QueueBoard.repairPosition] does. */
+    /**
+     * If the position of the queue is outside the queue, selects the first song and turns
+     * shuffle off. The result is the queue, or null if it is not open.
+     */
     data class RepairPosition(val queueId: Long) : QueueCommand<QueueSnapshot?>
 
     data class SelectQueueOfEntries(val entryIds: List<Long>) : QueueCommand<QueueSnapshot?>
@@ -227,7 +261,7 @@ sealed interface QueueCommand<R> {
         /** The last song was removed with its queue, and another queue was loaded. */
         QUEUE_REMOVED,
 
-        /** The last song was removed with its queue, and the caller has to close the player. */
+        /** The last song was removed with its queue, and the player was closed. */
         CLOSE_PLAYER,
     }
 

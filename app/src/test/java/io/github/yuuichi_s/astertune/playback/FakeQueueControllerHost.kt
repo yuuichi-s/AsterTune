@@ -12,13 +12,13 @@ import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.models.QueueEntry
 
 /**
- * [QueueBoardHost] for tests. Keeps the player's playlist and current item as
+ * [QueueControllerHost] for tests. Keeps the player's playlist and current item as
  * [androidx.media3.common.Player] would, and records each call it receives.
  */
-class FakeQueueBoardHost(
+class FakeQueueControllerHost(
     override val database: MusicDatabase,
     var persistQueues: Boolean = true,
-) : QueueBoardHost {
+) : QueueControllerHost {
     data class Call(val name: String, val args: List<Any?> = emptyList())
 
     val calls = mutableListOf<Call>()
@@ -90,7 +90,7 @@ class FakeQueueBoardHost(
 
     /**
      * Removes the item at [index] as [androidx.media3.common.Player.removeMediaItem] would.
-     * Not recorded in [calls], since [QueueBoard] does not make this call.
+     * Not recorded in [calls], since [QueueController] does not make this call.
      *
      * @return Whether the current item changed, which makes the player report a transition
      */
@@ -113,8 +113,10 @@ class FakeQueueBoardHost(
         }
     }
 
-    override fun onQueueLoaded() {
-        calls += Call("onQueueLoaded")
+    override fun clearMediaItems() {
+        calls += Call("clearMediaItems")
+        songs.clear()
+        currentMediaItemIndex = 0
     }
 
     override fun persistQueues() = persistQueues
