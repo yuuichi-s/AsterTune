@@ -108,9 +108,12 @@ sealed interface QueueCommand<R> {
      * - Otherwise, if the player held the songs of the current queue, writes the changes of that
      *   queue to the player as [PlayerSync.update] does.
      *
-     * The fields other than [maxQueues] and [player] are the result of QueueDao.readQueue().
+     * The fields other than [reloadId], [maxQueues] and [player] are the result of
+     * QueueDao.readQueue(). Does nothing unless [QueueController.isLatestReload] is true for
+     * [reloadId].
      */
     data class OpenStoredQueues(
+        val reloadId: Long,
         val queues: List<QueueSnapshot>,
         val repairedIds: Set<Long>,
         val currentQueueId: Long?,
@@ -120,19 +123,22 @@ sealed interface QueueCommand<R> {
     ) : QueueCommand<StoredQueuesResult>
 
     /**
+     * @param applied False if nothing changed because [OpenStoredQueues.reloadId] was not the
+     *     latest reload
      * @param closePlayer Whether the caller has to close the player
      * @param playerLoaded Whether a queue was loaded into the player
      */
-    data class StoredQueuesResult(val closePlayer: Boolean, val playerLoaded: Boolean)
+    data class StoredQueuesResult(val applied: Boolean, val closePlayer: Boolean, val playerLoaded: Boolean)
 
     /**
      * Applies the queue limit [maxQueues] to the open queues as [QueueBoard.openQueues] does, and
      * records the player's position as [QueueBoard.recordSongPosition] does. Then marks the queues
      * loaded, except while the player is closed. A closed player whose songs match an open queue
      * stops being closed, and that queue is loaded into it with the player's song selected.
-     * The result is whether a queue was loaded into the player.
+     * The result is whether a queue was loaded into the player, or null if nothing changed
+     * because [QueueController.isLatestReload] is false for [reloadId].
      */
-    data class ReopenQueues(val maxQueues: Int, val player: PlayerPosition) : QueueCommand<Boolean>
+    data class ReopenQueues(val reloadId: Long, val maxQueues: Int, val player: PlayerPosition) : QueueCommand<Boolean?>
 
     /**
      * @param songId ID of the player's current song, or null if there is none
