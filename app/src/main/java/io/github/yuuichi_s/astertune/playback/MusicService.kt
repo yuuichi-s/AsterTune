@@ -1171,11 +1171,11 @@ class MusicService : MediaLibraryService(),
             val writeCount = withContext(Dispatchers.Main.immediate) {
                 if (generation != queueInitGeneration) return@withContext null
                 if (qbInit.value) {
-                    // The position of a paused song is kept only in memory until it is saved here.
+                    // The queues read below replace these, so save the player position first.
                     recordCurrentSongPosition()
                     queueBoard.value.saveCurrentQueue()
                 }
-                QueueBoard.writeCount
+                QueueStore.writeCount
             } ?: return
 
             // Read the queues only after pending edits have reached the database.
@@ -1193,7 +1193,7 @@ class MusicService : MediaLibraryService(),
                         true
                     }
                     // Queues edited during the read are read again.
-                    QueueBoard.writeCount != writeCount -> false
+                    QueueStore.writeCount != writeCount -> false
                     else -> {
                         val playerIds = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
                         val previousQueue = queueBoard.value.getCurrentQueue()
