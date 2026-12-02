@@ -10,11 +10,8 @@ package io.github.yuuichi_s.astertune.playback
 
 import android.app.Application
 import androidx.media3.common.C
-import androidx.media3.common.Player
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.createEmptyTestDatabase
-import io.github.yuuichi_s.astertune.models.MediaMetadata
-import io.github.yuuichi_s.astertune.models.QueueEntry
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -36,28 +33,25 @@ import kotlin.random.Random
 @Config(application = Application::class, sdk = [36])
 class QueueControllerPlayerEventTest {
     private lateinit var database: MusicDatabase
-    private lateinit var host: FakeQueueBoardHost
-    private lateinit var board: QueueBoard
+    private lateinit var host: FakeQueueControllerHost
     private lateinit var controller: QueueController
 
     @Before
     fun setUp() {
         database = createEmptyTestDatabase()
-        host = FakeQueueBoardHost(database)
-        board = QueueBoard(host, maxQueues = 5, random = Random(1))
-        controller = QueueController(board, {}, {})
+        host = FakeQueueControllerHost(database)
+        controller = QueueController(host, maxQueues = 5, random = Random(1))
     }
 
     @After
     fun tearDown() {
-        runBlocking { board.flushDatabaseWrites() }
+        runBlocking { QueueStore.flush() }
         database.close()
     }
 
     @Test
     fun songTransitionSavesPlayersSongAsSelected() {
-        val a = board.addQueue("A", songs("a", "b", "c"))!!
-        board.setCurrQueue(a.id)
+        val a = controller.play("A", songs("a", "b", "c"))!!
 
         val result = transition(playerIndex = 2, closed = false)
 
@@ -69,11 +63,10 @@ class QueueControllerPlayerEventTest {
 
     @Test
     fun songTransitionWhileClosedWithoutMatchingQueueKeepsSelectedSong() {
-        val a = board.addQueue("A", songs("a", "b", "c"))!!
-        val b = board.addQueue("B", songs("d", "e", "f"))!!
-        board.setCurrQueue(b.id)
+        val a = controller.play("A", songs("a", "b", "c"))!!
+        val b = controller.play("B", songs("d", "e", "f"))!!
         // The player holds songs that no open queue has, such as part of the current queue.
-        host.setMediaItems(board.queue(b.id)!!.playbackEntries().take(2), 1, C.TIME_UNSET)
+        host.setMediaItems(controller.queue(b.id)!!.playbackEntries().take(2), 1, C.TIME_UNSET)
 
         val result = transition(playerIndex = 1, closed = true)
 
@@ -86,11 +79,10 @@ class QueueControllerPlayerEventTest {
 
     @Test
     fun songTransitionWhileClosedWithMatchingQueueEndsClosedAndSavesPlayersSong() {
-        val a = board.addQueue("A", songs("a", "b", "c"))!!
-        val b = board.addQueue("B", songs("d", "e"))!!
-        board.setCurrQueue(b.id)
+        val a = controller.play("A", songs("a", "b", "c"))!!
+        controller.play("B", songs("d", "e"))
         // The player holds the songs of A, as when A is resumed from the notification.
-        host.setMediaItems(board.queue(a.id)!!.playbackEntries(), 2, C.TIME_UNSET)
+        host.setMediaItems(controller.queue(a.id)!!.playbackEntries(), 2, C.TIME_UNSET)
 
         val result = transition(playerIndex = 2, closed = true)
 
@@ -100,37 +92,14 @@ class QueueControllerPlayerEventTest {
         assertEquals("c", saved.queues.single { it.id == a.id }.selectedId())
     }
 
-    /** Reports that the player moved to its song at [playerIndex], as the service does. */
-    private fun transition(playerIndex: Int, closed: Boolean): QueueCommand.SongTransitionResult {
-        val entry: QueueEntry = host.getQueueEntryAt(playerIndex)
-        return controller.execute(
-            QueueCommand.SongTransition(
-                entryId = entry.entryId,
-                hasSong = true,
-                playerIndex = playerIndex,
-                playerSongCount = host.mediaItemCount,
-                reason = Player.MEDIA_ITEM_TRANSITION_REASON_AUTO,
-                repeatMode = Player.REPEAT_MODE_OFF,
-                closed = closed,
-            )
-        )
-    }
+    private fun transition(playerIndex: Int, closed: Boolean) =
+        controller.transition(host, playerIndex, closed)
 
     /** Waits for the saves, then reads the queues as the service does at startup. */
     private fun savedQueues() = runBlocking {
-        board.flushDatabaseWrites()
+        QueueStore.flush()
         database.readQueue()
     }
-
-    private fun song(id: String) = MediaMetadata(
-        id = id,
-        title = id,
-        artists = emptyList(),
-        duration = 0,
-        genre = null,
-    )
-
-    private fun songs(vararg ids: String) = ids.map(::song)
 
     private fun QueueSnapshot.selectedId() = currentSong()?.id
 }
