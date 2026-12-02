@@ -12,12 +12,23 @@ package io.github.yuuichi_s.astertune.models
  * Open queues, oldest first.
  *
  * @param currentQueueId ID of the current queue, or null if there is none
+ * @param activeLoad The last load of songs started, or null if none was started or the player
+ *     was closed after it
  */
 data class QueueState(
     val queues: List<QueueSnapshot> = emptyList(),
     val currentQueueId: Long? = null,
     val attachment: Attachment = Attachment.UNLOADED,
+    val activeLoad: ActiveLoad? = null,
 ) {
+    /**
+     * A load of songs that runs in the background.
+     *
+     * @param id ID that the results of the load carry
+     * @param queueId ID of the queue the results go to, or null until a result creates it
+     */
+    data class ActiveLoad(val id: Long, val queueId: Long?)
+
     enum class Attachment {
         /** The queues are not loaded, and the player is not closed. */
         UNLOADED,

@@ -29,7 +29,8 @@ import kotlin.random.Random
  *
  * Writes the open queues to [state] each time they change, or once at the end of a [batch], and
  * then calls [onStateChanged]. At the same point, saves the changes to the database with a
- * [QueueStore]. Creating a board saves nothing, and keeps the [QueueState.attachment] in [state].
+ * [QueueStore]. Creating a board saves nothing, and keeps the [QueueState.attachment] and
+ * [QueueState.activeLoad] in [state].
  */
 class QueueBoard(
     private val host: QueueBoardHost,
@@ -71,8 +72,12 @@ class QueueBoard(
         }
         val opened = QueueReducer.openQueues(queues, maxQueues, minFirstQueueIndex, currentQueueId)
         firstQueueIndex = opened.firstQueueIndex
-        queueState = QueueState(attachment = state.value.attachment)
-        store = QueueStore(host, storedQueuesLoaded, opened.state.copy(attachment = queueState.attachment))
+        queueState = QueueState(attachment = state.value.attachment, activeLoad = state.value.activeLoad)
+        store = QueueStore(
+            host,
+            storedQueuesLoaded,
+            opened.state.copy(attachment = queueState.attachment, activeLoad = queueState.activeLoad),
+        )
         replace(opened.state)
     }
 
@@ -86,12 +91,13 @@ class QueueBoard(
     /**
      * Makes [new] the open queues and, outside a [batch], writes them to [state]. Each queue
      * equal to the one with its ID in [state] is replaced by that one. Keeps the
-     * [QueueState.attachment], which only [setAttachment] changes. Main thread only.
+     * [QueueState.attachment] and [QueueState.activeLoad], which only [setAttachment] and
+     * [setActiveLoad] change. Main thread only.
      */
     private fun replace(new: QueueState) {
         val previous = state.value.queues.associateBy { it.id }
         val queues = new.queues.map { q -> previous[q.id]?.takeIf { it == q } ?: q }
-        queueState = QueueState(queues, new.currentQueueId, queueState.attachment)
+        queueState = QueueState(queues, new.currentQueueId, queueState.attachment, queueState.activeLoad)
         if (batchDepth == 0) {
             publish()
         }
@@ -101,6 +107,15 @@ class QueueBoard(
     fun setAttachment(attachment: QueueState.Attachment) {
         if (queueState.attachment == attachment) return
         queueState = queueState.copy(attachment = attachment)
+        if (batchDepth == 0) {
+            publish()
+        }
+    }
+
+    /** Changes the [QueueState.activeLoad] as [replace] changes the open queues. Main thread only. */
+    fun setActiveLoad(load: QueueState.ActiveLoad?) {
+        if (queueState.activeLoad == load) return
+        queueState = queueState.copy(activeLoad = load)
         if (batchDepth == 0) {
             publish()
         }
