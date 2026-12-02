@@ -75,6 +75,15 @@ object QueueReducer {
      */
     data class OpenQueues(val state: QueueState, val firstQueueIndex: Int)
 
+    /**
+     * Whether a result of the load [loadId] applies: the load is [QueueState.activeLoad], and the
+     * queue the results go to, if any, is still current.
+     */
+    fun appliesLoadResult(state: QueueState, loadId: Long): Boolean {
+        val load = state.activeLoad ?: return false
+        return load.id == loadId && (load.queueId == null || load.queueId == state.currentQueueId)
+    }
+
     /** Moves the queue with [id] to the end of the queue list and makes it current. */
     fun selectQueue(state: QueueState, id: Long, firstQueueIndex: Int): QueueState {
         val queue = state.queue(id) ?: return state
