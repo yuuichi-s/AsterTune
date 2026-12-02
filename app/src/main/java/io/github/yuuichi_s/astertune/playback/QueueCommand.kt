@@ -10,9 +10,12 @@ package io.github.yuuichi_s.astertune.playback
 
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
+import io.github.yuuichi_s.astertune.models.QueueState
 
 /**
  * A change to the open queues, applied by [QueueController]. Indexes are in playback order.
+ * A command with a `loadId` is a result of that load, and applies only if
+ * [QueueReducer.appliesLoadResult] allows.
  */
 sealed interface QueueCommand<R> {
     /** Also loads the queue into the player. The result is whether there was a current queue. */
@@ -30,8 +33,17 @@ sealed interface QueueCommand<R> {
      */
     data class AddToQueueByName(val queueName: String, val songs: List<MediaMetadata>) : QueueCommand<Unit>
 
-    data class AppendSongs(val queueId: Long, val songs: List<MediaMetadata>) : QueueCommand<Unit>
+    /**
+     * Appends the songs whose IDs are neither in [knownIds] nor in the load's queue to that
+     * queue, and loads it into the player. The result is whether songs were appended.
+     */
+    data class AppendSongs(
+        val loadId: Long,
+        val songs: List<MediaMetadata>,
+        val knownIds: Set<String>,
+    ) : QueueCommand<Boolean>
 
+    /** Saves what [closing] says, and ends the [QueueState.activeLoad]. */
     data class Close(val closing: Closing) : QueueCommand<Unit>
 
     /** The player stopped playing. Stores the position as [QueueBoard.recordSongPosition] does. */
@@ -63,14 +75,14 @@ sealed interface QueueCommand<R> {
     data class SongTransitionResult(val endsClosed: Boolean, val reshuffle: Boolean)
 
     /**
-     * Sets the song ID to continue the queue with [queueId] from. Then, unless [songs] is null,
-     * adds them to the end of the current queue and loads it into the player.
+     * Sets the song ID to continue the load's queue from. Then, unless [songs] is null, adds them
+     * to the end of that queue and loads it into the player. The result is whether it applied.
      */
     data class ContinueQueue(
-        val queueId: Long,
+        val loadId: Long,
         val playlistId: String,
         val songs: List<MediaMetadata>?,
-    ) : QueueCommand<Unit>
+    ) : QueueCommand<Boolean>
 
     /**
      * If the deleted queue was the current queue or the only one, loads the queue above it into
@@ -93,19 +105,23 @@ sealed interface QueueCommand<R> {
     data class MoveSong(val entryId: Long, val toIndex: Int) : QueueCommand<Boolean>
 
     /**
-     * Adds [songs] to the queue named [title] as [QueueBoard.addQueue] does, then loads that
-     * queue into the player if [load] allows.
+     * Unless [songs] is empty, adds them to the queue named [title] as [QueueBoard.addQueue]
+     * does, loads that queue into the player, and makes it the load's queue. If the load already
+     * had another queue, that queue is deleted.
      */
     data class PlayQueue(
+        val loadId: Long,
         val title: String,
         val songs: List<MediaMetadata>,
         val shuffled: Boolean,
         val replace: Boolean,
         val startIndex: Int,
         val continuationEndpoint: String?,
-        val load: Load,
         val start: Start,
-    ) : QueueCommand<QueueSnapshot?>
+    ) : QueueCommand<PlayQueueResult>
+
+    /** @param queue The queue the songs were added to, or null if none */
+    data class PlayQueueResult(val applied: Boolean, val queue: QueueSnapshot?)
 
     /**
      * Removes the song of the entry [entryId] from the current queue. Removing the last song
@@ -131,6 +147,13 @@ sealed interface QueueCommand<R> {
     data class SelectSong(val queueId: Long, val index: Int, val start: Start) : QueueCommand<Unit>
 
     /**
+     * Records a new load of songs as the [QueueState.activeLoad], whose results go to the queue
+     * with [queueId], or to the queue a result creates if it is null. Results of the previous
+     * load no longer apply. The result is the ID of the load.
+     */
+    data class StartLoad(val queueId: Long?) : QueueCommand<Long>
+
+    /**
      * Selects the song at [playerIndex] before toggling, and loads the queue into the player
      * after. The result is whether there was a current queue.
      */
@@ -146,16 +169,6 @@ sealed interface QueueCommand<R> {
 
         /** For a queue whose selected song the player is already playing. */
         KEEP_PLAYING,
-    }
-
-    /** Whether [PlayQueue] loads the queue into the player. */
-    enum class Load {
-        ALWAYS,
-
-        /** Only if the queue is the current queue after it is added. */
-        IF_CURRENT,
-
-        NEVER,
     }
 
     enum class SongRemoval {
