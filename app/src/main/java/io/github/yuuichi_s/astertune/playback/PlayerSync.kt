@@ -13,7 +13,7 @@ import io.github.yuuichi_s.astertune.constants.QUEUE_DEBUG
 import io.github.yuuichi_s.astertune.models.QueueEntry
 
 /** Writes a queue's songs to the player. Main thread only. */
-class PlayerSync(private val host: QueueBoardHost) {
+class PlayerSync(private val host: QueueControllerHost) {
     private val TAG = PlayerSync::class.simpleName.toString()
 
     fun clear() {
