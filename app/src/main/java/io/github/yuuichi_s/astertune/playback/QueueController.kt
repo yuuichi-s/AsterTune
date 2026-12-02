@@ -34,6 +34,25 @@ class QueueController(
     // ID of the last load started. Main thread only.
     private var lastLoadId = 0L
 
+    private var lastReloadId = 0L
+
+    // ID of the reload whose result applies, or 0 for none.
+    private var latestReloadId = 0L
+
+    /** Starts a reload of the open queues and returns its ID. */
+    fun startReload(): Long {
+        latestReloadId = ++lastReloadId
+        return latestReloadId
+    }
+
+    /** Whether [reloadId] is the last reload started, and [endReloads] was not called after it. */
+    fun isLatestReload(reloadId: Long) = reloadId == latestReloadId
+
+    /** Ignores the results of the reloads started so far. */
+    fun endReloads() {
+        latestReloadId = 0L
+    }
+
     fun <R> execute(command: QueueCommand<R>): R {
         if (BuildConfig.DEBUG && Looper.myLooper() != Looper.getMainLooper()) {
             reportOffMainThread("${command::class.simpleName} on ${Thread.currentThread().name}")
@@ -155,7 +174,9 @@ class QueueController(
 
         is QueueCommand.MoveQueue -> board.move(command.fromIndex, command.toIndex)
 
-        is QueueCommand.OpenStoredQueues -> {
+        is QueueCommand.OpenStoredQueues -> if (!isLatestReload(command.reloadId)) {
+            QueueCommand.StoredQueuesResult(applied = false, closePlayer = false, playerLoaded = false)
+        } else {
             val previousQueue = board.getCurrentQueue()
                 ?.takeIf { board.queueState.attachment == QueueState.Attachment.ATTACHED }
             val playerQueueId = previousQueue?.takeIf { board.playerHasSongsOf(it) }?.id
@@ -186,7 +207,7 @@ class QueueController(
                     playerLoaded = true
                 }
             }
-            QueueCommand.StoredQueuesResult(closePlayer, playerLoaded)
+            QueueCommand.StoredQueuesResult(applied = true, closePlayer, playerLoaded)
         }
 
         is QueueCommand.MoveSong -> {
@@ -240,15 +261,19 @@ class QueueController(
 
         is QueueCommand.RenameQueue -> board.renameQueue(command.queueId, command.name)
 
-        is QueueCommand.ReopenQueues -> openQueues(
-            board,
-            board.queueState.queues,
-            command.maxQueues,
-            board.firstQueueIndex,
-            board.storedQueuesLoaded,
-            board.queueState.currentQueueId,
-            command.player,
-        )
+        is QueueCommand.ReopenQueues -> if (!isLatestReload(command.reloadId)) {
+            null
+        } else {
+            openQueues(
+                board,
+                board.queueState.queues,
+                command.maxQueues,
+                board.firstQueueIndex,
+                board.storedQueuesLoaded,
+                board.queueState.currentQueueId,
+                command.player,
+            )
+        }
 
         is QueueCommand.RepairPosition -> board.repairPosition(command.queueId)
 

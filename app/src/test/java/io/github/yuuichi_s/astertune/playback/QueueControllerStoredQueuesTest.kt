@@ -79,6 +79,7 @@ class QueueControllerStoredQueuesTest {
         host.calls.clear()
         val result = controller.execute(
             QueueCommand.OpenStoredQueues(
+                controller.startReload(),
                 read.queues,
                 read.repairedIds,
                 read.currentQueueId,
