@@ -99,6 +99,49 @@ sealed interface QueueCommand<R> {
     data class MoveQueue(val fromIndex: Int, val toIndex: Int) : QueueCommand<Unit>
 
     /**
+     * Does what [ReopenQueues] does with the queues read from the database instead of the open
+     * queues, and saves the queues with [repairedIds]. After that, if the queues were loaded
+     * before, one of these applies.
+     * - If the current queue lost all its songs, makes [currentQueueId] current. If the player
+     *   held the songs of the queue that lost them, loads the new current queue into it. Without
+     *   a current queue, the result tells the caller to close the player.
+     * - Otherwise, if the player held the songs of the current queue, writes the changes of that
+     *   queue to the player as [PlayerSync.update] does.
+     *
+     * The fields other than [maxQueues] and [player] are the result of QueueDao.readQueue().
+     */
+    data class OpenStoredQueues(
+        val queues: List<QueueSnapshot>,
+        val repairedIds: Set<Long>,
+        val currentQueueId: Long?,
+        val firstQueueIndex: Int,
+        val maxQueues: Int,
+        val player: PlayerPosition,
+    ) : QueueCommand<StoredQueuesResult>
+
+    /**
+     * @param closePlayer Whether the caller has to close the player
+     * @param playerLoaded Whether a queue was loaded into the player
+     */
+    data class StoredQueuesResult(val closePlayer: Boolean, val playerLoaded: Boolean)
+
+    /**
+     * Applies the queue limit [maxQueues] to the open queues as [QueueBoard.openQueues] does, and
+     * records the player's position as [QueueBoard.recordSongPosition] does. Then marks the queues
+     * loaded, except while the player is closed. A closed player whose songs match an open queue
+     * stops being closed, and that queue is loaded into it with the player's song selected.
+     * The result is whether a queue was loaded into the player.
+     */
+    data class ReopenQueues(val maxQueues: Int, val player: PlayerPosition) : QueueCommand<Boolean>
+
+    /**
+     * @param songId ID of the player's current song, or null if there is none
+     * @param positionMs Playback position of that song
+     * @param index Index of that song in the player's playlist
+     */
+    data class PlayerPosition(val songId: String?, val positionMs: Long, val index: Int)
+
+    /**
      * Moves the song of the entry [entryId] in the current queue to [toIndex] in playback order.
      * The result is false if the current queue has no such entry.
      */

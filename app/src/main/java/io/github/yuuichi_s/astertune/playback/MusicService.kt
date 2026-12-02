@@ -280,14 +280,13 @@ class MusicService : MediaLibraryService(),
     val queueState: StateFlow<QueueState> = mutableQueueState
 
     // Main thread only. queueState is not updated until a command ends, so these read the board.
-    private val queuesAttached get() = queueBoard.value.queueState.attachment == QueueState.Attachment.ATTACHED
-    private val queueDismissed get() = queueBoard.value.queueState.attachment == QueueState.Attachment.DISMISSED
+    private val queuesAttached get() = queueBoard.queueState.attachment == QueueState.Attachment.ATTACHED
+    private val queueDismissed get() = queueBoard.queueState.attachment == QueueState.Attachment.DISMISSED
 
-    private val queueBoard = MutableStateFlow(
+    private val queueBoard =
         QueueBoard(queueBoardHost, maxQueues = 1, state = mutableQueueState, onStateChanged = ::onQueueStateChanged)
-    )
     private val queueController = QueueController(
-        board = { queueBoard.value },
+        board = queueBoard,
         reportOffMainThread = { message ->
             Log.w(TAG, "Queue command off the main thread: $message")
             scope.launch {
@@ -528,7 +527,7 @@ class MusicService : MediaLibraryService(),
         )
 
         if (dataStore.get(PlayerDismissedKey, false)) {
-            queueBoard.value.setAttachment(QueueState.Attachment.DISMISSED)
+            queueBoard.setAttachment(QueueState.Attachment.DISMISSED)
         }
 
         // lateinit tasks
@@ -719,8 +718,8 @@ class MusicService : MediaLibraryService(),
         appendLater: (suspend () -> List<MediaMetadata>)? = null
     ) {
         if (queueState.value.attachment != QueueState.Attachment.ATTACHED) {
-            // Runs on the calling thread: when that is the main thread, initQueue() replaces the
-            // board in place instead of dispatching to the blocked main looper.
+            // On the main thread, Dispatchers.Main.immediate in initQueue() runs without waiting
+            // for the main looper, which runBlocking blocks.
             runBlocking {
                 // The queue to play replaces the player's songs.
                 initQueue(loadIntoPlayer = false)
@@ -928,7 +927,7 @@ class MusicService : MediaLibraryService(),
         override val shuffled get() = queueState.value.currentQueue?.shuffled == true
 
         override fun setShuffled(shuffled: Boolean) {
-            val q = queueBoard.value.getCurrentQueue()
+            val q = queueBoard.getCurrentQueue()
             if (q != null && q.shuffled != shuffled) {
                 triggerShuffle()
             }
@@ -967,7 +966,7 @@ class MusicService : MediaLibraryService(),
         if (!queuesAttached) {
             initQueue(loadIntoPlayer = false)
         }
-        return queueBoard.value.queue(queueId)
+        return queueBoard.queue(queueId)
     }
 
     /**
@@ -998,7 +997,7 @@ class MusicService : MediaLibraryService(),
     }
 
     /** Returns the open queue with [queueId], or null if none is open. Main thread only. */
-    private fun openQueue(queueId: Long) = queueBoard.value.queue(queueId)
+    private fun openQueue(queueId: Long) = queueBoard.queue(queueId)
 
     /**
      * Deletes the queue with [queueId] as [QueueCommand.DeleteQueue] does, and closes the player
@@ -1137,7 +1136,7 @@ class MusicService : MediaLibraryService(),
         if (!dataStore.get(PersistentQueueKey, true)) {
             withContext(Dispatchers.Main.immediate) {
                 if (generation == queueInitGeneration) {
-                    carryOverQueues(maxQueues)
+                    reopenQueues(maxQueues)
                     if (loadIntoPlayer) loadCurrentQueueIntoEmptyPlayer()
                 }
             }
@@ -1151,13 +1150,13 @@ class MusicService : MediaLibraryService(),
                 if (queuesAttached) {
                     // The queues read below replace these, so save the player position first.
                     recordCurrentSongPosition()
-                    queueBoard.value.saveCurrentQueue()
+                    queueBoard.saveCurrentQueue()
                 }
                 QueueStore.writeCount
             } ?: return
 
             // Read the queues only after pending edits have reached the database.
-            queueBoard.value.flushDatabaseWrites()
+            queueBoard.flushDatabaseWrites()
             val (readQueues, repairedIds, currentQueueId, firstQueueIndex) = database.readQueue(maxQueues)
 
             // Checking and replacing run together on the main thread, where the queues are edited.
@@ -1166,46 +1165,27 @@ class MusicService : MediaLibraryService(),
                     generation != queueInitGeneration -> true
                     // Edits made after persistence was turned off are not in the database.
                     !dataStore.get(PersistentQueueKey, true) -> {
-                        carryOverQueues(maxQueues)
+                        reopenQueues(maxQueues)
                         if (loadIntoPlayer) loadCurrentQueueIntoEmptyPlayer()
                         true
                     }
                     // Queues edited during the read are read again.
                     QueueStore.writeCount != writeCount -> false
                     else -> {
-                        val playerIds = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
-                        val previousQueue = queueBoard.value.getCurrentQueue()
-                            ?.takeIf { queuesAttached }
-                        val playerQueueId = previousQueue
-                            ?.takeIf { q -> q.playbackEntries().map { it.song.id } == playerIds }
-                            ?.id
-                        // Keep open queues after stored queues outside the limit.
-                        replaceQueueBoard(
-                            readQueues,
-                            maxQueues,
-                            storedQueuesLoaded = true,
-                            minFirstQueueIndex = firstQueueIndex,
-                            currentQueueId = currentQueueId,
+                        val result = queueController.execute(
+                            QueueCommand.OpenStoredQueues(
+                                readQueues,
+                                repairedIds,
+                                currentQueueId,
+                                firstQueueIndex,
+                                maxQueues,
+                                playerPosition(),
+                            )
                         )
-                        // Replace the in-memory queues before saving repaired indices, so
-                        // later position updates use the same song order.
-                        queueBoard.value.saveQueueSongs(repairedIds)
-                        if (previousQueue != null && previousQueue.id != currentQueueId) {
-                            // The current queue lost all its songs.
-                            if (currentQueueId == null) {
-                                closePlayer()
-                                queueBoard.value.saveNoCurrentQueue()
-                            } else if (playerQueueId != null) {
-                                queueBoard.value.setCurrQueue()
-                            } else {
-                                queueBoard.value.saveCurrentQueueId()
-                            }
-                        } else if (playerQueueId != null) {
-                            // Load the reloaded queue, which has new entries and may have lost songs.
-                            val current = queueBoard.value.getCurrentQueue()
-                            if (current != null && current.id == playerQueueId) {
-                                queueBoard.value.setCurrQueue(current.id)
-                            }
+                        logOpenQueues(maxQueues)
+                        if (result.closePlayer) {
+                            closePlayer()
+                            queueBoard.saveNoCurrentQueue()
                         }
                         if (loadIntoPlayer) loadCurrentQueueIntoEmptyPlayer()
                         true
@@ -1228,56 +1208,36 @@ class MusicService : MediaLibraryService(),
      */
     private fun loadCurrentQueueIntoEmptyPlayer() {
         if (!queuesAttached || player.mediaItemCount > 0) return
-        val queue = queueBoard.value.getCurrentQueue()
+        val queue = queueBoard.getCurrentQueue()
         if (queue == null || queue.entries.isEmpty()) return
         autoLoadWaitQueueId = queue.id
         // Player listeners run during the call, unless it is made from inside a listener.
         loadingIntoEmptyPlayer = true
         try {
-            queueBoard.value.setCurrQueue(queue.id, shouldResume = false)
+            queueBoard.setCurrQueue(queue.id, shouldResume = false)
         } finally {
             loadingIntoEmptyPlayer = false
         }
     }
 
     // Main thread only.
-    private fun carryOverQueues(maxQueues: Int) = replaceQueueBoard(
-        queueBoard.value.queueState.queues,
-        maxQueues,
-        queueBoard.value.storedQueuesLoaded,
-        queueBoard.value.firstQueueIndex,
-        queueBoard.value.queueState.currentQueueId,
-    )
+    private fun reopenQueues(maxQueues: Int) {
+        queueController.execute(QueueCommand.ReopenQueues(maxQueues, playerPosition()))
+        logOpenQueues(maxQueues)
+    }
 
-    // Main thread only.
-    private fun replaceQueueBoard(
-        queues: List<QueueSnapshot>,
-        maxQueues: Int,
-        storedQueuesLoaded: Boolean,
-        minFirstQueueIndex: Int = 0,
-        currentQueueId: Long? = null,
-    ) {
-        queueBoard.value = QueueBoard(
-            queueBoardHost,
-            queues,
-            maxQueues,
-            minFirstQueueIndex,
-            storedQueuesLoaded,
-            currentQueueId = currentQueueId,
-            state = mutableQueueState,
-            onStateChanged = ::onQueueStateChanged,
-        )
-        val playerHoldsOpenQueue = queueDismissed && queueBoard.value.selectQueueInPlayer()
-        recordCurrentSongPosition()
-        if (SERVICE_DEBUG) Log.d(TAG, "Queue with $maxQueues queue limit. Queues loaded = ${queueBoard.value.queueState.queues.size}")
-        if (queueDismissed && !playerHoldsOpenQueue) return
-        queueBoard.value.setAttachment(QueueState.Attachment.ATTACHED)
-        if (playerHoldsOpenQueue) {
-            // Load the new queue's entries, selecting the player's current song to keep it playing.
-            queueBoard.value.setCurrQueuePosIndex(player.currentMediaItemIndex)
-            queueBoard.value.setCurrQueue()
+    private fun logOpenQueues(maxQueues: Int) {
+        if (SERVICE_DEBUG) {
+            Log.d(TAG, "Queue with $maxQueues queue limit. Queues loaded = ${queueBoard.queueState.queues.size}")
         }
     }
+
+    // Main thread only.
+    private fun playerPosition() = QueueCommand.PlayerPosition(
+        songId = player.currentMediaItem?.mediaId,
+        positionMs = player.currentPosition,
+        index = player.currentMediaItemIndex,
+    )
 
     /**
      * Clears the player's dismissed state.
@@ -1285,7 +1245,7 @@ class MusicService : MediaLibraryService(),
      */
     fun onQueueLoaded() {
         if (!queueDismissed) return
-        queueBoard.value.setAttachment(QueueState.Attachment.ATTACHED)
+        queueBoard.setAttachment(QueueState.Attachment.ATTACHED)
     }
 
     /** Emits when the player is closed. */
@@ -1309,7 +1269,7 @@ class MusicService : MediaLibraryService(),
      * Main thread only.
      */
     private fun finishClosingPlayer() {
-        queueBoard.value.setAttachment(QueueState.Attachment.DISMISSED)
+        queueBoard.setAttachment(QueueState.Attachment.DISMISSED)
         player.clearMediaItems()
         playerClosed.tryEmit(Unit)
     }
@@ -1417,10 +1377,10 @@ class MusicService : MediaLibraryService(),
         stopQueueWork()
         queueController.execute(QueueCommand.Close(closing))
         if (queuesAttached) {
-            queueBoard.value.setAttachment(QueueState.Attachment.UNLOADED)
+            queueBoard.setAttachment(QueueState.Attachment.UNLOADED)
         }
         runBlocking {
-            queueBoard.value.flushDatabaseWrites()
+            queueBoard.flushDatabaseWrites()
         }
         if (SERVICE_DEBUG) Log.i(TAG, "-deInitQueue()")
     }
@@ -1453,7 +1413,7 @@ class MusicService : MediaLibraryService(),
      * holds that queue's selected song.
      */
     private fun recordCurrentSongPosition() {
-        queueBoard.value.recordSongPosition(player.currentMediaItem?.mediaId, player.currentPosition)
+        queueBoard.recordSongPosition(player.currentMediaItem?.mediaId, player.currentPosition)
     }
 
 
@@ -1750,7 +1710,7 @@ class MusicService : MediaLibraryService(),
 // Misc
 
     fun updateNotification() {
-        val shuffled = queueBoard.value.getCurrentQueue()?.shuffled == true
+        val shuffled = queueBoard.getCurrentQueue()?.shuffled == true
         mediaSession.setCustomLayout(
             listOf(
                 CommandButton.Builder(ICON_UNDEFINED)
@@ -1913,7 +1873,7 @@ class MusicService : MediaLibraryService(),
         } else {
             val waitQueueId = autoLoadWaitQueueId
             autoLoadWaitQueueId = null
-            if (waitQueueId != null && queueBoard.value.getCurrentQueue()?.id == waitQueueId) {
+            if (waitQueueId != null && queueBoard.getCurrentQueue()?.id == waitQueueId) {
                 autoLoadMore()
             }
         }
@@ -1979,7 +1939,7 @@ class MusicService : MediaLibraryService(),
      * remain from the current one.
      */
     private fun autoLoadMore() {
-        val q = queueBoard.value.getCurrentQueue()
+        val q = queueBoard.getCurrentQueue()
         val songCount = q?.size ?: -1
         val playlistId = q?.playlistId
         if (!queueDismissed &&
@@ -2237,7 +2197,7 @@ class MusicService : MediaLibraryService(),
             lastQueuePlayerMismatch = null
             return
         }
-        val board = queueBoard.value
+        val board = queueBoard
         val queue = board.queueState.currentQueue
         val queueIds = queue?.playbackEntries()?.map { it.song.id }
         val playerIds = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
