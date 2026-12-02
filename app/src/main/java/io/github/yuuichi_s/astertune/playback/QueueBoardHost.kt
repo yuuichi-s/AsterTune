@@ -44,5 +44,8 @@ interface QueueBoardHost {
     /** Whether the "persistent queue" setting is enabled. */
     fun persistQueues(): Boolean
 
+    /** Saves whether the player is closed, and returns once it is saved. Called off the main thread. */
+    fun savePlayerDismissed(dismissed: Boolean)
+
     val database: MusicDatabase
 }
