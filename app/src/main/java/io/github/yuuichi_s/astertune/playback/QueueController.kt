@@ -11,7 +11,7 @@ package io.github.yuuichi_s.astertune.playback
 import android.os.Looper
 import io.github.yuuichi_s.astertune.BuildConfig
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
-import io.github.yuuichi_s.astertune.playback.QueueCommand.Load
+import io.github.yuuichi_s.astertune.models.QueueState
 import io.github.yuuichi_s.astertune.playback.QueueCommand.SongRemoval
 import io.github.yuuichi_s.astertune.playback.QueueCommand.Start
 
@@ -31,6 +31,9 @@ class QueueController(
     private val reportOffMainThread: (String) -> Unit,
     private val checkPlayer: () -> Unit,
 ) {
+    // ID of the last load started. Main thread only.
+    private var lastLoadId = 0L
+
     fun <R> execute(command: QueueCommand<R>): R {
         if (BuildConfig.DEBUG && Looper.myLooper() != Looper.getMainLooper()) {
             reportOffMainThread("${command::class.simpleName} on ${Thread.currentThread().name}")
@@ -38,8 +41,11 @@ class QueueController(
         val board = board()
 
         // The session sets the songs of a controller queue on the player after the command.
-        // A player event can arrive during another command's write to the player, so it does not write.
-        val syncChanges = command !is QueueCommand.AddControllerQueue && !command.isPlayerEvent()
+        // A player event, and a load started while handling one, can arrive during another
+        // command's write to the player, so they do not write.
+        val syncChanges = command !is QueueCommand.AddControllerQueue &&
+                command !is QueueCommand.StartLoad &&
+                !command.isPlayerEvent()
         val result = board.batch {
             board.writeToPlayerAfter(syncChanges) { handle(board, command) }
         }
@@ -52,11 +58,15 @@ class QueueController(
 
     /**
      * Whether the player matches the current queue after [command] returns [result]. It does not
-     * when the session sets songs next, or when [result] tells the caller to close the player.
+     * when the session sets songs next, when [result] tells the caller to close the player, or
+     * when the command did not write to the player.
      */
     private fun leavesPlayerMatching(command: QueueCommand<*>, result: Any?): Boolean = when (command) {
         is QueueCommand.AddControllerQueue, is QueueCommand.SelectQueueOfEntries -> false
         is QueueCommand.PlaybackStopped, is QueueCommand.SongTransition -> false
+        is QueueCommand.StartLoad -> false
+        is QueueCommand.PlayQueue -> (result as QueueCommand.PlayQueueResult).applied
+        is QueueCommand.AppendSongs, is QueueCommand.ContinueQueue -> result == true
         is QueueCommand.DeleteQueue -> result != true
         is QueueCommand.RemoveSong -> result != SongRemoval.CLOSE_PLAYER
         else -> true
@@ -95,15 +105,26 @@ class QueueController(
             Unit
         }
 
-        is QueueCommand.AppendSongs ->
-            board.addSongsToQueue(command.queueId, Int.MAX_VALUE, command.songs)
+        is QueueCommand.AppendSongs -> {
+            val queue = loadQueue(board, command.loadId)
+            val knownIds = HashSet(command.knownIds)
+            queue?.entries?.forEach { knownIds.add(it.song.id) }
+            val newSongs = command.songs.filter { knownIds.add(it.id) }
+            if (queue != null && newSongs.isNotEmpty()) {
+                board.addSongsToQueue(queue.id, Int.MAX_VALUE, newSongs)
+            }
+            queue != null && newSongs.isNotEmpty()
+        }
 
         is QueueCommand.Close -> saveForClosing(board, command.closing)
 
         is QueueCommand.ContinueQueue -> {
-            board.setPlaylistId(command.queueId, command.playlistId)
-            command.songs?.let { board.enqueueEnd(it) }
-            Unit
+            val queue = loadQueue(board, command.loadId)
+            if (queue != null) {
+                board.setPlaylistId(queue.id, command.playlistId)
+                command.songs?.let { board.addSongsToQueue(queue.id, Int.MAX_VALUE, it) }
+            }
+            queue != null
         }
 
         is QueueCommand.DeleteQueue -> {
@@ -142,23 +163,30 @@ class QueueController(
         }
 
         is QueueCommand.PlayQueue -> {
-            val queue = board.addQueue(
-                command.title,
-                command.songs,
-                shuffled = command.shuffled,
-                startIndex = command.startIndex,
-                replace = command.replace,
-                continuationEndpoint = command.continuationEndpoint
-            )
-            val load = when (command.load) {
-                Load.ALWAYS -> true
-                Load.IF_CURRENT -> board.getCurrentQueue()?.id == queue?.id
-                Load.NEVER -> false
+            if (!QueueReducer.appliesLoadResult(board.queueState, command.loadId)) {
+                QueueCommand.PlayQueueResult(applied = false, queue = null)
+            } else {
+                val loadQueueId = board.queueState.activeLoad?.queueId
+                var queue: QueueSnapshot? = null
+                if (command.songs.isNotEmpty()) {
+                    queue = board.addQueue(
+                        command.title,
+                        command.songs,
+                        shuffled = command.shuffled,
+                        startIndex = command.startIndex,
+                        replace = command.replace,
+                        continuationEndpoint = command.continuationEndpoint
+                    )
+                    board.setCurrQueue(queue?.id, command.start.shouldResume())
+                    if (queue != null) {
+                        if (loadQueueId != null && loadQueueId != queue.id) {
+                            board.deleteQueue(loadQueueId)
+                        }
+                        board.setActiveLoad(QueueState.ActiveLoad(command.loadId, queue.id))
+                    }
+                }
+                QueueCommand.PlayQueueResult(applied = true, queue = queue)
             }
-            if (load) {
-                board.setCurrQueue(queue?.id, command.start.shouldResume())
-            }
-            queue
         }
 
         is QueueCommand.RemoveSong -> {
@@ -205,6 +233,12 @@ class QueueController(
 
         is QueueCommand.SongTransition -> board.onSongTransition(command)
 
+        is QueueCommand.StartLoad -> {
+            val id = ++lastLoadId
+            board.setActiveLoad(QueueState.ActiveLoad(id, command.queueId))
+            id
+        }
+
         is QueueCommand.ToggleShuffle -> {
             board.setCurrQueuePosIndex(command.playerIndex)
             val queue = board.getCurrentQueue()
@@ -240,11 +274,22 @@ class QueueController(
     private fun QueueCommand<*>.isPlayerEvent() =
         this is QueueCommand.PlaybackStopped || this is QueueCommand.SongTransition
 
+    /** The queue a result of the load [loadId] goes to, or null if the result does not apply. */
+    private fun loadQueue(board: QueueBoard, loadId: Long): QueueSnapshot? {
+        val state = board.queueState
+        if (!QueueReducer.appliesLoadResult(state, loadId)) {
+            return null
+        }
+
+        return state.activeLoad?.queueId?.let { state.queue(it) }
+    }
+
     /** Index in playback order of the entry [entryId], or null if the queue has none. */
     private fun QueueSnapshot.playbackIndexOf(entryId: Long): Int? =
         playbackEntries().indexOfFirst { it.entryId == entryId }.takeIf { it >= 0 }
 
     private fun saveForClosing(board: QueueBoard, closing: QueueCommand.Closing) {
+        board.setActiveLoad(null)
         board.recordSongPosition(closing.songId, closing.positionMs)
         if (closing.saveQueues) {
             board.saveAllQueues()

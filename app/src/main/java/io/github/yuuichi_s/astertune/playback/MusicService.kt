@@ -704,8 +704,10 @@ class MusicService : MediaLibraryService(),
      *     localized default queue title
      * @param appendLater Optional loader invoked on [Dispatchers.IO] after the initial queue loads.
      *     Songs with IDs from the initial queue or already present at append time are skipped.
-     *     A newer [playQueue] call or dismissal invalidates the result. The target queue must
-     *     still be current when the result is applied. If the loader throws, no songs are appended.
+     *     If the loader throws, no songs are appended.
+     *
+     * The results, including the songs from [appendLater], apply only as
+     * [QueueReducer.appliesLoadResult] allows.
     */
     fun playQueue(
         queue: Queue,
@@ -716,7 +718,6 @@ class MusicService : MediaLibraryService(),
         title: String? = null,
         appendLater: (suspend () -> List<MediaMetadata>)? = null
     ) {
-        val requestId = playQueueRequestId.incrementAndGet()
         if (queueState.value.attachment != QueueState.Attachment.ATTACHED) {
             // Runs on the calling thread: when that is the main thread, initQueue() replaces the
             // board in place instead of dispatching to the blocked main looper.
@@ -725,52 +726,35 @@ class MusicService : MediaLibraryService(),
                 initQueue(loadIntoPlayer = false)
             }
         }
+        val loadId = startLoad(queueId = null)
 
         var queueTitle = title
         queuePlaylistId = queue.playlistId
-        var q: QueueSnapshot? = null
         val preloadItem = queue.preloadItem
-        val dismissCountAtRequest = dismissCount
         queueLoadJob = queueLoadScope.launch {
-            // A stale request must leave the newer request's loader running.
-            if (playQueueRequestId.get() == requestId) {
-                appendLaterJob?.cancel()
-                appendLaterJob = null
-            }
             if (SERVICE_DEBUG) Log.d(TAG, "playQueue: Resolving additional queue data...")
-            fun dismissedSinceRequest() = dismissCount != dismissCountAtRequest
             try {
                 if (preloadItem != null) {
-                    if (dismissedSinceRequest()) {
-                        return@launch
-                    }
-                    q = queueController.execute(
+                    val preloaded = queueController.execute(
                         QueueCommand.PlayQueue(
+                            loadId,
                             queueTitle ?: "Radio\u2060temp",
                             listOf(preloadItem),
                             shuffled = queue.startShuffled,
                             replace = replace,
                             startIndex = 0,
                             continuationEndpoint = null,
-                            load = QueueCommand.Load.ALWAYS,
                             start = QueueCommand.Start.SAVED_POSITION,
                         )
                     )
+                    if (!preloaded.applied) return@launch
                 }
 
                 val initialStatus = withContext(Dispatchers.IO) { queue.getInitialStatus() }
-                // Read the queue again by ID, since the board may have been replaced while waiting.
-                q = q?.let { added -> queueBoard.value.queue(added.id) }
                 // do not find a title if an override is provided
                 if ((title == null) && initialStatus.title != null) {
                     queueTitle = initialStatus.title
-
-                    if (preloadItem != null && q != null) {
-                        queueController.execute(QueueCommand.RenameQueue(q!!.id, queueTitle))
-                    }
                 }
-
-                if (dismissedSinceRequest() && q == null) return@launch
 
                 val items = ArrayList<MediaMetadata>()
                 if (SERVICE_DEBUG) Log.d(TAG, "playQueue: Queue initial status item count: ${initialStatus.items.size}")
@@ -781,42 +765,35 @@ class MusicService : MediaLibraryService(),
                     } else {
                         items.addAll(initialStatus.items)
                     }
-                    val q = queueController.execute(
-                        QueueCommand.PlayQueue(
-                            queueTitle ?: getString(R.string.queue),
-                            items,
-                            shuffled = queue.startShuffled,
-                            replace = replace || preloadItem != null,
-                            startIndex = if (initialStatus.mediaItemIndex > 0) initialStatus.mediaItemIndex else 0,
-                            continuationEndpoint = if (isRadio) items.takeLast(4).shuffled().first().id else null,
-                            // After dismissal, reload only if this queue was selected again
-                            load = when {
-                                !dismissedSinceRequest() -> QueueCommand.Load.ALWAYS
-                                !queueDismissed -> QueueCommand.Load.IF_CURRENT
-                                else -> QueueCommand.Load.NEVER
-                            },
-                            start = if (shouldResume) QueueCommand.Start.SAVED_POSITION else QueueCommand.Start.BEGINNING,
-                        )
+                }
+                val result = queueController.execute(
+                    QueueCommand.PlayQueue(
+                        loadId,
+                        queueTitle ?: getString(R.string.queue),
+                        items,
+                        shuffled = queue.startShuffled,
+                        replace = replace || preloadItem != null,
+                        startIndex = if (initialStatus.mediaItemIndex > 0) initialStatus.mediaItemIndex else 0,
+                        continuationEndpoint = if (isRadio && items.isNotEmpty()) {
+                            items.takeLast(4).shuffled().first().id
+                        } else {
+                            null
+                        },
+                        start = if (shouldResume) QueueCommand.Start.SAVED_POSITION else QueueCommand.Start.BEGINNING,
                     )
-                    if (appendLater != null &&
-                        q != null &&
-                        !dismissedSinceRequest() &&
-                        playQueueRequestId.get() == requestId
-                    ) {
-                        appendLaterJob = launchAppendLater(
-                            requestId,
-                            dismissCountAtRequest,
-                            q.id,
-                            q.entries.mapTo(HashSet()) { it.song.id },
-                            appendLater
-                        )
-                    }
+                )
+                if (!result.applied) return@launch
+                val added = result.queue
+                if (appendLater != null && added != null) {
+                    appendLaterJob = launchAppendLater(
+                        loadId,
+                        added.entries.mapTo(HashSet()) { it.song.id },
+                        appendLater
+                    )
                 }
 
-                if (!dismissedSinceRequest()) {
-                    player.prepare()
-                    player.playWhenReady = playWhenReady
-                }
+                player.prepare()
+                player.playWhenReady = playWhenReady
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -830,16 +807,12 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Fetches and appends songs as described in [playQueue].
-     *
-     * Checks whether the result still applies and appends it on the main thread without
-     * suspending between those steps. [initialIds] prevents songs from the initial queue
-     * from being added back if removed during the fetch.
+     * Fetches songs and appends them as a result of the load [loadId], as described in
+     * [playQueue]. [initialIds] prevents songs from the initial queue from being added back if
+     * removed during the fetch.
      */
     private fun launchAppendLater(
-        requestId: Int,
-        dismissCountAtRequest: Int,
-        queueId: Long,
+        loadId: Long,
         initialIds: Set<String>,
         fetch: suspend () -> List<MediaMetadata>,
     ): Job = queueLoadScope.launch {
@@ -851,27 +824,28 @@ class MusicService : MediaLibraryService(),
             reportException(e)
             return@launch
         }
-        val current = queueBoard.value.getCurrentQueue()
 
-        if (playQueueRequestId.get() != requestId) return@launch
-        if (dismissCount != dismissCountAtRequest || queueDismissed) return@launch
-        if (current == null || current.id != queueId) return@launch
-
-        val knownIds = HashSet(initialIds)
-        current.entries.forEach { knownIds.add(it.song.id) }
-        val newSongs = songs.filter { knownIds.add(it.id) }
-        if (newSongs.isNotEmpty()) {
-            val endedWithPlayRequested =
-                player.playbackState == Player.STATE_ENDED && player.playWhenReady
-            val countBefore = player.mediaItemCount
-            queueController.execute(QueueCommand.AppendSongs(current.id, newSongs))
-            // Songs added after the end do not restart playback by themselves.
-            if (endedWithPlayRequested && player.mediaItemCount > countBefore &&
-                player.playbackState == Player.STATE_ENDED
-            ) {
-                player.seekTo(countBefore, 0L)
-            }
+        val endedWithPlayRequested =
+            player.playbackState == Player.STATE_ENDED && player.playWhenReady
+        val countBefore = player.mediaItemCount
+        val appended = queueController.execute(QueueCommand.AppendSongs(loadId, songs, initialIds))
+        // Songs added after the end do not restart playback by themselves.
+        if (appended && endedWithPlayRequested && player.mediaItemCount > countBefore &&
+            player.playbackState == Player.STATE_ENDED
+        ) {
+            player.seekTo(countBefore, 0L)
         }
+    }
+
+    /**
+     * Starts a load as [QueueCommand.StartLoad] does and returns its ID. Also stops fetching
+     * songs to append for the previous load.
+     * Main thread only.
+     */
+    private fun startLoad(queueId: Long?): Long {
+        appendLaterJob?.cancel()
+        appendLaterJob = null
+        return queueController.execute(QueueCommand.StartLoad(queueId))
     }
 
     /**
@@ -1141,15 +1115,9 @@ class MusicService : MediaLibraryService(),
     // Latest playQueue job
     @Volatile
     private var queueLoadJob: Job? = null
-    private val playQueueRequestId = java.util.concurrent.atomic.AtomicInteger()
 
     // Main thread only.
     private var appendLaterJob: Job? = null
-
-    // stopQueueWork() call count.
-    // Written on the main thread. Read by playQueue() from any thread.
-    @Volatile
-    private var dismissCount = 0
 
     /**
      * Reloads the queue list up to the configured limit.
@@ -1463,7 +1431,6 @@ class MusicService : MediaLibraryService(),
      */
     private fun stopQueueWork() {
         queueInitGeneration++
-        dismissCount++
         queueLoadJob = null
         appendLaterJob?.cancel()
         appendLaterJob = null
@@ -2007,32 +1974,31 @@ class MusicService : MediaLibraryService(),
         updateNotification() // also updates when queue changes
     }
 
-    /** Fetches more songs for the current queue when at most five songs remain from the current one. */
+    /**
+     * Fetches more songs for the current queue when the player is open and at most five songs
+     * remain from the current one.
+     */
     private fun autoLoadMore() {
         val q = queueBoard.value.getCurrentQueue()
         val songCount = q?.size ?: -1
         val playlistId = q?.playlistId
-        if (dataStore.get(AutoLoadMoreKey, true) &&
+        if (!queueDismissed &&
+            dataStore.get(AutoLoadMoreKey, true) &&
             player.mediaItemCount - player.currentMediaItemIndex <= 5 &&
             playlistId != null // aka "hasNext"
         ) {
             if (SERVICE_DEBUG) Log.d(TAG, "autoLoadMore: Triggering queue auto load more")
+            val loadId = startLoad(q.id)
             scope.launch(SilentHandler) {
                 val endpoint = playlistId // playlistId.substringBefore("\n")
                 val continuation = null // playlistId.substringAfter("\n")
                 val yq = YouTubeQueue(WatchEndpoint(endpoint, continuation))
                 val mediaItems = yq.nextPage()
                 if (SERVICE_DEBUG) Log.d(TAG, "autoLoadMore: Got ${mediaItems.size} songs from radio")
-                // Appending songs reloads the player, so discard results
-                // if the player was dismissed or a different queue is now current.
-                val current = queueBoard.value.getCurrentQueue()
-                if (queueDismissed || current == null || current.id != q.id) {
-                    return@launch
-                }
                 val nextPlaylistId = mediaItems.takeLast(4).shuffled().first().id // yq.getContinuationEndpoint()
                 // initial radio loading is handled by playQueue()
                 val songs = mediaItems.drop(1).takeIf { player.playbackState != STATE_IDLE && songCount > 1 }
-                queueController.execute(QueueCommand.ContinueQueue(current.id, nextPlaylistId, songs))
+                queueController.execute(QueueCommand.ContinueQueue(loadId, nextPlaylistId, songs))
             }
         }
     }
