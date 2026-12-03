@@ -71,15 +71,19 @@ object QueueReducer {
     }
 
     /**
+     * Queues selected to remain open.
+     *
      * @param firstQueueIndex Index saved for the first open queue. The other open queues follow it.
      */
     data class OpenQueues(val state: QueueState, val firstQueueIndex: Int)
 
     /**
-     * Gives each song of [queues] the entry ID of a song of the open queue with the same ID in
-     * [state]. Songs are matched in order. Each song takes the entry ID of the first song of the
-     * open queue that has the same song ID and comes after the last matched song. A song without
-     * a match keeps its own entry ID.
+     * Gives the songs of [queues] the entry IDs of the same songs in the open queues of [state], so
+     * that the player keeps playing its items.
+     *
+     * - Songs are matched in order, so a song that appears twice keeps both entry IDs.
+     * - A song without a match keeps its own entry ID.
+     * - An unchanged song keeps the matched entry, so the player does not replace it.
      */
     fun keepEntryIds(state: QueueState, queues: List<QueueSnapshot>): List<QueueSnapshot> = queues.map { q ->
         val open = state.queue(q.id) ?: return@map q
@@ -90,7 +94,8 @@ object QueueReducer {
                 e
             } else {
                 from = match + 1
-                QueueEntry(e.song, open.entries[match].entryId)
+                val kept = open.entries[match]
+                if (e.song.hasSameDetails(kept.song)) kept else QueueEntry(e.song, kept.entryId)
             }
         }
         q.copy(entries = entries, selectedEntryId = q.selectedEntryId?.let { entries.getOrNull(q.queuePos)?.entryId })
@@ -150,6 +155,8 @@ object QueueReducer {
     }
 
     /**
+     * Result of matching an open queue to the player's songs.
+     *
      * @param found Whether a queue matches the player's songs
      * @param moved Whether that queue was moved to the end of the queue list
      */
@@ -191,7 +198,7 @@ object QueueReducer {
             } else {
                 val index = q.playbackEntries().indexOfFirst { it.entryId == transition.entryId }
                 if (transition.entryId != null && index >= 0) {
-                    val selected = selectSong(q, index, clearPositionOnChange = true)
+                    val selected = selectSong(q, index)
                     s = s.copy(queues = s.queues.map { if (it.id == q.id) selected else it })
                     selectedQueueId = q.id
                 }
@@ -206,6 +213,8 @@ object QueueReducer {
     }
 
     /**
+     * Queue changes and follow-up actions for a player's song transition.
+     *
      * @param moved Whether the current queue was moved to the end of the queue list
      * @param selectedQueueId ID of the queue whose song was selected, or null if none was
      */
@@ -240,6 +249,8 @@ object QueueReducer {
     }
 
     /**
+     * Queue changes and result of removing a song.
+     *
      * @param queue The queue after the removal, empty if its last song was removed
      */
     data class SongRemoval(val state: QueueState, val queue: QueueSnapshot, val removed: Boolean)
@@ -315,7 +326,7 @@ object QueueReducer {
             shuffled = false,
             selectedEntryId = null,
             selectedIndex = -1,
-            lastSongPos = -1,
+            lastSongPos = C.TIME_UNSET,
             playlistId = playlistId,
             index = maxOf(firstQueueIndex, (state.queues.maxOfOrNull { it.index } ?: -1) + 1),
         ).withQueuePos(startIndex)
@@ -334,7 +345,7 @@ object QueueReducer {
             entries = songs.map { QueueEntry(it.value!!) },
             shuffleOrder = songs.map { it.index },
             shuffled = false,
-        ).withQueuePos(startIndex)
+        ).withQueuePos(startIndex, previousSongId = q.entries.getOrNull(q.queuePos)?.song?.id)
     }
 
     /**
@@ -357,10 +368,11 @@ object QueueReducer {
         return selectListedSong(addSongs(q, q.size, missing), mediaList, startIndex)
     }
 
-    /** @param playlistId Song ID to continue the queue from, or null for no continuation */
+    /**
+     * Sets the song ID used to continue the queue, or clears it when [playlistId] is null.
+     */
     fun withPlaylistId(q: QueueSnapshot, playlistId: String?): QueueSnapshot = q.copy(playlistId = playlistId)
 
-    /** @param positionMs Saved playback position of the current song */
     fun withLastSongPos(q: QueueSnapshot, positionMs: Long): QueueSnapshot = q.copy(lastSongPos = positionMs)
 
     /** Sets the index of each of [queues] to its position after [firstQueueIndex]. */
@@ -427,7 +439,10 @@ object QueueReducer {
             } else if (newQueuePos < 0) {
                 newQueuePos = 0
             }
-            s = s.withQueuePos(if (s.shuffled) s.indexOfShufflePos(newQueuePos) else newQueuePos)
+            s = s.withQueuePos(
+                if (s.shuffled) s.indexOfShufflePos(newQueuePos) else newQueuePos,
+                previousSongId = currentEntry?.song?.id,
+            )
         }
         return s to removed
     }
@@ -486,21 +501,15 @@ object QueueReducer {
      * Repairs the position as [repairPosition] does, then selects a song.
      *
      * @param index Song index in playback order
-     * @param clearPositionOnChange Whether to clear the saved playback position when the selected
-     *     song differs from the song selected before the repair
      */
-    fun selectSong(q: QueueSnapshot, index: Int, clearPositionOnChange: Boolean): QueueSnapshot {
-        val previousSongId = q.entries.getOrNull(q.queuePos)?.song?.id
+    fun selectSong(q: QueueSnapshot, index: Int): QueueSnapshot {
         val repaired = repairPosition(q)
-        val selected = if (repaired.queuePosShuffled() != index) {
-            repaired.withQueuePos(if (repaired.shuffled) repaired.indexOfShufflePos(index) else index)
-        } else {
-            repaired
-        }
-        if (clearPositionOnChange && selected.entries.getOrNull(selected.queuePos)?.song?.id != previousSongId) {
-            return selected.copy(lastSongPos = C.TIME_UNSET)
-        }
-        return selected
+        if (repaired.queuePosShuffled() == index) return repaired
+
+        return repaired.withQueuePos(
+            if (repaired.shuffled) repaired.indexOfShufflePos(index) else index,
+            previousSongId = q.entries.getOrNull(q.queuePos)?.song?.id,
+        )
     }
 
     /** Index of the current song in playback order, or zero when the position is outside the queue. */
@@ -513,8 +522,14 @@ object QueueReducer {
     private fun QueueSnapshot.indexOfShufflePos(shufflePos: Int) = shuffleOrder.indexOf(shufflePos)
 
     /** Selects the song at [pos]. If [pos] is outside the queue, stores [pos] as the position. */
-    private fun QueueSnapshot.withQueuePos(pos: Int) =
-        copy(selectedEntryId = entries.getOrNull(pos)?.entryId, selectedIndex = pos)
+    private fun QueueSnapshot.withQueuePos(
+        pos: Int,
+        previousSongId: String? = entries.getOrNull(queuePos)?.song?.id,
+    ): QueueSnapshot {
+        val songId = entries.getOrNull(pos)?.song?.id
+        val selected = copy(selectedEntryId = entries.getOrNull(pos)?.entryId, selectedIndex = pos)
+        return if (songId != null && songId == previousSongId) selected else selected.copy(lastSongPos = C.TIME_UNSET)
+    }
 
     private fun QueueSnapshot.removeAt(index: Int) = copy(
         entries = entries.toMutableList().apply { removeAt(index) },

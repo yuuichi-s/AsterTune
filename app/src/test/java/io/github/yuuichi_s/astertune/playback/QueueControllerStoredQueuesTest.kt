@@ -25,7 +25,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.random.Random
 
-/** Verifies that the queues read again after a scan keep playing and selecting the same songs. */
+/**
+ * Verifies that the queues read again after a scan keep playing and selecting the same songs, and
+ * show the new details of the songs.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36])
 class QueueControllerStoredQueuesTest {
@@ -84,5 +87,35 @@ class QueueControllerStoredQueuesTest {
         assertEquals(listOf("a", "a", "c"), host.songIds)
         assertEquals(playing.entryId, host.getQueueEntryAt(host.currentMediaItemIndex).entryId)
         assertEquals(emptyList<FakeQueueControllerHost.Call>(), host.calls.filter { it.name == "setMediaItems" })
+    }
+
+    @Test
+    fun songChangedByScanShowsItsNewTitle() {
+        controller.play("A", songs("a", "b", "c"))
+        runBlocking { QueueStore.flush() }
+
+        // A scan changes the title of "b".
+        database.openHelper.writableDatabase.execSQL("UPDATE song SET title = 'b2' WHERE id = 'b'")
+        openStoredQueues()
+
+        assertEquals("b2", host.getQueueEntryAt(1).song.title)
+        assertEquals("b2", controller.queueState.currentQueue?.entries?.get(1)?.song?.title)
+    }
+
+    /** Reads the stored queues and opens them, as the service does after a scan. */
+    private fun openStoredQueues() {
+        runBlocking { QueueStore.flush() }
+        val read = runBlocking { database.readQueue(5) }
+        controller.execute(
+            QueueCommand.OpenStoredQueues(
+                controller.startReload(),
+                read.queues,
+                read.repairedIds,
+                read.currentQueueId,
+                read.firstQueueIndex,
+                maxQueues = 5,
+                QueueCommand.PlayerPosition(host.currentSongId, positionMs = 0, index = host.currentMediaItemIndex),
+            )
+        )
     }
 }

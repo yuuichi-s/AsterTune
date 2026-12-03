@@ -133,18 +133,30 @@ class PlayerSync(private val host: QueueControllerHost) {
             placed.add(target)
         }
 
-        // Add the new entries, and replace items whose entry was updated.
+        // Add the new entries, and replace items whose entry was updated. ExoPlayer updates a range
+        // in place only if no item changes its song.
         val held = items.mapTo(HashSet()) { it!!.entryId }
+        fun updatedWithSameSong(i: Int): Boolean {
+            val item = items.getOrNull(i) ?: return false
+            return item.entryId == entries[i].entryId && item != entries[i] && item.song.id == entries[i].song.id
+        }
         var index = 0
         while (index < entries.size) {
             val entry = entries[index]
             val item = items.getOrNull(index)
             if (item != null && item.entryId == entry.entryId) {
-                if (item != entry) {
-                    host.replaceMediaItems(index, index + 1, listOf(entry))
-                    items[index] = entry
+                if (item == entry) {
+                    index++
+                    continue
                 }
-                index++
+                var replaceEnd = index + 1
+                if (updatedWithSameSong(index)) {
+                    while (replaceEnd < entries.size && updatedWithSameSong(replaceEnd)) replaceEnd++
+                }
+                val replaced = entries.subList(index, replaceEnd)
+                host.replaceMediaItems(index, replaceEnd, replaced)
+                replaced.forEachIndexed { i, e -> items[index + i] = e }
+                index = replaceEnd
             } else {
                 var addEnd = index
                 while (addEnd < entries.size && entries[addEnd].entryId !in held) addEnd++

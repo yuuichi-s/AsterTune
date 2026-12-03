@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.plus
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 class MediaLibrarySessionCallback @Inject constructor(
@@ -104,40 +103,23 @@ class MediaLibrarySessionCallback @Inject constructor(
     ): ListenableFuture<MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
         // TODO: when this is stable, change to debug
         Log.i(TAG, "onPlaybackResumption() called. isForPlayback = $isForPlayback")
-        val stored = database.getResumptionQueue()
-        if (stored == null) {
+        val resume = service.queueToResume(isForPlayback)
+        if (resume == null) {
             Log.w(TAG, "No resumption queue data. Loading empty list")
             return@future MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
         }
-        val q = QueueReducer.repairPosition(stored)
+        val q = resume.queue
         val queuePosShuffled = q.currentPlaybackPos ?: 0
         Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.size}, queue name = ${q.title}, " +
                 "queuePosShuffled = $queuePosShuffled, lastSongPos = ${q.lastSongPos},")
 
-       if (isForPlayback) {
-           // Play the open queue, so that the player's items carry its entries.
-           val resumed = withContext(Dispatchers.Main) {
-               service.resumptionQueue(q.id)?.let { openQueue ->
-                   val items = openQueue.toMediaItems()
-                   val repaired = service.repairQueuePosition(openQueue.id) ?: openQueue
-                   MediaItemsWithStartPosition(items, repaired.currentPlaybackPos ?: 0, repaired.lastSongPos)
-               }
-           }
-           if (resumed != null) {
-               return@future resumed
-           }
-           return@future MediaItemsWithStartPosition(
-               q.playbackEntries().map { it.song.toMediaItem() },
-               queuePosShuffled,
-               q.lastSongPos
-           )
-       } else {
-           return@future MediaItemsWithStartPosition(
-               listOf(q.currentSong()!!.toMediaItem()),
-               queuePosShuffled,
-               q.lastSongPos
-           )
-       }
+        val items = when {
+            !isForPlayback -> listOf(q.currentSong()!!.toMediaItem())
+            resume.open -> q.toMediaItems()
+            else -> q.playbackEntries().map { it.song.toMediaItem() }
+        }
+
+        MediaItemsWithStartPosition(items, queuePosShuffled, q.lastSongPos)
     }
 
     override fun onGetLibraryRoot(

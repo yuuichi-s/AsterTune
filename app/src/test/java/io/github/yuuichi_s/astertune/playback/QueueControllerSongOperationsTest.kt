@@ -12,6 +12,7 @@ import android.app.Application
 import androidx.media3.common.Player
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.createEmptyTestDatabase
+import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -68,6 +69,30 @@ class QueueControllerSongOperationsTest {
         controller.play("C", songs("c"))
 
         assertEquals(listOf("B", "C"), controller.titles())
+    }
+
+    @Test
+    fun radioAtLimitRemovesOnlyQueueRemovedForItsFirstSong() {
+        controller = QueueController(host, maxQueues = 3, random = Random(1))
+        controller.play("A", songs("a"))
+        controller.play("B", songs("b"))
+        controller.play("C", songs("c"))
+
+        startRadio("X Mix", songs("x", "y", "z"))
+
+        assertEquals(listOf("B", "C", "X Mix"), controller.titles())
+        assertEquals(listOf("x", "y", "z"), controller.queueTitled("X Mix").ids())
+    }
+
+    @Test
+    fun radioWithTitleOfOpenQueueReplacesItAndRemovesQueueOfFirstSong() {
+        controller.play("X Mix", songs("a", "b"))
+        controller.play("A", songs("c"))
+
+        startRadio("X Mix", songs("x", "y", "z"))
+
+        assertEquals(listOf("A", "X Mix"), controller.titles())
+        assertEquals(listOf("x", "y", "z"), controller.queueTitled("X Mix").ids())
     }
 
     @Test
@@ -303,6 +328,29 @@ class QueueControllerSongOperationsTest {
         )
         if (host.getQueueEntryAt(host.currentMediaItemIndex).entryId != playingBefore) {
             controller.transition(host, host.currentMediaItemIndex, reason = Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED)
+        }
+    }
+
+    /** Starts a radio titled [title] as MusicService.playQueue() does. */
+    private fun startRadio(title: String, songs: List<MediaMetadata>) {
+        val loadId = controller.execute(QueueCommand.StartLoad(null))
+        val steps = listOf(
+            Triple("Radio⁠temp", songs.take(1), QueueCommand.Start.SAVED_POSITION),
+            Triple(title, songs, QueueCommand.Start.BEGINNING),
+        )
+        for ((queueTitle, queueSongs, start) in steps) {
+            controller.execute(
+                QueueCommand.PlayQueue(
+                    loadId,
+                    queueTitle,
+                    queueSongs,
+                    shuffled = false,
+                    replace = true,
+                    startIndex = 0,
+                    continuationEndpoint = null,
+                    start = start,
+                )
+            )
         }
     }
 

@@ -85,19 +85,15 @@ class FakeQueueControllerHost(
 
     override fun replaceMediaItems(fromIndex: Int, toIndex: Int, entries: List<QueueEntry>) {
         calls += Call("replaceMediaItems", listOf(fromIndex, toIndex, entries.map { it.song.id }))
-        replace(fromIndex, toIndex, entries)
-    }
+        // ExoPlayer updates items in place when none changes its song.
+        val end = minOf(toIndex, songs.size)
+        if (end - fromIndex == entries.size &&
+            entries.indices.all { songs[fromIndex + it].song.id == entries[it].song.id }) {
 
-    /**
-     * Removes the item at [index] as [androidx.media3.common.Player.removeMediaItem] would.
-     * Not recorded in [calls], since [QueueController] does not make this call.
-     *
-     * @return Whether the current item changed, which makes the player report a transition
-     */
-    fun removeMediaItem(index: Int): Boolean {
-        val removedCurrent = index == currentMediaItemIndex
-        replace(index, index + 1, emptyList())
-        return removedCurrent
+            entries.forEachIndexed { i, entry -> songs[fromIndex + i] = entry }
+        } else {
+            replace(fromIndex, toIndex, entries)
+        }
     }
 
     /** Replaces the items in [fromIndex, toIndex), clamping [toIndex] to the playlist size. */

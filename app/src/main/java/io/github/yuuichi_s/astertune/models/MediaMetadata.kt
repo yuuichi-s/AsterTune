@@ -49,6 +49,8 @@ data class MediaMetadata(
         val isLocal: Boolean = false,
     ) : Serializable
 
+    fun hasSameDetails(other: MediaMetadata) = copy(composeUidWorkaround = other.composeUidWorkaround) == other
+
     fun toSongEntity() = SongEntity(
         id = id,
         title = title,

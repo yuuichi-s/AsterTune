@@ -23,11 +23,12 @@ import kotlinx.coroutines.withContext
 
 /**
  * Saves the open queues of one [QueueController] to the database, and whether the player is closed.
- * Writes run one at a time, in the order they are requested, on a thread shared by all stores.
- * Main thread only.
+ * Writes run one at a time, in request order, using a dispatcher shared by all stores.
+ * Call instance methods on the main thread.
  *
  * The save methods other than [saveChanges] write even what has not changed.
- * Only deletions are written when [QueueControllerHost.persistQueues] is false.
+ * When [QueueControllerHost.persistQueues] is false, queue writes are limited to deletions.
+ * Changes to whether the player is closed are still saved.
  *
  * @param saved State already in the database
  */

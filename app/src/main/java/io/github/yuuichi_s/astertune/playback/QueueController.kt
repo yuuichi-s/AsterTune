@@ -29,13 +29,15 @@ import kotlin.random.Random
  * Opens at most [maxQueues] of the given queues, keeping the current queue and the newest
  * others. The current queue is the one with `currentQueueId`, or the last queue if none matches.
  *
- * For each command, changes the open queues, writes to the player once, and then writes the open
- * queues to [state] once and calls [onStateChanged]. At the same point, saves the changes to the
- * database with a [QueueStore]. Creating a controller saves nothing, and keeps the
- * [QueueState.attachment] and [QueueState.activeLoad] in [state].
+ * Batches queue changes and player synchronization before publishing to [state], requesting
+ * saves through [QueueStore], and calling [onStateChanged]. Closing or unloading can publish
+ * further attachment changes afterwards.
  *
- * After a command that closes the player, calls [onClosing], marks the player closed, clears the
- * player, and calls [onClosed], in this order.
+ * Creating a controller saves nothing and preserves the [QueueState.attachment] and
+ * [QueueState.activeLoad] already in [state].
+ *
+ * Closing calls [onClosing], marks the player closed, clears the player, and calls [onClosed],
+ * in this order.
  *
  * @param reportOffMainThread Called in debug builds with a message when a command is executed
  *     off the main thread
@@ -333,6 +335,12 @@ class QueueController(
                 val loadQueueId = queueState.activeLoad?.queueId
                 var queue: QueueSnapshot? = null
                 if (command.songs.isNotEmpty()) {
+                    if (loadQueueId != null &&
+                        queueState.queues.none { it.id != loadQueueId && it.title == command.title }) {
+
+                        renameQueue(loadQueueId, command.title)
+                    }
+
                     queue = addQueue(
                         command.title,
                         command.songs,
@@ -1026,7 +1034,7 @@ class QueueController(
     }
 
     /**
-     * Runs [block], then writes to the player once.
+     * Runs [block], then applies a deferred player write or synchronizes changes when needed.
      * - If [setCurrQueue] was called in [block], writes as the last call asked.
      * - Otherwise, if the player held the entries of the current queue before [block] and that
      *   queue is still current, writes the changes to its entries as [PlayerSync.sync] does.
@@ -1068,27 +1076,19 @@ class QueueController(
                 entries.indices.all { host.getQueueEntryAt(it)?.entryId == entries[it].entryId }
     }
 
-    /**
-     * Selects the song at [index] of the current queue. Selecting another song clears the saved
-     * playback position.
-     *
-     * @param index Song index in playback order
-     */
+    /** Selects the song at [index] of the current queue. */
     private fun setCurrQueuePosIndex(index: Int) {
-        queueState.currentQueue?.let { q ->
-            update(q.id) { QueueReducer.selectSong(it, index, clearPositionOnChange = true) }
-        }
+        queueState.currentQueueId?.let { selectSong(it, index) }
     }
 
     /**
-     * Selects the song at [index] of a queue without clearing its saved playback position.
-     * Does not update the player.
+     * Selects the song at [index] of a queue. Does not update the player.
      *
      * @param queueId ID of the queue
      * @param index Song index in playback order
      */
     private fun selectSong(queueId: Long, index: Int) {
-        update(queueId) { QueueReducer.selectSong(it, index, clearPositionOnChange = false) }
+        update(queueId) { QueueReducer.selectSong(it, index) }
     }
 
     /**

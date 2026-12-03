@@ -99,6 +99,8 @@ sealed interface QueueCommand<R> {
     ) : QueueCommand<SongTransitionResult>
 
     /**
+     * Result of a player's song transition.
+     *
      * @param endsClosed Whether the closed state of the player ended
      * @param reshuffle Whether to reshuffle the current queue with [Reshuffle]
      */
@@ -154,6 +156,8 @@ sealed interface QueueCommand<R> {
     ) : QueueCommand<StoredQueuesResult>
 
     /**
+     * Result of opening stored queues.
+     *
      * @param applied False if nothing changed because [OpenStoredQueues.reloadId] was not the
      *     latest reload
      * @param closePlayer Whether the player was closed
@@ -172,9 +176,8 @@ sealed interface QueueCommand<R> {
     data class ReopenQueues(val reloadId: Long, val maxQueues: Int, val player: PlayerPosition) : QueueCommand<Boolean?>
 
     /**
-     * @param songId ID of the player's current song, or null if there is none
-     * @param positionMs Playback position of that song
-     * @param index Index of that song in the player's playlist
+     * Player's current song ID, playback position in milliseconds, and playlist index.
+     * [songId] is null when there is no current song.
      */
     data class PlayerPosition(val songId: String?, val positionMs: Long, val index: Int)
 
@@ -186,8 +189,9 @@ sealed interface QueueCommand<R> {
 
     /**
      * Unless [songs] is empty, adds them to the queue named [title], or to a new queue with that
-     * name, loads that queue into the player, and makes it the load's queue. If the load already
-     * had another queue, that queue is deleted.
+     * name, loads that queue into the player, and makes it the load's queue. If no other queue is
+     * named [title], the load's queue is renamed to [title] first. If the load had another queue,
+     * that queue is deleted.
      */
     data class PlayQueue(
         val loadId: Long,
@@ -200,7 +204,7 @@ sealed interface QueueCommand<R> {
         val start: Start,
     ) : QueueCommand<PlayQueueResult>
 
-    /** @param queue The queue the songs were added to, or null if none */
+    /** Result of a queue load. [queue] is null if no songs were added. */
     data class PlayQueueResult(val applied: Boolean, val queue: QueueSnapshot?)
 
     /**

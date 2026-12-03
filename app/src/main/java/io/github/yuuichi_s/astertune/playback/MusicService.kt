@@ -970,20 +970,33 @@ class MusicService : MediaLibraryService(),
         }
     }
 
-    /**
-     * Returns the open queue with [queueId], or null if none is open, after the queues are first
-     * loaded. Main thread only.
-     */
-    suspend fun resumptionQueue(queueId: Long): QueueSnapshot? = whenQueuesLoaded { queueController.queue(queueId) }
+    /** Queue to resume, with [open] indicating whether it is among the open queues. */
+    data class QueueToResume(val queue: QueueSnapshot, val open: Boolean)
 
     /**
-     * Repairs the position of the open queue with [queueId] as [QueueCommand.RepairPosition] does.
-     * Main thread only.
+     * Returns the queue that resuming playback plays, or null if there is none.
      *
-     * @return The queue, or null if it is not open
+     * @param forPlayback Whether the player plays it. If so, the open queue is also repaired.
      */
-    fun repairQueuePosition(queueId: Long): QueueSnapshot? =
-        queueController.execute(QueueCommand.RepairPosition(queueId))
+    suspend fun queueToResume(forPlayback: Boolean): QueueToResume? {
+        val stored = if (withContext(Dispatchers.IO) { dataStore.get(PersistentQueueKey, true) }) {
+            database.getResumptionQueue() ?: return null
+        } else {
+            null
+        }
+        val open = withContext(Dispatchers.Main) {
+            whenQueuesLoaded {
+                val queueId = stored?.id ?: queueController.queueState.currentQueueId
+                when {
+                    queueId == null -> null
+                    forPlayback -> queueController.execute(QueueCommand.RepairPosition(queueId))
+                    else -> queueController.queue(queueId)?.let { QueueReducer.repairPosition(it) }
+                }
+            }
+        }
+        return open?.let { QueueToResume(it, open = true) }
+            ?: stored?.let { QueueToResume(QueueReducer.repairPosition(it), open = false) }
+    }
 
     /**
      * Plays the current queue from its selected song, loading it into an empty player first.
@@ -1041,8 +1054,9 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Selects the song at [index] of the queue with [queueId], makes the queue current, and
-     * plays the song from the beginning. If the queue is not open, only starts playback.
+     * Selects the song at [index] of the queue with [queueId], makes the queue current, and plays it.
+     * Keeps the playback position if the player already holds the same song. Otherwise starts
+     * from the beginning. If the queue is not open, only starts playback.
      * Main thread only.
      *
      * @param index Song index in playback order

@@ -139,7 +139,8 @@ class PlayerConnection(
         repeatMode.value = player.repeatMode
 
         scope.launch {
-            mediaMetadata.value = player.currentMetadata ?: database.getResumptionQueue()?.currentSong()
+            val resumeSong = service.queueToResume(forPlayback = false)?.queue?.currentSong()
+            mediaMetadata.value = player.currentMetadata ?: resumeSong
         }
     }
 

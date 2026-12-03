@@ -240,7 +240,7 @@ class QueueControllerQueueSwitchTest {
         assertEquals("B", controller.queueState.currentQueue?.title)
     }
 
-    // The saved playback position when the player moves to a song
+    // The saved playback position when another song is selected
 
     @Test
     fun movingToSameSongKeepsSavedPosition() {
@@ -257,6 +257,38 @@ class QueueControllerQueueSwitchTest {
         host.setMediaItems(controller.queueTitled("A").playbackEntries(), 2, C.TIME_UNSET)
 
         controller.transition(host, 2)
+
+        assertEquals(C.TIME_UNSET, readBack().queueTitled("A").lastSongPos)
+    }
+
+    @Test
+    fun playingQueueWithSameTitleFromOtherSongStartsAtBeginning() {
+        controller = storedController(storedQueue(1, "B", "x", "y"), storedQueue(2, "A", "a", "b", "c"))
+        load(controller.queueTitled("B").id)
+        host.calls.clear()
+
+        // As tapping a song on an artist's screen plays it in the queue titled with the artist.
+        val loadId = controller.execute(QueueCommand.StartLoad(null))
+        controller.execute(
+            QueueCommand.PlayQueue(
+                loadId, "A", songs("d"), shuffled = false, replace = true, startIndex = 0,
+                continuationEndpoint = null, start = QueueCommand.Start.SAVED_POSITION,
+            )
+        )
+
+        assertEquals(
+            listOf(FakeQueueControllerHost.Call("setMediaItems", listOf(listOf("d"), 0, C.TIME_UNSET))),
+            host.calls.filter { it.name == "setMediaItems" }
+        )
+    }
+
+    @Test
+    fun removingSelectedSongClearsSavedPosition() {
+        playWithSavedPosition()
+
+        controller.execute(
+            QueueCommand.RemoveSong(entryIdAt(0), true, host.closing(), QueueCommand.Start.SAVED_POSITION)
+        )
 
         assertEquals(C.TIME_UNSET, readBack().queueTitled("A").lastSongPos)
     }

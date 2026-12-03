@@ -57,7 +57,7 @@ data class QueueState(
  *     the index [selectedIndex].
  * @param selectedIndex Index of the song when it was selected. It is the position while
  *     [selectedEntryId] is null, and can be outside [entries].
- * @param lastSongPos Saved playback position of the current song
+ * @param lastSongPos Saved playback position of the current song. Selecting another song clears it.
  * @param playlistId Song ID to continue the queue from, or null for no continuation
  * @param index Position of the queue in the queue list, as saved
  */
