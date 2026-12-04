@@ -17,6 +17,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -112,7 +115,6 @@ import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_ENDED
-import androidx.media3.common.Timeline
 import androidx.navigation.NavController
 import io.github.yuuichi_s.astertune.LocalMenuState
 import io.github.yuuichi_s.astertune.LocalPlayerAwareWindowInsets
@@ -136,11 +138,14 @@ import io.github.yuuichi_s.astertune.constants.SeekIncrementKey
 import io.github.yuuichi_s.astertune.constants.ShowQueueTitleKey
 import io.github.yuuichi_s.astertune.extensions.metadata
 import io.github.yuuichi_s.astertune.extensions.move
+import io.github.yuuichi_s.astertune.extensions.queueEntry
 import io.github.yuuichi_s.astertune.extensions.togglePlayPause
 import io.github.yuuichi_s.astertune.extensions.toggleRepeatMode
 import io.github.yuuichi_s.astertune.extensions.usesLandscapePlayer
-import io.github.yuuichi_s.astertune.models.MediaMetadata
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
+import io.github.yuuichi_s.astertune.models.QueueEntry
+import io.github.yuuichi_s.astertune.models.QueueState
+import io.github.yuuichi_s.astertune.playback.MusicService.CurrentQueueSongRemoval
 import io.github.yuuichi_s.astertune.playback.PlayerConnection
 import io.github.yuuichi_s.astertune.ui.component.BottomSheet
 import io.github.yuuichi_s.astertune.ui.component.BottomSheetState
@@ -157,8 +162,8 @@ import io.github.yuuichi_s.astertune.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -246,11 +251,8 @@ fun QueueHandleTitle() {
 @Composable
 private fun currentQueueTitle(playerConnection: PlayerConnection?): String? {
     playerConnection ?: return null
-    val queueBoard by playerConnection.queueBoard.collectAsState()
-    // `masterIndex` is not observable; queue switches update the player timeline, and renames
-    // edit the `masterQueues` list that `getCurrentQueue()` reads below.
-    playerConnection.queueWindows.collectAsState().value
-    return queueBoard.getCurrentQueue()?.title
+    val queueState by playerConnection.queueState.collectAsState()
+    return queueState.currentQueue?.title
 }
 
 @Composable
@@ -291,7 +293,7 @@ fun BoxScope.QueueContent(
     val haptic = LocalHapticFeedback.current
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
-    val qb by playerConnection.queueBoard.collectAsState()
+    val openQueues by playerConnection.queueState.collectAsState()
 
     // preferences
     var lockQueue by rememberPreference(LockQueueKey, defaultValue = false)
@@ -343,20 +345,20 @@ fun BoxScope.QueueContent(
     val queueWindows by playerConnection.queueWindows.collectAsState()
 
     // multi queue vars
-    val fallBackQueue = if (queueWindows.isEmpty()) qb.getCurrentQueue() else null
+    val fallBackQueue = if (queueWindows.isEmpty()) openQueues.currentQueue else null
     var mqExpand by remember { mutableStateOf(fallBackQueue != null) }
     var detachedHead by remember { mutableStateOf(fallBackQueue != null) }
-    var detachedQueue by remember { mutableStateOf<MultiQueueObject?>(fallBackQueue) }
-    val mutableQueues = remember { mutableStateListOf<MultiQueueObject>() }
+    var detachedQueueId by remember { mutableStateOf(fallBackQueue?.id) }
+    val detachedQueue = detachedQueueId?.let { openQueues.queue(it) }
+    val mutableQueues = remember { mutableStateListOf<QueueSnapshot>() }
     var playingQueue by remember { mutableIntStateOf(-1) }
 
 
     /**
      * SONG LIST
      */
-    val mutableSongs = remember { mutableStateListOf<MediaMetadata>() }
-    val songUids = remember { HashMap<MediaMetadata, Any>() }
-    val removedUids = remember { HashSet<Any>() }
+    val mutableSongs = remember { mutableStateListOf<QueueEntry>() }
+    val removedEntryIds = remember { HashSet<Long>() }
     var lastHandledQueueId by remember { mutableStateOf<Long?>(null) }
     val lazySongsListState = rememberLazyListState()
 
@@ -364,7 +366,7 @@ fun BoxScope.QueueContent(
     var inSelectMode by remember {
         mutableStateOf(false)
     }
-    val selectedItems = remember { mutableStateListOf<Int>() }
+    val selectedItems = remember { mutableStateListOf<Long>() }
     val onExitSelectionMode = {
         inSelectMode = false
         selectedItems.clear()
@@ -383,9 +385,9 @@ fun BoxScope.QueueContent(
             if (searchQuery.text.isEmpty()) {
                 mutableSongs.toList()
             } else {
-                mutableSongs.filter { song ->
-                    song.title.contains(searchQuery.text, ignoreCase = true)
-                            || song.artists.fastAny { it.name.contains(searchQuery.text, ignoreCase = true) }
+                mutableSongs.filter { entry ->
+                    entry.song.title.contains(searchQuery.text, ignoreCase = true)
+                            || entry.song.artists.fastAny { it.name.contains(searchQuery.text, ignoreCase = true) }
                 }
             }
         }
@@ -419,7 +421,7 @@ fun BoxScope.QueueContent(
     var dragInfo by remember {
         mutableStateOf<Pair<Int, Int>?>(null)
     }
-    val dragStartSongs = remember { mutableListOf<MediaMetadata>() }
+    val dragStartSongs = remember { mutableListOf<QueueEntry>() }
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = lazySongsListState,
         scrollThresholdPadding = WindowInsets.systemBars.add(
@@ -472,44 +474,28 @@ fun BoxScope.QueueContent(
         if (!reorderableState.isAnyItemDragging) {
             val (from, to) = dragInfo ?: return@LaunchedEffect
             dragInfo = null
-            if (from != to) {
-                qb.moveSong(from, to)
-                playerConnection.player.moveMediaItem(from, to)
+            val entry = mutableSongs.getOrNull(to)
+            if (from != to && entry != null) {
+                playerConnection.service.moveCurrentQueueSong(entry.entryId, to)
             }
         }
     }
 
-    fun playerIndexOf(song: MediaMetadata): Int? {
-        val uid = songUids[song] ?: return null
-        val timeline = playerConnection.player.currentTimeline
-        val window = Timeline.Window()
-
-        return (0 until timeline.windowCount).firstOrNull {
-            timeline.getWindow(it, window).uid == uid
-        }
-    }
-
-    fun removeSwipedSong(song: MediaMetadata): Boolean {
-        val uid = songUids[song] ?: return false
-        if (uid in removedUids) return true
+    fun removeSwipedSong(entry: QueueEntry): Boolean {
+        if (entry.entryId in removedEntryIds) return true
         if (lockQueue || inSelectMode || detachedHead || dragInfo != null || reorderableState.isAnyItemDragging) {
             return false
         }
 
-        val player = playerConnection.player
-        if (qb.getCurrentQueue()?.getSize() != player.currentTimeline.windowCount) {
-            return false
+        when (playerConnection.service.removeCurrentQueueSong(entry.entryId)) {
+            CurrentQueueSongRemoval.NOT_REMOVED -> return false
+            CurrentQueueSongRemoval.REMOVED -> {
+                removedEntryIds.add(entry.entryId)
+                mutableSongs.remove(entry)
+            }
+            CurrentQueueSongRemoval.QUEUE_REMOVED -> Unit
+            CurrentQueueSongRemoval.PLAYER_CLOSED -> onTerminate()
         }
-
-        val index = playerIndexOf(song) ?: return false
-
-        if (!qb.removeCurrentQueueSong(index)) {
-            return false
-        }
-
-        player.removeMediaItem(index)
-        removedUids.add(uid)
-        mutableSongs.remove(song)
         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
 
         return true
@@ -536,7 +522,7 @@ fun BoxScope.QueueContent(
     LaunchedEffect(reorderableStateEx.isAnyItemDragging) {
         if (!reorderableStateEx.isAnyItemDragging) {
             dragInfoEx?.let { (from, to) ->
-                qb.move(from, to)
+                playerConnection.service.moveQueue(from, to)
                 dragInfoEx = null
             }
         }
@@ -546,24 +532,34 @@ fun BoxScope.QueueContent(
     fun exitDetachHead() {
         // Saved queues are not loaded into the player until playback is requested.
         // While the player is empty, keep showing the saved current queue.
-        val savedQueue = if (playerConnection.player.mediaItemCount == 0) qb.getCurrentQueue() else null
+        val savedQueue = if (playerConnection.player.mediaItemCount == 0) {
+            playerConnection.queueState.value.currentQueue
+        } else {
+            null
+        }
 
         detachedHead = savedQueue != null
-        detachedQueue = savedQueue // detachedQueue should only exist in detached mode
+        detachedQueueId = savedQueue?.id // detachedQueueId should only exist in detached mode
         onExitSelectionMode()
     }
 
-    LaunchedEffect(queueWindows, detachedQueue) {
-        songUids.clear()
-        removedUids.clear()
-        if (detachedQueue != null) {
+    // A shown queue that was removed, such as one replaced by a new queue at the queue limit,
+    // stops being shown as when it is deleted from the queue list.
+    val detachedQueueRemoved = detachedQueueId != null && detachedQueue == null
+    LaunchedEffect(detachedQueueRemoved) {
+        if (detachedQueueRemoved) exitDetachHead()
+    }
+
+    LaunchedEffect(queueWindows, detachedQueueId) {
+        removedEntryIds.clear()
+        val shownQueueId = detachedQueueId
+        if (shownQueueId != null) {
+            val queue = playerConnection.queueState.value.queue(shownQueueId) ?: return@LaunchedEffect
             mutableSongs.apply {
                 clear()
-                addAll(detachedQueue!!.getCurrentQueueShuffled())
+                addAll(queue.playbackEntries())
             }
-            detachedQueue?.let {
-                lazySongsListState.scrollToItem(it.getQueuePosShuffled())
-            }
+            lazySongsListState.scrollToItem(queue.currentPlaybackPos ?: 0)
             return@LaunchedEffect
         }
         // fallback queue, for before user plays any song
@@ -571,20 +567,20 @@ fun BoxScope.QueueContent(
             return@LaunchedEffect
         }
 
-        val newSongs = queueWindows.mapIndexedNotNull { index, w ->
-            w.mediaItem.metadata?.copy(composeUidWorkaround = index.toDouble())?.also { songUids[it] = w.uid }
+        val newSongs = queueWindows.mapNotNull { w ->
+            w.mediaItem.queueEntry ?: w.mediaItem.metadata?.let { QueueEntry(it) }
         }
 
         // Appending can refresh the existing entries first. Preserve selection and scroll
         // while the same queue keeps the same song IDs at the existing indices.
-        val currentQueueId = qb.getCurrentQueue()?.id
+        val currentQueueId = playerConnection.queueState.value.currentQueueId
         val sameQueue = currentQueueId != null && currentQueueId == lastHandledQueueId
         val canPreserveSelectionAndScroll =
             sameQueue &&
                 mutableSongs.isNotEmpty() &&
                 newSongs.size >= mutableSongs.size &&
                 mutableSongs.indices.all { index ->
-                    mutableSongs[index].id == newSongs[index].id
+                    mutableSongs[index].song.id == newSongs[index].song.id
                 }
         if (canPreserveSelectionAndScroll) {
             mutableSongs.indices.forEach { i ->
@@ -611,16 +607,25 @@ fun BoxScope.QueueContent(
 
 
     LaunchedEffect(Unit) {
-        combine(snapshotFlow { qb.masterQueues.toList() }, playerConnection.service.qbInit) { updatedList, init ->
-            updatedList to init
-        }.collect { (updatedList, init) ->
-            if (PLAYER_DEBUG) Log.d("Queue.kt", "Trigger loading queue. init = $init")
-            if (init) {
-                mutableQueues.clear()
-                mutableQueues.addAll(qb.getAllQueues())
-                playingQueue = updatedList.indexOf(qb.getCurrentQueue())
+        // Reloads the list when the queues are loaded with the player open, and after that when
+        // a queue is added, removed, moved or renamed, or another queue becomes current.
+        playerConnection.queueState
+            .distinctUntilChangedBy { state ->
+                Triple(
+                    state.attachment == QueueState.Attachment.ATTACHED,
+                    state.currentQueueId,
+                    state.queues.map { it.id to it.title },
+                )
             }
-        }
+            .collect { state ->
+                val attached = state.attachment == QueueState.Attachment.ATTACHED
+                if (PLAYER_DEBUG) Log.d("Queue.kt", "Trigger loading queue. attached = $attached")
+                if (attached) {
+                    mutableQueues.clear()
+                    mutableQueues.addAll(state.queues)
+                    playingQueue = state.queues.indexOfFirst { it.id == state.currentQueueId }
+                }
+            }
     }
 
     val queueHeader: @Composable ColumnScope.(Modifier) -> Unit = { modifier ->
@@ -701,7 +706,7 @@ fun BoxScope.QueueContent(
                                 .background(
                                     if (playingQueue == index) {
                                         MaterialTheme.colorScheme.tertiary.copy(0.3f)
-                                    } else if (detachedHead && detachedQueue == mq) {
+                                    } else if (detachedHead && detachedQueueId == mq.id) {
                                         MaterialTheme.colorScheme.tertiary.copy(0.1f)
                                     } else {
                                         Color.Transparent
@@ -714,8 +719,8 @@ fun BoxScope.QueueContent(
                                             exitDetachHead()
                                         } else {
                                             detachedHead = true
-                                            isSearching = false // no searching in detach mode
-                                            detachedQueue = mq
+                                            isSearching = false
+                                            detachedQueueId = mq.id
                                             onExitSelectionMode()
                                         }
                                     },
@@ -723,7 +728,7 @@ fun BoxScope.QueueContent(
                                         menuState.show {
                                             QueueMenu(
                                                 navController = navController,
-                                                mq = mq,
+                                                mq = playerConnection.queueState.value.queue(mq.id) ?: mq,
                                                 onDismiss = menuState::dismiss
                                             )
                                         }
@@ -744,13 +749,9 @@ fun BoxScope.QueueContent(
                                         ResizableIconButton(
                                             icon = Icons.Rounded.Close,
                                             onClick = {
-                                                val remainingQueues =
-                                                    qb.deleteQueue(mq)
-                                                if (playingQueue == index) {
-                                                    qb.setCurrQueue()
-                                                }
+                                                val closed = playerConnection.service.deleteQueue(mq.id)
                                                 exitDetachHead()
-                                                if (remainingQueues < 1) {
+                                                if (closed) {
                                                     onTerminate.invoke()
                                                 }
                                             },
@@ -804,27 +805,29 @@ fun BoxScope.QueueContent(
                 )
             }
 
-            // play the detached queue
-            if (detachedHead) {
-                ResizableIconButton(
-                    icon = Icons.Rounded.PlayArrow,
-                    onClick = {
-                        coroutineScope.launch(Dispatchers.Main) {
-                            // change to this queue, seek to the item clicked on
-                            qb.setCurrQueue(detachedQueue)
-                            playerConnection.player.prepare() // else cannot click to play after auto-skip onError stop
-                            playerConnection.player.playWhenReady = true
-                            exitDetachHead()
+            Row(
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // play the detached queue
+                if (detachedHead) {
+                    ResizableIconButton(
+                        icon = Icons.Rounded.PlayArrow,
+                        onClick = {
+                            coroutineScope.launch(Dispatchers.Main) {
+                                detachedQueueId?.let { playerConnection.service.playQueueFromList(it) }
+                                exitDetachHead()
+                            }
                         }
-                    }
-                )
-            } else if (!isSearching) {
-                ResizableIconButton(
-                    icon = Icons.Rounded.Search,
-                    onClick = {
-                        isSearching = true
-                    }
-                )
+                    )
+                }
+                if (!isSearching) {
+                    ResizableIconButton(
+                        icon = Icons.Rounded.Search,
+                        onClick = {
+                            isSearching = true
+                        }
+                    )
+                }
             }
         }
     }
@@ -850,12 +853,12 @@ fun BoxScope.QueueContent(
                 val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
                 itemsIndexed(
                     items = if (isSearching) filteredSongs else mutableSongs,
-                    key = { _, item -> item.hashCode() },
+                    key = { _, item -> item.entryId },
                     contentType = { _, _ -> CONTENT_TYPE_SONG }
                 ) { index, window ->
                     ReorderableItem(
                         state = reorderableState,
-                        key = window.hashCode()
+                        key = window.entryId
                     ) {
                         val dismissState = rememberSwipeToDismissBoxState(
                             positionalThreshold = { totalDistance ->
@@ -866,9 +869,9 @@ fun BoxScope.QueueContent(
                         val onCheckedChange: (Boolean) -> Unit = {
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                             if (it) {
-                                selectedItems.add(window.hashCode())
+                                selectedItems.add(window.entryId)
                             } else {
-                                selectedItems.remove(window.hashCode())
+                                selectedItems.remove(window.entryId)
                             }
                         }
 
@@ -876,13 +879,14 @@ fun BoxScope.QueueContent(
 
                         val content = @Composable {
                             MediaMetadataListItem(
-                                mediaMetadata = window,
-                                isActive = (queueIndex == currentWindowIndex && !detachedHead) || queueIndex == detachedQueue?.getQueuePosShuffled(),
+                                mediaMetadata = window.song,
+                                isActive = (queueIndex == currentWindowIndex && !detachedHead) ||
+                                    queueIndex == detachedQueue?.let { it.currentPlaybackPos ?: 0 },
                                 isPlaying = isPlaying && !detachedHead,
                                 trailingContent = {
                                     if (inSelectMode) {
                                         Checkbox(
-                                            checked = window.hashCode() in selectedItems,
+                                            checked = window.entryId in selectedItems,
                                             onCheckedChange = onCheckedChange
                                         )
                                     } else {
@@ -890,7 +894,7 @@ fun BoxScope.QueueContent(
                                             onClick = {
                                                 menuState.show {
                                                     PlayerMenu(
-                                                        mediaMetadata = window,
+                                                        mediaMetadata = window.song,
                                                         navController = navController,
                                                         playerBottomSheetState = playerState,
                                                         onDismiss = {
@@ -917,29 +921,21 @@ fun BoxScope.QueueContent(
                                         }
                                     }
                                 },
-                                isSelected = inSelectMode && window.hashCode() in selectedItems,
+                                isSelected = inSelectMode && window.entryId in selectedItems,
                                 preferredSize = thumbnailSize,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
                                         onClick = {
                                             if (inSelectMode) {
-                                                onCheckedChange(window.hashCode() !in selectedItems)
+                                                onCheckedChange(window.entryId !in selectedItems)
                                             } else {
                                                 coroutineScope.launch(Dispatchers.Main) {
                                                     if (detachedHead) {
-                                                        detachedQueue?.setCurrentQueuePos(index)
-                                                        qb.setCurrQueue(detachedQueue, false)
-                                                    } else {
-                                                        val playerIndex = playerIndexOf(window) ?: return@launch
-                                                        if (playerIndex == currentWindowIndex) {
-                                                            playerConnection.player.togglePlayPause()
-                                                            return@launch
-                                                        }
-                                                        playerConnection.player.seekToDefaultPosition(playerIndex)
+                                                        detachedQueueId?.let { playerConnection.service.playQueueSong(it, queueIndex) }
+                                                    } else if (!playerConnection.service.playCurrentQueueEntry(window.entryId, currentWindowIndex)) {
+                                                        return@launch
                                                     }
-                                                    playerConnection.player.prepare() // else cannot click to play after auto-skip onError stop
-                                                    playerConnection.player.playWhenReady = true
                                                     exitDetachHead()
                                                 }
                                             }
@@ -947,7 +943,7 @@ fun BoxScope.QueueContent(
                                         onLongClick = {
                                             if (!inSelectMode) {
                                                 inSelectMode = true
-                                                selectedItems.add(window.hashCode())
+                                                selectedItems.add(window.entryId)
                                             }
                                         }
                                     )
@@ -966,7 +962,15 @@ fun BoxScope.QueueContent(
                                 content = { content() }
                             )
                         } else {
-                            content()
+                            // Consumes horizontal drags so that combinedClickable does not treat a swipe as a click or long click.
+                            Box(
+                                modifier = Modifier.draggable(
+                                    state = rememberDraggableState {},
+                                    orientation = Orientation.Horizontal
+                                )
+                            ) {
+                                content()
+                            }
                         }
                     }
                 }
@@ -987,7 +991,7 @@ fun BoxScope.QueueContent(
         ) {
             IconButton(
                 onClick = {
-                    if (isSearching && !detachedHead) {
+                    if (isSearching) {
                         isSearching = false
                         query = TextFieldValue()
                     } else {
@@ -1027,6 +1031,28 @@ fun BoxScope.QueueContent(
         }
     }
 
+    // selection header shown under the search bar, acting on the search results only
+    val searchSelectHeader: @Composable () -> Unit = {
+        if (inSelectMode) {
+            Row {
+                SelectHeader(
+                    navController = navController,
+                    selectedItems = selectedItems.mapNotNull { entryId ->
+                        filteredSongs.find { it.entryId == entryId }?.song
+                    },
+                    totalItemCount = filteredSongs.size,
+                    onSelectAll = {
+                        selectedItems.clear()
+                        selectedItems.addAll(filteredSongs.map { it.entryId })
+                    },
+                    onDeselectAll = { selectedItems.clear() },
+                    menuState = menuState,
+                    onDismiss = onExitSelectionMode
+                )
+            }
+        }
+    }
+
 // queue info + player controls
     val bottomNav: @Composable ColumnScope.() -> Unit = {
         if (PLAYER_DEBUG) Log.v("QueueContent", "QC-nav")
@@ -1051,13 +1077,13 @@ fun BoxScope.QueueContent(
                 if (inSelectMode && !isSearching) {
                     SelectHeader(
                         navController = navController,
-                        selectedItems = selectedItems.mapNotNull { uidHash ->
-                            (detachedQueue?.getCurrentQueueShuffled() ?: mutableSongs).find { it.hashCode() == uidHash }
+                        selectedItems = selectedItems.mapNotNull { entryId ->
+                            mutableSongs.find { it.entryId == entryId }?.song
                         },
-                        totalItemCount = (detachedQueue?.getCurrentQueueShuffled() ?: mutableSongs).size,
+                        totalItemCount = mutableSongs.size,
                         onSelectAll = {
                             selectedItems.clear()
-                            selectedItems.addAll(mutableSongs.map { it.hashCode() })
+                            selectedItems.addAll(mutableSongs.map { it.entryId })
                         },
                         onDeselectAll = { selectedItems.clear() },
                         menuState = menuState,
@@ -1109,7 +1135,7 @@ fun BoxScope.QueueContent(
                         fun getQueueLength(): Int {
                             return if (!detachedHead) {
                                 queueWindows.sumOf { it.mediaItem.metadata!!.duration }
-                            } else detachedQueue?.queue?.sumOf { it.duration } ?: 0
+                            } else detachedQueue?.duration ?: 0
                         }
 
                         fun getQueuePositionStr(): String {
@@ -1117,7 +1143,7 @@ fun BoxScope.QueueContent(
                                 "${currentWindowIndex + 1} / ${queueWindows.size}"
                             } else {
                                 detachedQueue?.let {
-                                    "${it.getQueuePosShuffled() + 1} / ${it.getSize()}"
+                                    "${(it.currentPlaybackPos ?: 0) + 1} / ${it.size}"
                                 } ?: "–/–"
                             }
                         }
@@ -1297,24 +1323,7 @@ fun BoxScope.QueueContent(
                     if (isSearching) {
                         Spacer(Modifier.windowInsetsPadding(InsetsSafeT))
                         searchBar()
-                        if (inSelectMode) {
-                            Row {
-                                SelectHeader(
-                                    navController = navController,
-                                    selectedItems = selectedItems.mapNotNull { uidHash ->
-                                        mutableSongs.find { it.hashCode() == uidHash }
-                                    },
-                                    totalItemCount = mutableSongs.size,
-                                    onSelectAll = {
-                                        selectedItems.clear()
-                                        selectedItems.addAll(mutableSongs.map { it.hashCode() })
-                                    },
-                                    onDeselectAll = { selectedItems.clear() },
-                                    menuState = menuState,
-                                    onDismiss = onExitSelectionMode
-                                )
-                            }
-                        }
+                        searchSelectHeader()
                     } else {
                         queueHeader(Modifier.windowInsetsPadding(insetsSTE))
                         queueList(insetsE.asPaddingValues())
@@ -1346,25 +1355,10 @@ fun BoxScope.QueueContent(
                         .windowInsetsPadding(InsetsSafeT)
                 ) {
                     if (PLAYER_DEBUG) Log.v("QueueContent", "QC-2.4a")
-                    Spacer(Modifier.windowInsetsPadding(InsetsSafeT))
-                    searchBar()
-                    if (inSelectMode) {
-                        Row {
-                            SelectHeader(
-                                navController = navController,
-                                selectedItems = selectedItems.mapNotNull { uidHash ->
-                                    filteredSongs.find { it.hashCode() == uidHash }
-                                },
-                                totalItemCount = filteredSongs.size,
-                                onSelectAll = {
-                                    selectedItems.clear()
-                                    selectedItems.addAll(filteredSongs.map { it.hashCode() })
-                                },
-                                onDeselectAll = { selectedItems.clear() },
-                                menuState = menuState,
-                                onDismiss = onExitSelectionMode
-                            )
-                        }
+                    Column {
+                        Spacer(Modifier.windowInsetsPadding(InsetsSafeT))
+                        searchBar()
+                        searchSelectHeader()
                     }
                 }
 

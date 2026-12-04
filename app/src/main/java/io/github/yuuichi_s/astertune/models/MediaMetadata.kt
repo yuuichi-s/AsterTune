@@ -30,8 +30,6 @@ data class MediaMetadata(
     val localPath: String? = null,
     val liked: Boolean = false,
     val composeUidWorkaround: Double = Math.random(), // compose will crash without this hax
-
-    var shuffleIndex: Int = -1
 ) : Serializable {
     data class Artist(
         val id: String?,
@@ -50,6 +48,8 @@ data class MediaMetadata(
         val title: String,
         val isLocal: Boolean = false,
     ) : Serializable
+
+    fun hasSameDetails(other: MediaMetadata) = copy(composeUidWorkaround = other.composeUidWorkaround) == other
 
     fun toSongEntity() = SongEntity(
         id = id,

@@ -92,6 +92,7 @@ import io.github.yuuichi_s.astertune.constants.SleepTimerDefaultMinutesKey
 import io.github.yuuichi_s.astertune.constants.SleepTimerDefaults
 import io.github.yuuichi_s.astertune.constants.SleepTimerFadeDurationKey
 import io.github.yuuichi_s.astertune.constants.SleepTimerFadeKey
+import io.github.yuuichi_s.astertune.extensions.displayDuration
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.playback.queues.YouTubeQueue
 import io.github.yuuichi_s.astertune.ui.component.BigSeekBar
@@ -133,7 +134,6 @@ fun PlayerMenu(
 
     val playerConnection = LocalPlayerConnection.current ?: return
     val playerVolume = playerConnection.service.playerVolume.collectAsState()
-    val queueBoard by playerConnection.queueBoard.collectAsState()
     val currentFormatState = database.format(mediaMetadata.id).collectAsState(initial = null)
     val currentFormat = currentFormatState.value
     val librarySong by database.song(mediaMetadata.id).collectAsState(initial = null)
@@ -179,7 +179,7 @@ fun PlayerMenu(
         if (sleepTimerEnabled) {
             while (isActive) {
                 val newSleepTimerTimeLeft = if (playerConnection.service.sleepTimer.pauseWhenSongEnd) {
-                    playerConnection.player.duration - playerConnection.player.currentPosition
+                    playerConnection.player.displayDuration - playerConnection.player.currentPosition
                 } else {
                     playerConnection.service.sleepTimer.triggerTime - System.currentTimeMillis()
                 }
@@ -382,15 +382,7 @@ fun PlayerMenu(
     if (showChooseQueueDialog) {
         AddToQueueDialog(
             onAdd = { queueName ->
-                val q = queueBoard.addQueue(
-                    queueName,
-                    listOf(mediaMetadata),
-                    forceInsert = true,
-                    delta = false
-                )
-                q?.let {
-                    queueBoard.setCurrQueue(it)
-                }
+                playerConnection.service.addToQueueByName(queueName, listOf(mediaMetadata))
             },
             onDismiss = {
                 showChooseQueueDialog = false

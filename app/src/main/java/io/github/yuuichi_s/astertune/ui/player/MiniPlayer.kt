@@ -65,9 +65,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Player.STATE_READY
 import coil3.compose.AsyncImage
 import io.github.yuuichi_s.astertune.LocalPlayerAwareWindowInsets
@@ -78,6 +78,7 @@ import io.github.yuuichi_s.astertune.constants.ListThumbnailSize
 import io.github.yuuichi_s.astertune.constants.MiniPlayerHeight
 import io.github.yuuichi_s.astertune.constants.SwipeToSkipKey
 import io.github.yuuichi_s.astertune.constants.ThumbnailCornerRadius
+import io.github.yuuichi_s.astertune.extensions.displayDuration
 import io.github.yuuichi_s.astertune.extensions.togglePlayPause
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.utils.rememberPreference
@@ -124,16 +125,11 @@ internal fun resolveMiniPlayerSwipeDirection(
     return if (distancePx < 0f) MiniPlayerSwipeDirection.NEXT else MiniPlayerSwipeDirection.PREVIOUS
 }
 
-/** Whether [targetIndex] refers to a song other than the one at [currentIndex]. */
-internal fun canSeekToMiniPlayerSwipeTarget(targetIndex: Int, currentIndex: Int): Boolean =
-    targetIndex != C.INDEX_UNSET && targetIndex != currentIndex
-
 @Composable
 fun MiniPlayer(
     modifier: Modifier = Modifier,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
-    val queueBoard by playerConnection.queueBoard.collectAsState()
 
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val playbackState by playerConnection.playbackState.collectAsState()
@@ -155,16 +151,17 @@ fun MiniPlayer(
         mutableLongStateOf(playerConnection.player.currentPosition)
     }
     var duration by rememberSaveable(playbackState) {
-        mutableLongStateOf(playerConnection.player.duration)
+        mutableLongStateOf(playerConnection.player.displayDuration)
     }
 
 
+    // An idle player is polled as well, since moving to another song does not change its state.
     LaunchedEffect(playbackState) {
-        if (playbackState == STATE_READY) {
+        if (playbackState == STATE_READY || playbackState == STATE_IDLE) {
             while (isActive) {
                 delay(500)
                 position = playerConnection.player.currentPosition
-                duration = playerConnection.player.duration
+                duration = playerConnection.player.displayDuration
             }
         }
     }
@@ -213,21 +210,13 @@ fun MiniPlayer(
                             val player = playerConnection.player
                             when (direction) {
                                 MiniPlayerSwipeDirection.NEXT ->
-                                    if (canSeekToMiniPlayerSwipeTarget(
-                                            player.nextMediaItemIndex,
-                                            player.currentMediaItemIndex
-                                        )
-                                    ) {
+                                    if (player.hasNextMediaItem()) {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                         player.seekToNext()
                                     }
 
                                 MiniPlayerSwipeDirection.PREVIOUS ->
-                                    if (canSeekToMiniPlayerSwipeTarget(
-                                            player.previousMediaItemIndex,
-                                            player.currentMediaItemIndex
-                                        )
-                                    ) {
+                                    if (player.hasPreviousMediaItem()) {
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                         player.seekToPreviousMediaItem()
                                     }
@@ -249,8 +238,7 @@ fun MiniPlayer(
             IconButton(
                 onClick = {
                     if (playerConnection.player.currentMediaItem == null) {
-                        queueBoard.setCurrQueue()
-                        playerConnection.player.togglePlayPause()
+                        playerConnection.service.loadQueueAndTogglePlayPause()
                     } else if (playbackState == Player.STATE_ENDED) {
                         playerConnection.player.seekTo(0, 0)
                         playerConnection.player.playWhenReady = true
@@ -269,11 +257,7 @@ fun MiniPlayer(
             IconButton(
                 enabled = canSkipNext,
                 onClick = {
-                    if (playerConnection.player.currentMediaItem == null) {
-                        queueBoard.setCurrQueue()
-                        playerConnection.player.playWhenReady = true
-                    }
-                    playerConnection.player.seekToNext()
+                    playerConnection.service.loadQueueAndSeekToNext()
                 }
             ) {
                 Icon(

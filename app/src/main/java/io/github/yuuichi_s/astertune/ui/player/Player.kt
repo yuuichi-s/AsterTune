@@ -55,6 +55,7 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -121,6 +122,7 @@ import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
 import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_ENDED
+import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Player.STATE_READY
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -148,15 +150,17 @@ import io.github.yuuichi_s.astertune.constants.ShowLyricsKey
 import io.github.yuuichi_s.astertune.constants.ShowLyricsOnClickKey
 import io.github.yuuichi_s.astertune.constants.SleepTimerShowOnPlayerKey
 import io.github.yuuichi_s.astertune.constants.SwipeToSkipKey
+import io.github.yuuichi_s.astertune.extensions.displayDuration
 import io.github.yuuichi_s.astertune.extensions.isPowerSaver
 import io.github.yuuichi_s.astertune.extensions.metadata
 import io.github.yuuichi_s.astertune.extensions.supportsWideScreen
 import io.github.yuuichi_s.astertune.extensions.usesLandscapePlayer
 import io.github.yuuichi_s.astertune.extensions.togglePlayPause
 import io.github.yuuichi_s.astertune.extensions.toggleRepeatMode
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.MediaMetadata
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
+import io.github.yuuichi_s.astertune.models.QueueState
 import io.github.yuuichi_s.astertune.playback.PlayerConnection
-import io.github.yuuichi_s.astertune.playback.QueueBoard
 import io.github.yuuichi_s.astertune.ui.component.BottomSheet
 import io.github.yuuichi_s.astertune.ui.component.BottomSheetState
 import io.github.yuuichi_s.astertune.ui.component.PlayerSliderTrack
@@ -192,7 +196,7 @@ fun BottomSheetPlayer(
     if (PLAYER_DEBUG) Log.v(TAG, "PLR-1")
 
     val playerConnection = LocalPlayerConnection.current ?: return
-    val queueBoard by playerConnection.service.queueBoard.collectAsState()
+    val queueState by playerConnection.queueState.collectAsState()
 
     val playerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
@@ -203,13 +207,22 @@ fun BottomSheetPlayer(
 
     val showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
 
-    val qbInit by playerConnection.service.qbInit.collectAsState()
+    val attached = queueState.attachment == QueueState.Attachment.ATTACHED
 
-    LaunchedEffect(qbInit, queueBoard.masterQueues.toList()) {
-        if (PLAYER_DEBUG) Log.d(TAG, "Queues changed. qbInit = $qbInit")
-        if (qbInit && !queueBoard.masterQueues.isEmpty() && state.isDismissed) {
+    // Runs when a queue is added, removed, moved or renamed, not when songs in a queue change.
+    val queueIdsAndTitles = queueState.queues.map { it.id to it.title }
+    LaunchedEffect(attached, queueIdsAndTitles) {
+        if (PLAYER_DEBUG) Log.d(TAG, "Queues changed. attached = $attached")
+        if (attached && queueIdsAndTitles.isNotEmpty() && state.isDismissed) {
             if (PLAYER_DEBUG) Log.d(TAG, "Triggering sheet collapseSoft")
             state.collapseSoft()
+        }
+    }
+
+    // The service also closes the player on its own, for example after a scan.
+    LaunchedEffect(Unit) {
+        playerConnection.service.playerClosed.collect {
+            if (!state.isDismissed) state.dismiss()
         }
     }
 
@@ -236,9 +249,9 @@ fun BottomSheetPlayer(
         if (PLAYER_DEBUG) Log.v(TAG, "PLR-3.0")
 
         if (usesLandscapePlayer(LocalConfiguration.current, LocalTabMode.current)) {
-            LandscapePlayer(state, navController, queueBoard, onCollapse = state::collapseSoft)
+            LandscapePlayer(state, navController, onCollapse = state::collapseSoft)
         } else {
-            PortraitPlayer(state, navController, queueBoard, onCollapse = state::collapseSoft)
+            PortraitPlayer(state, navController, onCollapse = state::collapseSoft)
         }
     }
 }
@@ -248,7 +261,6 @@ fun BottomSheetPlayer(
 fun PortraitPlayer(
     playerSheetState: BottomSheetState,
     navController: NavController,
-    queueBoard: QueueBoard,
     enableQueueSheet: Boolean = true,
     onCollapse: (() -> Unit)? = null,
 ) {
@@ -294,19 +306,8 @@ fun PortraitPlayer(
                 verticalPadding = if (swipeToSkip) QueuePeekHeight / 2 else 0.dp,
             )
             val showLyricsOnClick by rememberPreference(ShowLyricsOnClickKey, defaultValue = DEFAULT_SHOW_LYRICS_ON_CLICK)
-            val previousMediaMetadata = if (swipeToSkip && playerConnection.player.hasPreviousMediaItem()) {
-                val previousIndex = playerConnection.player.previousMediaItemIndex
-                playerConnection.player.getMediaItemAt(previousIndex).metadata
-            } else null
-
-
-            val nextMediaMetadata = if (swipeToSkip && playerConnection.player.hasNextMediaItem()) {
-                val nextIndex = playerConnection.player.nextMediaItemIndex
-                playerConnection.player.getMediaItemAt(nextIndex).metadata
-            } else null
-
-            val mediaItems = listOfNotNull(previousMediaMetadata, mediaMetadata, nextMediaMetadata)
-            val currentMediaIndex = mediaItems.indexOf(mediaMetadata)
+            val mediaItems = playerThumbnails(playerConnection.player, mediaMetadata, swipeToSkip)
+            val currentMediaIndex = mediaItems.indexOfFirst { it.isCurrent }
 
 
             var sliderPosition by remember {
@@ -326,17 +327,8 @@ fun PortraitPlayer(
                 )
             } else {
                 val thumbnailLazyGridState = rememberLazyGridState()
-                val currentItem by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemIndex } }
-                val itemScrollOffset by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemScrollOffset } }
 
-                LaunchedEffect(itemScrollOffset) {
-                    if (!thumbnailLazyGridState.isScrollInProgress || itemScrollOffset != 0) return@LaunchedEffect
-
-                    if (currentItem > currentMediaIndex)
-                        playerConnection.player.seekToNext()
-                    else if (currentItem < currentMediaIndex)
-                        playerConnection.player.seekToPreviousMediaItem()
-                }
+                SeekToSwipedThumbnailEffect(playerConnection.player, thumbnailLazyGridState, currentMediaIndex)
 
                 LaunchedEffect(mediaMetadata, canSkipPrevious, canSkipNext) {
                     // When the media item changes, scroll to it
@@ -371,7 +363,7 @@ fun PortraitPlayer(
                 ) {
                     items(
                         items = mediaItems,
-                        key = { it.id }
+                        key = { it.key }
                     ) {
                         Thumbnail(
                             modifier = Modifier
@@ -379,7 +371,7 @@ fun PortraitPlayer(
                                 .animateContentSize(),
                             sliderPositionProvider = { sliderPosition },
                             showLyricsOnClick = showLyricsOnClick,
-                            customMediaMetadata = it
+                            customMediaMetadata = it.metadata
                         )
                     }
                 }
@@ -391,7 +383,7 @@ fun PortraitPlayer(
             }
         }
 
-        ControlsContent(playerSheetState, queueSheetState, navController, queueBoard)
+        ControlsContent(playerSheetState, queueSheetState, navController)
 
 
         Spacer(Modifier.height(24.dp))
@@ -405,7 +397,6 @@ fun PortraitPlayer(
             playerBottomSheetState = playerSheetState,
             onTerminate = {
                 playerSheetState.dismiss()
-                queueBoard.detachedHead = false
             },
             navController = navController
         )
@@ -417,7 +408,6 @@ fun PortraitPlayer(
 fun LandscapePlayer(
     playerSheetState: BottomSheetState,
     navController: NavController,
-    queueBoard: QueueBoard,
     enableQueueSheet: Boolean = true,
     onCollapse: (() -> Unit)? = null,
 ) {
@@ -434,18 +424,8 @@ fun LandscapePlayer(
 
     val swipeToSkip by rememberPreference(SwipeToSkipKey, defaultValue = DEFAULT_SWIPE_TO_SKIP)
     val showLyricsOnClick by rememberPreference(ShowLyricsOnClickKey, defaultValue = DEFAULT_SHOW_LYRICS_ON_CLICK)
-    val previousMediaMetadata = if (swipeToSkip && playerConnection.player.hasPreviousMediaItem()) {
-        val previousIndex = playerConnection.player.previousMediaItemIndex
-        playerConnection.player.getMediaItemAt(previousIndex).metadata
-    } else null
-
-    val nextMediaMetadata = if (swipeToSkip && playerConnection.player.hasNextMediaItem()) {
-        val nextIndex = playerConnection.player.nextMediaItemIndex
-        playerConnection.player.getMediaItemAt(nextIndex).metadata
-    } else null
-
-    val mediaItems = listOfNotNull(previousMediaMetadata, mediaMetadata, nextMediaMetadata)
-    val currentMediaIndex = mediaItems.indexOf(mediaMetadata)
+    val mediaItems = playerThumbnails(playerConnection.player, mediaMetadata, swipeToSkip)
+    val currentMediaIndex = mediaItems.indexOfFirst { it.isCurrent }
 
 
     val showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
@@ -503,17 +483,8 @@ fun LandscapePlayer(
                 )
             } else {
                 val thumbnailLazyGridState = rememberLazyGridState()
-                val currentItem by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemIndex } }
-                val itemScrollOffset by remember { derivedStateOf { thumbnailLazyGridState.firstVisibleItemScrollOffset } }
 
-                LaunchedEffect(itemScrollOffset) {
-                    if (!thumbnailLazyGridState.isScrollInProgress || itemScrollOffset != 0) return@LaunchedEffect
-
-                    if (currentItem > currentMediaIndex)
-                        playerConnection.player.seekToNext()
-                    else if (currentItem < currentMediaIndex)
-                        playerConnection.player.seekToPreviousMediaItem()
-                }
+                SeekToSwipedThumbnailEffect(playerConnection.player, thumbnailLazyGridState, currentMediaIndex)
 
                 LaunchedEffect(mediaMetadata, canSkipPrevious, canSkipNext) {
                     // When the media item changes, scroll to it
@@ -548,7 +519,7 @@ fun LandscapePlayer(
                 ) {
                     items(
                         items = mediaItems,
-                        key = { it.id }
+                        key = { it.key }
                     ) {
                         Thumbnail(
                             sliderPositionProvider = { sliderPosition },
@@ -556,7 +527,7 @@ fun LandscapePlayer(
                                 .width(horizontalLazyGridItemWidth)
                                 .animateContentSize(),
                             showLyricsOnClick = showLyricsOnClick,
-                            customMediaMetadata = it,
+                            customMediaMetadata = it.metadata,
                             onArtworkPositioned = queueHintAnchor::onArtworkPositioned
                         )
                     }
@@ -571,7 +542,7 @@ fun LandscapePlayer(
         val artworkHidden = !isArtworkShown(showLyrics, error)
         Layout(
             content = {
-                ControlsContent(playerSheetState, queueSheetState, navController, queueBoard)
+                ControlsContent(playerSheetState, queueSheetState, navController)
                 if (showQueueHint) {
                     LandscapeQueueHint(queueSheetState)
                 }
@@ -615,7 +586,6 @@ fun LandscapePlayer(
             playerBottomSheetState = playerSheetState,
             onTerminate = {
                 playerSheetState.dismiss()
-                queueBoard.detachedHead = false
             },
             navController = navController
         )
@@ -686,7 +656,7 @@ private fun BoxScope.QueuePosition(topInset: Dp) {
     val color = rememberPlayerOnBackgroundColor(rememberUseDarkTheme())
     val queueWindows by playerConnection.queueWindows.collectAsState()
     val currentWindowIndex by playerConnection.currentWindowIndex.collectAsState()
-    val queueBoard by playerConnection.queueBoard.collectAsState()
+    val queueState by playerConnection.queueState.collectAsState()
     val showLyrics by rememberPreference(ShowLyricsKey, defaultValue = false)
     val error by playerConnection.error.collectAsState()
     val (index, size) = if (queueWindows.isNotEmpty()) {
@@ -694,7 +664,7 @@ private fun BoxScope.QueuePosition(topInset: Dp) {
         currentWindowIndex to queueWindows.size
     } else {
         // The current queue is not loaded into the player yet, such as one restored at startup.
-        queueBoard.getCurrentQueue()?.playbackPosition() ?: return
+        queueState.currentQueue?.playbackPosition() ?: return
     }
 
     // Fades with the artwork in Thumbnail.
@@ -721,13 +691,111 @@ private fun BoxScope.QueuePosition(topInset: Dp) {
 
 /**
  * Returns the current song's index in playback order and the queue size, or null when the stored
- * position is outside the queue. Unlike [MultiQueueObject.getQueuePosShuffled], leaves the queue
- * unchanged.
+ * position is outside the queue.
  */
-private fun MultiQueueObject.playbackPosition(): Pair<Int, Int>? {
-    val song = queue.getOrNull(queuePos) ?: return null
-    val index = if (shuffled) song.shuffleIndex else queuePos
-    return if (index in queue.indices) index to queue.size else null
+private fun QueueSnapshot.playbackPosition(): Pair<Int, Int>? {
+    val index = currentPlaybackPos ?: return null
+    return if (index in entries.indices) index to size else null
+}
+
+/** A jacket in the swipe-to-skip row of the player screen, with its unique key in the row. */
+private class PlayerThumbnail(val metadata: MediaMetadata, val key: String, val isCurrent: Boolean)
+
+/**
+ * Returns the jackets of the previous, current and next songs for the swipe-to-skip row.
+ *
+ * Keys are song IDs, except for songs that appear more than once in the queue, which are keyed by
+ * song ID and position so that a jacket keeps its key when the current song changes. A neighbor
+ * at the current position, as in a one-song queue repeating all, is keyed by its side.
+ */
+private fun playerThumbnails(
+    player: androidx.media3.common.Player,
+    currentMetadata: MediaMetadata?,
+    swipeToSkip: Boolean,
+): List<PlayerThumbnail> {
+    val currentIndex = player.currentMediaItemIndex
+    val previousIndex =
+        if (swipeToSkip && player.hasPreviousMediaItem()) player.previousMediaItemIndex else C.INDEX_UNSET
+    val nextIndex = if (swipeToSkip && player.hasNextMediaItem()) player.nextMediaItemIndex else C.INDEX_UNSET
+    val previous = if (previousIndex != C.INDEX_UNSET) player.getMediaItemAt(previousIndex).metadata else null
+    val next = if (nextIndex != C.INDEX_UNSET) player.getMediaItemAt(nextIndex).metadata else null
+
+    val shownIds = setOfNotNull(previous?.id, currentMetadata?.id, next?.id)
+    val occurrences = mutableMapOf<String, Int>()
+    for (index in 0 until player.mediaItemCount) {
+        val id = player.getMediaItemAt(index).metadata?.id
+        if (id != null && id in shownIds) occurrences[id] = (occurrences[id] ?: 0) + 1
+    }
+
+    fun keyOf(metadata: MediaMetadata, index: Int, side: String?): String = when {
+        side != null && index == currentIndex -> "${metadata.id}#$side"
+        (occurrences[metadata.id] ?: 0) > 1 -> "${metadata.id}@$index"
+        else -> metadata.id
+    }
+
+    return listOfNotNull(
+        previous?.let { PlayerThumbnail(it, keyOf(it, previousIndex, "previous"), isCurrent = false) },
+        currentMetadata?.let { PlayerThumbnail(it, keyOf(it, currentIndex, null), isCurrent = true) },
+        next?.let { PlayerThumbnail(it, keyOf(it, nextIndex, "next"), isCurrent = false) },
+    )
+}
+
+/**
+ * Seeks to the song whose jacket a scroll of the swipe-to-skip row lines up.
+ *
+ * A scroll can end just short of a jacket and line it up only afterwards, so a jacket that lines up
+ * after a scroll that ended between two jackets is also sought to.
+ */
+@Composable
+private fun SeekToSwipedThumbnailEffect(
+    player: androidx.media3.common.Player,
+    state: LazyGridState,
+    currentMediaIndex: Int,
+) {
+    val currentItem by remember { derivedStateOf { state.firstVisibleItemIndex } }
+    val itemScrollOffset by remember { derivedStateOf { state.firstVisibleItemScrollOffset } }
+    var scrolledBetweenJackets by remember { mutableStateOf(false) }
+
+    LaunchedEffect(itemScrollOffset) {
+        if (itemScrollOffset != 0) {
+            if (state.isScrollInProgress) {
+                scrolledBetweenJackets = true
+            }
+            return@LaunchedEffect
+        }
+
+        if (!state.isScrollInProgress && !scrolledBetweenJackets) {
+            return@LaunchedEffect
+        }
+
+        scrolledBetweenJackets = false
+        seekToSwipedThumbnail(player, state, currentItem, currentMediaIndex)
+    }
+}
+
+/**
+ * Seeks to the song whose jacket was swiped to at [swipedIndex] of the swipe-to-skip row.
+ * In a one-song queue repeating all, the seek restarts the same song and the row is not rebuilt,
+ * so the row is scrolled back to the current jacket.
+ */
+private suspend fun seekToSwipedThumbnail(
+    player: androidx.media3.common.Player,
+    state: LazyGridState,
+    swipedIndex: Int,
+    currentIndex: Int,
+) {
+    val mediaItemIndex = player.currentMediaItemIndex
+    if (swipedIndex > currentIndex) {
+        player.seekToNext()
+    } else if (swipedIndex < currentIndex) {
+        player.seekToPreviousMediaItem()
+    } else {
+        return
+    }
+
+    if (player.currentMediaItemIndex == mediaItemIndex) {
+        state.scrollToItem(currentIndex)
+    }
 }
 
 /**
@@ -818,7 +886,7 @@ fun ActionButtons(
         if (sleepTimerActive) {
             while (isActive) {
                 sleepTimerTimeLeft = if (playerConnection.service.sleepTimer.pauseWhenSongEnd) {
-                    playerConnection.player.duration - playerConnection.player.currentPosition
+                    playerConnection.player.displayDuration - playerConnection.player.currentPosition
                 } else {
                     playerConnection.service.sleepTimer.triggerTime - System.currentTimeMillis()
                 }
@@ -950,7 +1018,6 @@ fun ControlsContent(
     playerSheetState: BottomSheetState,
     queueSheetState: BottomSheetState,
     navController: NavController,
-    queueBoard: QueueBoard,
 ) {
     val TAG = "ControlsContent()"
     if (PLAYER_DEBUG) Log.v(TAG, "PLR-CC-1")
@@ -996,19 +1063,20 @@ fun ControlsContent(
 
     val playbackState by playerConnection.playbackState.collectAsState()
     var duration by rememberSaveable(playbackState) {
-        mutableLongStateOf(playerConnection.player.duration)
+        mutableLongStateOf(playerConnection.player.displayDuration)
     }
 
     var position by remember(playbackState) {
         mutableLongStateOf(playerConnection.player.currentPosition)
     }
 
+    // An idle player is polled as well, since moving to another song does not change its state.
     LaunchedEffect(playbackState) {
-        if (playbackState == STATE_READY) {
+        if (playbackState == STATE_READY || playbackState == STATE_IDLE) {
             while (isActive) {
                 delay(500)
                 position = playerConnection.player.currentPosition
-                duration = playerConnection.player.duration
+                duration = playerConnection.player.displayDuration
             }
         }
     }
@@ -1191,10 +1259,7 @@ fun ControlsContent(
                             .align(Alignment.Center),
                         color = skipButtonColor,
                         onClick = {
-                            if (playerConnection.player.currentMediaItem == null) {
-                                queueBoard.setCurrQueue()
-                            }
-                            playerConnection.player.seekToPrevious()
+                            playerConnection.service.loadQueueAndSeekToPrevious()
                             haptic.performHapticFeedback(HapticFeedbackType.SegmentFrequentTick)
                         }
                     )
@@ -1226,8 +1291,7 @@ fun ControlsContent(
                         .background(buttonContainerColor)
                         .clickable {
                             if (playerConnection.player.currentMediaItem == null) {
-                                queueBoard.setCurrQueue()
-                                playerConnection.player.togglePlayPause()
+                                playerConnection.service.loadQueueAndTogglePlayPause()
                             } else if (playbackState == STATE_ENDED) {
                                 playerConnection.player.seekTo(0, 0)
                                 playerConnection.player.playWhenReady = true

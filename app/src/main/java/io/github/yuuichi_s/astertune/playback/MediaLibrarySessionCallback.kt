@@ -29,6 +29,7 @@ import io.github.yuuichi_s.astertune.extensions.metadata
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.extensions.toggleRepeatMode
 import io.github.yuuichi_s.astertune.extensions.toggleShuffleMode
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
 import io.github.yuuichi_s.astertune.utils.reportException
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
@@ -102,27 +103,23 @@ class MediaLibrarySessionCallback @Inject constructor(
     ): ListenableFuture<MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
         // TODO: when this is stable, change to debug
         Log.i(TAG, "onPlaybackResumption() called. isForPlayback = $isForPlayback")
-        val q = database.getResumptionQueue()
-        if (q == null) {
+        val resume = service.queueToResume(isForPlayback)
+        if (resume == null) {
             Log.w(TAG, "No resumption queue data. Loading empty list")
             return@future MediaItemsWithStartPosition(emptyList(), C.INDEX_UNSET, C.TIME_UNSET)
         }
-        Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.queue.size}, queue name = ${q.title}, " +
-                "queuePosShuffled = ${q.getQueuePosShuffled()}, lastSongPos = ${q.lastSongPos},")
+        val q = resume.queue
+        val queuePosShuffled = q.currentPlaybackPos ?: 0
+        Log.i(TAG, "Resumption queue found. Loading queue: size = ${q.size}, queue name = ${q.title}, " +
+                "queuePosShuffled = $queuePosShuffled, lastSongPos = ${q.lastSongPos},")
 
-       if (isForPlayback) {
-           return@future MediaItemsWithStartPosition(
-               q.getCurrentQueueShuffled().map { it.toMediaItem() },
-               q.getQueuePosShuffled(),
-               q.lastSongPos
-           )
-       } else {
-           return@future MediaItemsWithStartPosition(
-               listOf(q.getCurrentSong()!!.toMediaItem()),
-               q.getQueuePosShuffled(),
-               q.lastSongPos
-           )
-       }
+        val items = when {
+            !isForPlayback -> listOf(q.currentSong()!!.toMediaItem())
+            resume.open -> q.toMediaItems()
+            else -> q.playbackEntries().map { it.song.toMediaItem() }
+        }
+
+        MediaItemsWithStartPosition(items, queuePosShuffled, q.lastSongPos)
     }
 
     override fun onGetLibraryRoot(
@@ -284,6 +281,26 @@ class MediaLibrarySessionCallback @Inject constructor(
         } ?: LibraryResult.ofError(SessionError.ERROR_BAD_VALUE)
     }
 
+    /**
+     * Resolves the songs that a controller adds to the player to songs of the database, and
+     * leaves out the others. Songs that controllers got from this app carry no URI.
+     */
+    override fun onAddMediaItems(
+        mediaSession: MediaSession,
+        controller: MediaSession.ControllerInfo,
+        mediaItems: MutableList<MediaItem>,
+    ): ListenableFuture<MutableList<MediaItem>> = scope.future(Dispatchers.IO) {
+        mediaItems.mapNotNull { item ->
+            val ids = listOfNotNull(
+                item.mediaId.takeIf { it.isNotEmpty() },
+                // Library items carry the path of the song, which ends with its ID.
+                item.mediaId.substringAfterLast('/').takeIf { it.isNotEmpty() },
+                item.localConfiguration?.customCacheKey,
+            ).distinct()
+            ids.firstNotNullOfOrNull { database.song(it).first() }?.toMediaItem()
+        }.toMutableList()
+    }
+
     override fun onSetMediaItems(
         mediaSession: MediaSession,
         controller: MediaSession.ControllerInfo,
@@ -294,6 +311,13 @@ class MediaLibrarySessionCallback @Inject constructor(
         // Play from Android Auto
         Log.d(TAG, "MediaLibrarySessionCallback.onSetMediaItems")
         val defaultResult = MediaItemsWithStartPosition(emptyList(), startIndex, startPositionMs)
+        // Voice requests arrive with an empty media ID and the spoken query.
+        val searchQuery = mediaItems.firstOrNull()
+            ?.takeIf { it.mediaId.isEmpty() }
+            ?.requestMetadata?.searchQuery
+        if (searchQuery != null) {
+            return@future playFromSearch(searchQuery, startPositionMs)
+        }
         val path = mediaItems.firstOrNull()?.mediaId?.split("/")
             ?: return@future defaultResult
         Log.d(TAG, "Path: " + path.joinToString(";"))
@@ -351,14 +375,7 @@ class MediaLibrarySessionCallback @Inject constructor(
             MusicService.SEARCH -> {
                 val songId = path.getOrNull(2) ?: return@future defaultResult
                 val searchQuery = path.getOrNull(1) ?: return@future defaultResult
-                var results = combine(
-                    database.searchSongs(searchQuery),
-                    database.searchArtistSongs(searchQuery),
-                ) { songs, artistSongs ->
-                    (songs + artistSongs).distinctBy { it.id }
-                }
-
-                val items = results.first().map { it.toMediaItem() }
+                val items = searchSongs(searchQuery).map { it.toMediaItem() }
                 val index = items.indexOfFirst { it.mediaId == songId }
                 Triple(items, if (index > 0) index else 0, C.TIME_UNSET)
             }
@@ -367,16 +384,42 @@ class MediaLibrarySessionCallback @Inject constructor(
         }
 
         val queueTitle = context.getString(R.string.android_auto)
-        service.queueBoard.value.addQueue(
-            queueTitle,
-            queue.first.map { it.metadata },
-            shuffled = false,
-            replace = true,
-            delta = false,
-            startIndex = queue.second
-        )
-        MediaItemsWithStartPosition(queue.first, queue.second, queue.third)
+        val added = service.addControllerQueue(queueTitle, queue.first.map { it.metadata }, queue.second)
+        MediaItemsWithStartPosition(added?.toMediaItems() ?: queue.first, queue.second, queue.third)
     }
+
+    private fun QueueSnapshot.toMediaItems() = playbackEntries().map { it.toMediaItem() }
+
+    /**
+     * Plays the songs found for a voice request [query] from the first one. A blank query plays
+     * the current queue instead.
+     *
+     * @throws IgnoredRequestException when the request leaves the player's songs as they are,
+     *     so that the session does not replace them
+     */
+    private suspend fun playFromSearch(query: String, startPositionMs: Long): MediaItemsWithStartPosition {
+        Log.d(TAG, "Play from search: \"$query\"")
+        if (query.isBlank()) {
+            service.playCurrentQueue()
+            throw IgnoredRequestException("Played the current queue")
+        }
+        val items = searchSongs(query).map { it.toMediaItem() }
+        if (items.isEmpty()) {
+            throw IgnoredRequestException("No songs found")
+        }
+        val added = service.addControllerQueue(context.getString(R.string.android_auto), items.map { it.metadata }, 0)
+        return MediaItemsWithStartPosition(added?.toMediaItems() ?: items, 0, startPositionMs)
+    }
+
+    /** Songs whose title or artist matches [query], as the search of media controllers shows. */
+    private suspend fun searchSongs(query: String): List<Song> = combine(
+        database.searchSongs(query),
+        database.searchArtistSongs(query),
+    ) { songs, artistSongs ->
+        (songs + artistSongs).distinctBy { it.id }
+    }.first()
+
+    private class IgnoredRequestException(message: String) : Exception(message)
 
     override fun onSearch(
         session: MediaLibrarySession,
@@ -404,14 +447,7 @@ class MediaLibrarySessionCallback @Inject constructor(
             }
 
             try {
-                var results = combine(
-                    database.searchSongs(query),
-                    database.searchArtistSongs(query),
-                ) { songs, artistSongs ->
-                    (songs + artistSongs).distinctBy { it.id }
-                }
-
-                val items = results.first()
+                val items = searchSongs(query)
                     .map {
                         it.toMediaItem(
                             path = "${MusicService.SEARCH}/$query",

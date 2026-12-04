@@ -19,6 +19,7 @@ import android.media.audiofx.AudioEffect
 import android.net.ConnectivityManager
 import android.os.Binder
 import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.widget.Toast
 import androidx.core.content.getSystemService
@@ -33,7 +34,6 @@ import androidx.media3.common.Player
 import androidx.media3.common.Player.EVENT_MEDIA_ITEM_TRANSITION
 import androidx.media3.common.Player.EVENT_POSITION_DISCONTINUITY
 import androidx.media3.common.Player.EVENT_TIMELINE_CHANGED
-import androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
 import androidx.media3.common.Player.MEDIA_ITEM_TRANSITION_REASON_SEEK
 import androidx.media3.common.Player.REPEAT_MODE_ALL
 import androidx.media3.common.Player.REPEAT_MODE_OFF
@@ -77,6 +77,7 @@ import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.WatchEndpoint
 import dagger.hilt.android.AndroidEntryPoint
 import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
+import io.github.yuuichi_s.astertune.BuildConfig
 import io.github.yuuichi_s.astertune.MainActivity
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.constants.AudioDecoderKey
@@ -122,12 +123,17 @@ import io.github.yuuichi_s.astertune.extensions.collectLatest
 import io.github.yuuichi_s.astertune.extensions.currentMetadata
 import io.github.yuuichi_s.astertune.extensions.findNextMediaItemById
 import io.github.yuuichi_s.astertune.extensions.metadata
+import io.github.yuuichi_s.astertune.extensions.queueEntry
 import io.github.yuuichi_s.astertune.extensions.setOffloadEnabled
+import io.github.yuuichi_s.astertune.extensions.toMediaItem
+import io.github.yuuichi_s.astertune.extensions.togglePlayPause
 import io.github.yuuichi_s.astertune.lyrics.LyricsFetchRole
 import io.github.yuuichi_s.astertune.lyrics.LyricsHelper
 import io.github.yuuichi_s.astertune.models.HybridCacheDataSinkFactory
 import io.github.yuuichi_s.astertune.models.MediaMetadata
-import io.github.yuuichi_s.astertune.models.MultiQueueObject
+import io.github.yuuichi_s.astertune.models.QueueEntry
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
+import io.github.yuuichi_s.astertune.models.QueueState
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.playback.audio.LoudnessMeasurement
 import io.github.yuuichi_s.astertune.playback.audio.LoudnessTracker
@@ -146,18 +152,23 @@ import io.github.yuuichi_s.astertune.utils.playerCoroutine
 import io.github.yuuichi_s.astertune.utils.reportException
 import io.github.yuuichi_s.lastfm.ScrobbleRules
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.completeWith
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -168,6 +179,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.guava.asListenableFuture
+import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -225,8 +238,70 @@ class MusicService : MediaLibraryService(),
     private val binder = MusicBinder()
     private lateinit var connectivityManager: ConnectivityManager
 
-    val qbInit = MutableStateFlow(false)
-    var queueBoard = MutableStateFlow(QueueBoard(this, maxQueues = 1))
+    private val queueHost = object : QueueControllerHost {
+        override val mediaItemCount get() = player.mediaItemCount
+        override val currentMediaItemIndex get() = player.currentMediaItemIndex
+        override fun getMediaItemIdAt(index: Int) = player.getMediaItemAt(index).mediaId
+        override val currentSongId get() = player.currentMetadata?.id
+        override fun getQueueEntryAt(index: Int) = player.getMediaItemAt(index).queueEntry
+
+        override fun setMediaItems(entries: List<QueueEntry>) =
+            player.setMediaItems(entries.map { it.toMediaItem() })
+
+        override fun setMediaItems(entries: List<QueueEntry>, startIndex: Int, startPositionMs: Long) =
+            player.setMediaItems(entries.map { it.toMediaItem() }, startIndex, startPositionMs)
+
+        override fun addMediaItems(entries: List<QueueEntry>) =
+            player.addMediaItems(entries.map { it.toMediaItem() })
+
+        override fun addMediaItems(index: Int, entries: List<QueueEntry>) =
+            player.addMediaItems(index, entries.map { it.toMediaItem() })
+
+        override fun moveMediaItem(currentIndex: Int, newIndex: Int) =
+            player.moveMediaItem(currentIndex, newIndex)
+
+        override fun removeMediaItems(fromIndex: Int, toIndex: Int) =
+            player.removeMediaItems(fromIndex, toIndex)
+
+        override fun replaceMediaItems(fromIndex: Int, toIndex: Int, entries: List<QueueEntry>) =
+            player.replaceMediaItems(fromIndex, toIndex, entries.map { it.toMediaItem() })
+
+        override fun clearMediaItems() = player.clearMediaItems()
+        override fun persistQueues() = dataStore.get(PersistentQueueKey, true)
+
+        override fun savePlayerDismissed(dismissed: Boolean) {
+            runBlocking {
+                dataStore.edit { it[PlayerDismissedKey] = dismissed }
+            }
+        }
+
+        override val database get() = this@MusicService.database
+    }
+
+    private val mutableQueueState = MutableStateFlow(QueueState())
+
+    /** Copy of the open queues for reading from any thread. Changes go through this service. */
+    val queueState: StateFlow<QueueState> = mutableQueueState
+
+    // Main thread only. queueState is not updated until a command ends, so these read the controller.
+    private val queuesAttached get() = queueController.queueState.attachment == QueueState.Attachment.ATTACHED
+    private val queueDismissed get() = queueController.queueState.attachment == QueueState.Attachment.DISMISSED
+
+    private val queueController = QueueController(
+        host = queueHost,
+        maxQueues = 1,
+        state = mutableQueueState,
+        onStateChanged = ::onQueueStateChanged,
+        reportOffMainThread = { message ->
+            Log.w(TAG, "Queue command off the main thread: $message")
+            scope.launch {
+                Toast.makeText(this@MusicService, "Queue command off the main thread: $message", Toast.LENGTH_LONG).show()
+            }
+        },
+        checkPlayer = { checkQueuePlayerMismatch(player) },
+        onClosing = ::stopQueueWork,
+        onClosed = { playerClosed.tryEmit(Unit) },
+    )
     var queuePlaylistId: String? = null
 
     @Inject
@@ -243,6 +318,7 @@ class MusicService : MediaLibraryService(),
     lateinit var downloadCache: SimpleCache
 
     lateinit var player: ExoPlayer
+    private lateinit var sessionPlayer: SessionPlayer
     private lateinit var mediaSession: MediaLibrarySession
 
     // Player components
@@ -292,7 +368,7 @@ class MusicService : MediaLibraryService(),
     )
 
     private var localPlaybackSequence = 0
-    private var lastPlaybackState = Player.STATE_IDLE
+    private var lastPlaybackState = STATE_IDLE
 
     private lateinit var playbackStatsListener: PlaybackStatsListener
 
@@ -400,7 +476,11 @@ class MusicService : MediaLibraryService(),
 
                 // misc
                 setOffloadEnabled(dataStore.get(AudioOffloadKey, false))
+
+                // The session follows the shuffle order for next and previous while the queue is shuffled.
+                setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(0))
             }
+        sessionPlayer = SessionPlayer(player, sessionQueueRequests)
 
         mediaLibrarySessionCallback.apply {
             service = this@MusicService
@@ -409,7 +489,11 @@ class MusicService : MediaLibraryService(),
             toggleLibrary = ::toggleLibrary
         }
 
-        mediaSession = MediaLibrarySession.Builder(this, player, mediaLibrarySessionCallback)
+        mediaSession = MediaLibrarySession.Builder(
+            this,
+            sessionPlayer,
+            mediaLibrarySessionCallback
+        )
             .setSessionActivity(
                 PendingIntent.getActivity(
                     this,
@@ -449,14 +533,14 @@ class MusicService : MediaLibraryService(),
                 }
         )
 
-        queueDismissed = dataStore.get(PlayerDismissedKey, false)
+        if (dataStore.get(PlayerDismissedKey, false)) {
+            queueController.execute(QueueCommand.RestoreClosed)
+        }
 
         // lateinit tasks
         offloadScope.launch {
             if (SERVICE_DEBUG) Log.i(TAG, "Launching MusicService offloadScope tasks")
-            if (!qbInit.value) {
-                initQueue()
-            }
+            initQueue()
 
             combine(playerVolume, normalizeFactor, sleepTimer.fadeFactor) { playerVolume, normalizeFactor, fadeFactor ->
                 playerVolume * normalizeFactor * fadeFactor
@@ -624,8 +708,11 @@ class MusicService : MediaLibraryService(),
      *     localized default queue title
      * @param appendLater Optional loader invoked on [Dispatchers.IO] after the initial queue loads.
      *     Songs with IDs from the initial queue or already present at append time are skipped.
-     *     A newer [playQueue] call or dismissal invalidates the result. The target queue must
-     *     still be current when the result is applied. If the loader throws, no songs are appended.
+     *     If the loader throws, no songs are appended.
+     *
+     * The results, including the songs from [appendLater], apply only as
+     * [QueueReducer.appliesLoadResult] allows. Before the queues are first loaded, this waits
+     * for them as [runWhenQueuesLoaded] does. Can be called from any thread.
     */
     fun playQueue(
         queue: Queue,
@@ -636,56 +723,52 @@ class MusicService : MediaLibraryService(),
         title: String? = null,
         appendLater: (suspend () -> List<MediaMetadata>)? = null
     ) {
-        val requestId = playQueueRequestId.incrementAndGet()
-        if (!qbInit.value) {
-            // Runs on the calling thread: when that is the main thread, initQueue() replaces the
-            // board in place instead of dispatching to the blocked main looper.
-            runBlocking {
-                initQueue()
-            }
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            scope.launch { playQueue(queue, playWhenReady, shouldResume, replace, isRadio, title, appendLater) }
+            return
         }
+        runWhenQueuesLoaded { startQueueLoad(queue, playWhenReady, shouldResume, replace, isRadio, title, appendLater) }
+    }
+
+    // Main thread only.
+    private fun startQueueLoad(
+        queue: Queue,
+        playWhenReady: Boolean,
+        shouldResume: Boolean,
+        replace: Boolean,
+        isRadio: Boolean,
+        title: String?,
+        appendLater: (suspend () -> List<MediaMetadata>)?,
+    ) {
+        val loadId = startLoad(queueId = null)
 
         var queueTitle = title
         queuePlaylistId = queue.playlistId
-        var q: MultiQueueObject? = null
         val preloadItem = queue.preloadItem
-        val dismissCountAtRequest = dismissCount
         queueLoadJob = queueLoadScope.launch {
-            // A stale request must leave the newer request's loader running.
-            if (playQueueRequestId.get() == requestId) {
-                appendLaterJob?.cancel()
-                appendLaterJob = null
-            }
             if (SERVICE_DEBUG) Log.d(TAG, "playQueue: Resolving additional queue data...")
-            fun dismissedSinceRequest() = dismissCount != dismissCountAtRequest
             try {
                 if (preloadItem != null) {
-                    if (dismissedSinceRequest()) {
-                        return@launch
-                    }
-                    q = queueBoard.value.addQueue(
-                        queueTitle ?: "Radio\u2060temp",
-                        listOf(preloadItem),
-                        shuffled = queue.startShuffled,
-                        replace = replace,
-                        continuationEndpoint = null // fulfilled later on after initial status
+                    val preloaded = queueController.execute(
+                        QueueCommand.PlayQueue(
+                            loadId,
+                            queueTitle ?: "Radio\u2060temp",
+                            listOf(preloadItem),
+                            shuffled = queue.startShuffled,
+                            replace = replace,
+                            startIndex = 0,
+                            continuationEndpoint = null,
+                            start = QueueCommand.Start.SAVED_POSITION,
+                        )
                     )
-                    queueBoard.value.setCurrQueue(q, true)
+                    if (!preloaded.applied) return@launch
                 }
 
                 val initialStatus = withContext(Dispatchers.IO) { queue.getInitialStatus() }
-                // Rebind after a possible board replacement
-                q = q?.let { added -> queueBoard.value.masterQueues.firstOrNull { it.id == added.id } }
                 // do not find a title if an override is provided
                 if ((title == null) && initialStatus.title != null) {
                     queueTitle = initialStatus.title
-
-                    if (preloadItem != null && q != null) {
-                        queueBoard.value.renameQueue(q!!, queueTitle)
-                    }
                 }
-
-                if (dismissedSinceRequest() && q == null) return@launch
 
                 val items = ArrayList<MediaMetadata>()
                 if (SERVICE_DEBUG) Log.d(TAG, "playQueue: Queue initial status item count: ${initialStatus.items.size}")
@@ -696,39 +779,35 @@ class MusicService : MediaLibraryService(),
                     } else {
                         items.addAll(initialStatus.items)
                     }
-                    val q = queueBoard.value.addQueue(
+                }
+                val result = queueController.execute(
+                    QueueCommand.PlayQueue(
+                        loadId,
                         queueTitle ?: getString(R.string.queue),
                         items,
                         shuffled = queue.startShuffled,
-                        startIndex = if (initialStatus.mediaItemIndex > 0) initialStatus.mediaItemIndex else 0,
                         replace = replace || preloadItem != null,
-                        continuationEndpoint = if (isRadio) items.takeLast(4).shuffled().first().id else null // yq?.getContinuationEndpoint()
+                        startIndex = if (initialStatus.mediaItemIndex > 0) initialStatus.mediaItemIndex else 0,
+                        continuationEndpoint = if (isRadio && items.isNotEmpty()) {
+                            items.takeLast(4).shuffled().first().id
+                        } else {
+                            null
+                        },
+                        start = if (shouldResume) QueueCommand.Start.SAVED_POSITION else QueueCommand.Start.BEGINNING,
                     )
-                    // After dismissal, reload only if this queue was selected again
-                    if (!dismissedSinceRequest() ||
-                        (!queueDismissed && queueBoard.value.getCurrentQueue()?.id == q?.id)
-                    ) {
-                        queueBoard.value.setCurrQueue(q, shouldResume)
-                    }
-                    if (appendLater != null &&
-                        q != null &&
-                        !dismissedSinceRequest() &&
-                        playQueueRequestId.get() == requestId
-                    ) {
-                        appendLaterJob = launchAppendLater(
-                            requestId,
-                            dismissCountAtRequest,
-                            q.id,
-                            q.queue.mapTo(HashSet()) { it.id },
-                            appendLater
-                        )
-                    }
+                )
+                if (!result.applied) return@launch
+                val added = result.queue
+                if (appendLater != null && added != null) {
+                    appendLaterJob = launchAppendLater(
+                        loadId,
+                        added.entries.mapTo(HashSet()) { it.song.id },
+                        appendLater
+                    )
                 }
 
-                if (!dismissedSinceRequest()) {
-                    player.prepare()
-                    player.playWhenReady = playWhenReady
-                }
+                player.prepare()
+                player.playWhenReady = playWhenReady
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -742,16 +821,12 @@ class MusicService : MediaLibraryService(),
     }
 
     /**
-     * Fetches and appends songs as described in [playQueue].
-     *
-     * Checks whether the result still applies and appends it on the main thread without
-     * suspending between those steps. [initialIds] prevents songs from the initial queue
-     * from being added back if removed during the fetch.
+     * Fetches songs and appends them as a result of the load [loadId], as described in
+     * [playQueue]. [initialIds] prevents songs from the initial queue from being added back if
+     * removed during the fetch.
      */
     private fun launchAppendLater(
-        requestId: Int,
-        dismissCountAtRequest: Int,
-        queueId: Long,
+        loadId: Long,
         initialIds: Set<String>,
         fetch: suspend () -> List<MediaMetadata>,
     ): Job = queueLoadScope.launch {
@@ -763,27 +838,28 @@ class MusicService : MediaLibraryService(),
             reportException(e)
             return@launch
         }
-        val current = queueBoard.value.getCurrentQueue()
 
-        if (playQueueRequestId.get() != requestId) return@launch
-        if (dismissCount != dismissCountAtRequest || queueDismissed) return@launch
-        if (current == null || current.id != queueId) return@launch
-
-        val knownIds = HashSet(initialIds)
-        current.queue.forEach { knownIds.add(it.id) }
-        val newSongs = songs.filter { knownIds.add(it.id) }
-        if (newSongs.isNotEmpty()) {
-            val endedWithPlayRequested =
-                player.playbackState == Player.STATE_ENDED && player.playWhenReady
-            val countBefore = player.mediaItemCount
-            queueBoard.value.addSongsToQueue(current, Int.MAX_VALUE, newSongs)
-            // Songs added after the end do not restart playback by themselves.
-            if (endedWithPlayRequested && player.mediaItemCount > countBefore &&
-                player.playbackState == Player.STATE_ENDED
-            ) {
-                player.seekTo(countBefore, 0L)
-            }
+        val endedWithPlayRequested =
+            player.playbackState == Player.STATE_ENDED && player.playWhenReady
+        val countBefore = player.mediaItemCount
+        val appended = queueController.execute(QueueCommand.AppendSongs(loadId, songs, initialIds))
+        // Songs added after the end do not restart playback by themselves.
+        if (appended && endedWithPlayRequested && player.mediaItemCount > countBefore &&
+            player.playbackState == Player.STATE_ENDED
+        ) {
+            player.seekTo(countBefore, 0L)
         }
+    }
+
+    /**
+     * Starts a load as [QueueCommand.StartLoad] does and returns its ID. Also stops fetching
+     * songs to append for the previous load.
+     * Main thread only.
+     */
+    private fun startLoad(queueId: Long?): Long {
+        appendLaterJob?.cancel()
+        appendLaterJob = null
+        return queueController.execute(QueueCommand.StartLoad(queueId))
     }
 
     /**
@@ -791,48 +867,41 @@ class MusicService : MediaLibraryService(),
      *
      * @return a deferred result indicating whether playback in a new queue was requested
      */
-    fun enqueueNext(items: List<MediaItem>) = enqueue(items) { queue, songs ->
-        queueBoard.value.addSongsToQueue(queue, player.currentMediaItemIndex + 1, songs)
-    }
+    fun enqueueNext(items: List<MediaItem>) = enqueue(items) { player.currentMediaItemIndex + 1 }
 
     /**
      * Adds items to the end of the queue, or requests a new queue if none is open.
      *
      * @return a deferred result indicating whether playback in a new queue was requested
      */
-    fun enqueueEnd(items: List<MediaItem>) = enqueue(items) { queue, songs ->
-        queueBoard.value.addSongsToQueue(queue, Int.MAX_VALUE, songs)
-    }
+    fun enqueueEnd(items: List<MediaItem>) = enqueue(items) { Int.MAX_VALUE }
 
     /**
-     * Adds [items] with [add] to the current queue, or requests a new queue if none is open.
+     * Adds [items] to the current queue at [index], or requests a new queue if none is open.
      *
      * @return a deferred result indicating whether playback in a new queue was requested
      */
     private fun enqueue(
         items: List<MediaItem>,
-        add: (MultiQueueObject, List<MediaMetadata>) -> Unit,
+        index: () -> Int,
     ): Deferred<Boolean> = scope.async {
-        if (!qbInit.value) {
+        if (!queuesAttached) {
             queueLoadJob?.join()
         }
-        // Use the queue loaded while waiting, but not a dismissed queue retained in memory.
-        val queue = if (qbInit.value) queueBoard.value.getCurrentQueue() else null
         val songs = items.mapNotNull { it.metadata }
-        if (queue != null) {
-            add(queue, songs)
-            false
-        } else if (items.isNotEmpty()) {
+        // Use the queue loaded while waiting, but not a dismissed queue retained in memory.
+        val added = queuesAttached &&
+                queueController.execute(QueueCommand.AddToCurrentQueue(index(), songs))
+        val playInNewQueue = !added && items.isNotEmpty()
+        if (playInNewQueue) {
             playQueue(
                 ListQueue(
                     title = items.first().mediaMetadata.title.toString(),
                     items = songs
                 )
             )
-            true
-        } else {
-            false
         }
+        playInNewQueue
     }.also { result ->
         // Callers that do not await the result would not see a failure otherwise.
         result.invokeOnCompletion { cause ->
@@ -840,55 +909,278 @@ class MusicService : MediaLibraryService(),
         }
     }
 
-    fun triggerShuffle() {
-        val oldIndex = player.currentMediaItemIndex
-        queueBoard.value.setCurrQueuePosIndex(oldIndex)
-        val currentQueue = queueBoard.value.getCurrentQueue() ?: return
+    /**
+     * Adds songs to the queue named [queueName], creating it if none matches, and makes that
+     * queue current. Used by the "Add to queue" dialog. Main thread only.
+     */
+    fun addToQueueByName(queueName: String, songs: List<MediaMetadata>) =
+        queueController.execute(QueueCommand.AddToQueueByName(queueName, songs))
 
-        // shuffle and update player playlist
-        if (!currentQueue.shuffled) {
-            queueBoard.value.shuffleCurrent()
-        } else {
-            queueBoard.value.unShuffleCurrent()
+    /**
+     * Adds songs that a media controller, such as Android Auto, is about to set on the player as
+     * the queue named [title], replacing the songs of a queue with that name, and moves that
+     * queue to the end of the queue list. The queue becomes current when the session sets its
+     * songs on the player. Main thread only.
+     *
+     * @param startIndex Index of the song to select
+     * @return The queue, or null if [songs] has no song
+     */
+    suspend fun addControllerQueue(title: String, songs: List<MediaMetadata?>, startIndex: Int): QueueSnapshot? =
+        whenQueuesLoaded {
+            queueController.execute(QueueCommand.AddControllerQueue(title, songs, startIndex))
+                ?.let { openQueue(it.id) }
         }
-        queueBoard.value.setCurrQueue()
 
-        updateNotification()
+    /**
+     * Applies the media session's changes to the player's songs and shuffle mode to the current
+     * queue, as the queue screen does. Other apps change the queue this way even while it is locked.
+     */
+    private val sessionQueueRequests = object : SessionPlayer.QueueRequests {
+        override val shuffled get() = queueState.value.currentQueue?.shuffled == true
+
+        override fun setShuffled(shuffled: Boolean) {
+            val q = queueController.queueState.currentQueue
+            if (q != null && q.shuffled != shuffled) {
+                triggerShuffle()
+            }
+        }
+
+        override fun selectQueueOfEntries(entryIds: List<Long>) {
+            queueController.execute(QueueCommand.SelectQueueOfEntries(entryIds))
+        }
+
+        override fun moveSong(entryId: Long, toIndex: Int) = moveCurrentQueueSong(entryId, toIndex)
+
+        override fun removeSong(entryId: Long) {
+            removeCurrentQueueSong(entryId)
+        }
+
+        override fun close() = closePlayer()
+
+        override fun addSongs(index: Int, mediaItems: List<MediaItem>): ListenableFuture<*> =
+            enqueue(mediaItems) { index }.asListenableFuture()
+
+        override fun replaceSongs(
+            entryIds: List<Long>,
+            index: Int,
+            mediaItems: List<MediaItem>,
+        ): ListenableFuture<*> = scope.future {
+            enqueue(mediaItems) { index }.await()
+            entryIds.forEach { removeCurrentQueueSong(it) }
+        }
     }
 
-    // Main thread only. Advances when initQueue() starts or deInitQueue() runs, so that an
-    // earlier initQueue() does not apply its result.
-    private var queueInitGeneration = 0
+    /** Queue to resume, with [open] indicating whether it is among the open queues. */
+    data class QueueToResume(val queue: QueueSnapshot, val open: Boolean)
+
+    /**
+     * Returns the queue that resuming playback plays, or null if there is none.
+     *
+     * @param forPlayback Whether the player plays it. If so, the open queue is also repaired.
+     */
+    suspend fun queueToResume(forPlayback: Boolean): QueueToResume? {
+        val stored = if (withContext(Dispatchers.IO) { dataStore.get(PersistentQueueKey, true) }) {
+            database.getResumptionQueue() ?: return null
+        } else {
+            null
+        }
+        val open = withContext(Dispatchers.Main) {
+            whenQueuesLoaded {
+                val queueId = stored?.id ?: queueController.queueState.currentQueueId
+                when {
+                    queueId == null -> null
+                    forPlayback -> queueController.execute(QueueCommand.RepairPosition(queueId))
+                    else -> queueController.queue(queueId)?.let { QueueReducer.repairPosition(it) }
+                }
+            }
+        }
+        return open?.let { QueueToResume(it, open = true) }
+            ?: stored?.let { QueueToResume(QueueReducer.repairPosition(it), open = false) }
+    }
+
+    /**
+     * Plays the current queue from its selected song, loading it into an empty player first.
+     * Does nothing while the player is closed. Main thread only.
+     */
+    suspend fun playCurrentQueue(): Unit = whenQueuesLoaded {
+        if (queueDismissed) return@whenQueuesLoaded
+        loadCurrentQueueIfPlayerEmpty()
+        if (player.currentMediaItem == null) return@whenQueuesLoaded
+        when (player.playbackState) {
+            STATE_IDLE -> player.prepare()
+            Player.STATE_ENDED -> player.seekTo(0L)
+        }
+        player.playWhenReady = true
+    }
+
+    /** Returns the open queue with [queueId], or null if none is open. Main thread only. */
+    private fun openQueue(queueId: Long) = queueController.queue(queueId)
+
+    /**
+     * Deletes the queue with [queueId] as [QueueCommand.DeleteQueue] does.
+     * Main thread only.
+     *
+     * @return Whether the player was closed
+     */
+    fun deleteQueue(queueId: Long): Boolean =
+        queueController.execute(
+            QueueCommand.DeleteQueue(queueId, closingState(), QueueCommand.Start.SAVED_POSITION)
+        )
+
+    /**
+     * Moves a queue in the queue list. The current queue stays current.
+     * Main thread only.
+     */
+    fun moveQueue(fromIndex: Int, toIndex: Int) =
+        queueController.execute(QueueCommand.MoveQueue(fromIndex, toIndex))
+
+    /**
+     * Makes the queue with [queueId] current and plays it from its selected song. Does nothing
+     * if the queue is not open.
+     * Main thread only.
+     */
+    fun playQueueFromList(queueId: Long) {
+        if (!queueController.execute(QueueCommand.LoadQueue(queueId, QueueCommand.Start.SAVED_POSITION))) {
+            return
+        }
+
+        startPlayback()
+    }
+
+    /** Starts playback, also when the player has stopped after an error. Main thread only. */
+    private fun startPlayback() {
+        player.prepare()
+        player.playWhenReady = true
+    }
+
+    /**
+     * Selects the song at [index] of the queue with [queueId], makes the queue current, and plays it.
+     * Keeps the playback position if the player already holds the same song. Otherwise starts
+     * from the beginning. If the queue is not open, only starts playback.
+     * Main thread only.
+     *
+     * @param index Song index in playback order
+     */
+    fun playQueueSong(queueId: Long, index: Int) {
+        queueController.execute(QueueCommand.SelectSong(queueId, index, QueueCommand.Start.BEGINNING))
+        startPlayback()
+    }
+
+    /**
+     * Plays the player's item for the queue entry [entryId] from the beginning, or toggles
+     * play/pause if it is the item at [currentIndex].
+     * Main thread only.
+     *
+     * @param currentIndex Index of the current item in playback order
+     * @return Whether the player moved to that item
+     */
+    fun playCurrentQueueEntry(entryId: Long, currentIndex: Int): Boolean {
+        val playerIndex = playerIndexOfEntry(entryId) ?: return false
+        if (playerIndex == currentIndex) {
+            player.togglePlayPause()
+            return false
+        }
+        player.seekToDefaultPosition(playerIndex)
+        startPlayback()
+        return true
+    }
+
+    /**
+     * Renames the queue with [queueId] and saves it. Does nothing if the queue is not open.
+     * Main thread only.
+     */
+    fun renameQueue(queueId: Long, name: String) =
+        queueController.execute(QueueCommand.RenameQueue(queueId, name))
+
+    /**
+     * Shuffles or un-shuffles the current queue, keeping the player's current song, and loads
+     * it into the player. Does nothing if there is no current queue. Main thread only.
+     */
+    fun triggerShuffle() {
+        if (queueController.execute(QueueCommand.ToggleShuffle(player.currentMediaItemIndex))) {
+            updateNotification()
+        }
+    }
+
+    private fun onQueueStateChanged() {
+        if (::sessionPlayer.isInitialized) {
+            sessionPlayer.onQueueChanged()
+        }
+    }
 
     // Main thread only.
-    private var queueDismissed = false
+    // Operations waiting for the queues to be first loaded, or null once they have run.
+    private var waitingForQueues: MutableList<() -> Unit>? = mutableListOf()
+
+    /**
+     * Runs [block] now if the queues have been loaded. Otherwise runs it once they are, after the
+     * operations that were waiting before it. Main thread only.
+     */
+    private fun runWhenQueuesLoaded(block: () -> Unit) {
+        val waiting = waitingForQueues
+        if (waiting == null) block() else waiting.add(block)
+    }
+
+    /** Runs [block] as [runWhenQueuesLoaded] does and returns its result. Main thread only. */
+    private suspend fun <T> whenQueuesLoaded(block: () -> T): T {
+        if (waitingForQueues == null) return block()
+        val result = CompletableDeferred<T>()
+        runWhenQueuesLoaded { result.completeWith(runCatching(block)) }
+        return result.await()
+    }
+
+    // Main thread only. True while loadCurrentQueueIntoEmptyPlayer() loads the queue. Song
+    // transitions meanwhile leave the auto load check to the start of playback.
+    private var loadingIntoEmptyPlayer = false
+
+    // Main thread only. ID of the queue loaded by loadCurrentQueueIntoEmptyPlayer(), kept until
+    // playback starts. While set, song transitions from seeking leave the auto load check to the
+    // start of playback, because songs fetched for an unprepared player are discarded.
+    private var autoLoadWaitQueueId: Long? = null
 
     // Latest playQueue job
     @Volatile
     private var queueLoadJob: Job? = null
-    private val playQueueRequestId = java.util.concurrent.atomic.AtomicInteger()
 
     // Main thread only.
     private var appendLaterJob: Job? = null
-
-    // deInitQueue() call count.
-    // Written on the main thread. Read by playQueue() from any thread.
-    @Volatile
-    private var dismissCount = 0
 
     /**
      * Reloads the queue list up to the configured limit.
      * Uses stored queues when persistence is enabled, otherwise in-memory queues.
      * Updates the player when songs have been removed from its active queue.
+     * A current queue that lost all its songs is replaced by the queue above it, or the player
+     * is closed if there is none.
      * A dismissed player stays hidden unless its playlist matches an open queue.
+     * When calls overlap, only the result of the last one started applies. When that call ends,
+     * the operations waiting for the queues to be first loaded run.
+     *
+     * @param loadIntoPlayer Whether to load the current queue into an empty player that is not
+     *     dismissed, without starting playback. Otherwise an empty player stays empty.
      */
-    suspend fun initQueue() {
+    suspend fun initQueue(loadIntoPlayer: Boolean = true) {
         if (SERVICE_DEBUG) Log.i(TAG, "+initQueue()")
-        val generation = withContext(Dispatchers.Main.immediate) { ++queueInitGeneration }
+        val reloadId = withContext(Dispatchers.Main.immediate) { queueController.startReload() }
+        try {
+            reloadQueues(reloadId, loadIntoPlayer)
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                if (queueController.isLatestReload(reloadId)) {
+                    val waiting = waitingForQueues
+                    waitingForQueues = null
+                    waiting?.forEach { it() }
+                }
+            }
+        }
+    }
+
+    private suspend fun reloadQueues(reloadId: Long, loadIntoPlayer: Boolean) {
         val maxQueues = dataStore.get(MaxQueuesKey, 19)
         if (!dataStore.get(PersistentQueueKey, true)) {
             withContext(Dispatchers.Main.immediate) {
-                if (generation == queueInitGeneration) carryOverQueues(maxQueues)
+                if (reopenQueues(reloadId, maxQueues) != null && loadIntoPlayer) {
+                    loadCurrentQueueIntoEmptyPlayer()
+                }
             }
             if (SERVICE_DEBUG) Log.i(TAG, "-initQueue()")
             return
@@ -896,59 +1188,45 @@ class MusicService : MediaLibraryService(),
 
         repeat(3) { attempt ->
             val writeCount = withContext(Dispatchers.Main.immediate) {
-                if (generation != queueInitGeneration) return@withContext null
-                if (qbInit.value) {
-                    // The position of a paused song is kept only in memory until it is saved here.
-                    recordCurrentSongPosition()
-                    queueBoard.value.saveCurrentQueue()
-                }
-                QueueBoard.writeCount
+                if (!queueController.isLatestReload(reloadId)) return@withContext null
+                // The queues read below replace these, so save the player position first.
+                queueController.execute(
+                    QueueCommand.SaveBeforeReload(player.currentMediaItem?.mediaId, player.currentPosition)
+                )
+                QueueStore.writeCount
             } ?: return
 
             // Read the queues only after pending edits have reached the database.
-            queueBoard.value.flushDatabaseWrites()
-            val (readQueues, repairedIds) = database.readQueue(maxQueues)
-            val storedQueues = readQueues.toMutableList()
+            QueueStore.flush()
+            val (readQueues, repairedIds, currentQueueId, firstQueueIndex) = database.readQueue(maxQueues)
 
             // Checking and replacing run together on the main thread, where the queues are edited.
             val done = withContext(Dispatchers.Main.immediate) {
                 when {
-                    generation != queueInitGeneration -> true
                     // Edits made after persistence was turned off are not in the database.
                     !dataStore.get(PersistentQueueKey, true) -> {
-                        carryOverQueues(maxQueues)
+                        if (reopenQueues(reloadId, maxQueues) != null && loadIntoPlayer) {
+                            loadCurrentQueueIntoEmptyPlayer()
+                        }
                         true
                     }
                     // Queues edited during the read are read again.
-                    QueueBoard.writeCount != writeCount -> false
+                    QueueStore.writeCount != writeCount -> false
                     else -> {
-                        val playerIds = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
-                        val playerQueueId = queueBoard.value.getCurrentQueue()
-                            ?.takeIf { q -> !queueDismissed && q.getCurrentQueueShuffled().map { it.id } == playerIds }
-                            ?.id
-                        // Keep open queues after stored queues outside the limit.
-                        replaceQueueBoard(
-                            storedQueues,
-                            maxQueues,
-                            storedQueuesLoaded = true,
-                            minFirstQueueIndex = storedQueues.firstOrNull()?.index ?: 0,
+                        val result = queueController.execute(
+                            QueueCommand.OpenStoredQueues(
+                                reloadId,
+                                readQueues,
+                                repairedIds,
+                                currentQueueId,
+                                firstQueueIndex,
+                                maxQueues,
+                                playerPosition(),
+                            )
                         )
-                        // Replace the in-memory queues before saving repaired indices, so
-                        // later position updates use the same song order.
-                        queueBoard.value.saveQueueSongs(repairedIds)
-                        // Refresh the player if reloading removed songs from its active queue.
-                        if (playerQueueId != null) {
-                            val current = queueBoard.value.getCurrentQueue()
-                            if (queueBoard.value.masterQueues.none { it.id == playerQueueId }) {
-                                // The active queue was not reloaded.
-                                // Select another queue or clear the player.
-                                queueBoard.value.setCurrQueue()
-                            } else if (current != null &&
-                                current.id == playerQueueId &&
-                                current.getCurrentQueueShuffled().map { it.id } != playerIds
-                            ) {
-                                queueBoard.value.setCurrQueue(current)
-                            }
+                        if (result.applied) {
+                            logOpenQueues(maxQueues)
+                            if (loadIntoPlayer) loadCurrentQueueIntoEmptyPlayer()
                         }
                         true
                     }
@@ -963,100 +1241,180 @@ class MusicService : MediaLibraryService(),
         if (SERVICE_DEBUG) Log.w(TAG, "-initQueue(): queues changed during every read, keeping current queues")
     }
 
+    /**
+     * Loads the current queue into an empty player without preparing it, so that the selected
+     * song is shown stopped at its beginning. A dismissed player stays empty.
+     * Main thread only.
+     */
+    private fun loadCurrentQueueIntoEmptyPlayer() {
+        // Player listeners run during the call, unless it is made from inside a listener.
+        loadingIntoEmptyPlayer = true
+        val queueId = try {
+            queueController.execute(QueueCommand.LoadIntoEmptyPlayer)
+        } finally {
+            loadingIntoEmptyPlayer = false
+        }
+        if (queueId != null) {
+            autoLoadWaitQueueId = queueId
+        }
+    }
+
     // Main thread only.
-    private fun carryOverQueues(maxQueues: Int) = replaceQueueBoard(
-        ArrayList(queueBoard.value.masterQueues),
-        maxQueues,
-        queueBoard.value.storedQueuesLoaded,
-        queueBoard.value.firstQueueIndex,
+    private fun reopenQueues(reloadId: Long, maxQueues: Int): Boolean? =
+        queueController.execute(QueueCommand.ReopenQueues(reloadId, maxQueues, playerPosition()))
+            ?.also { logOpenQueues(maxQueues) }
+
+    private fun logOpenQueues(maxQueues: Int) {
+        if (SERVICE_DEBUG) {
+            Log.d(TAG, "Queue with $maxQueues queue limit. Queues loaded = ${queueController.queueState.queues.size}")
+        }
+    }
+
+    // Main thread only.
+    private fun playerPosition() = QueueCommand.PlayerPosition(
+        songId = player.currentMediaItem?.mediaId,
+        positionMs = player.currentPosition,
+        index = player.currentMediaItemIndex,
     )
 
-    // Main thread only.
-    private fun replaceQueueBoard(
-        queues: MutableList<MultiQueueObject>,
-        maxQueues: Int,
-        storedQueuesLoaded: Boolean,
-        minFirstQueueIndex: Int = 0,
-    ) {
-        queueBoard.value = QueueBoard(
-            this, queueBoard.value.masterQueues, queues, maxQueues, minFirstQueueIndex, storedQueuesLoaded
+    /** Emits when the player is closed. */
+    val playerClosed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /**
+     * Closes the player and saves that it is closed.
+     * Main thread only.
+     */
+    fun closePlayer() {
+        // Save the queues while the player still holds the song and its position.
+        queueController.execute(QueueCommand.ClosePlayer(closingState()))
+    }
+
+    /**
+     * Loads the current queue into the player when the player holds no song.
+     * Main thread only.
+     */
+    private fun loadCurrentQueueIfPlayerEmpty() {
+        if (player.currentMediaItem != null) return
+        queueController.execute(QueueCommand.LoadCurrentQueue(QueueCommand.Start.SAVED_POSITION))
+    }
+
+    fun loadQueueAndTogglePlayPause() {
+        loadCurrentQueueIfPlayerEmpty()
+        player.togglePlayPause()
+    }
+
+    fun loadQueueAndSeekToNext() {
+        if (player.currentMediaItem == null) {
+            loadCurrentQueueIfPlayerEmpty()
+            player.playWhenReady = true
+        }
+        player.seekToNext()
+    }
+
+    fun loadQueueAndSeekToPrevious() {
+        loadCurrentQueueIfPlayerEmpty()
+        player.seekToPrevious()
+    }
+
+    /** Index of the player's item made from the entry [entryId], or null. Main thread only. */
+    private fun playerIndexOfEntry(entryId: Long): Int? =
+        (0 until player.mediaItemCount).firstOrNull {
+            player.getMediaItemAt(it).queueEntry?.entryId == entryId
+        }
+
+    /**
+     * Moves a song of the current queue and the player.
+     * Does nothing when the player holds no item of the entry.
+     * Main thread only.
+     *
+     * @param entryId Entry ID of the song to move
+     * @param toIndex Destination index in playback order
+     */
+    fun moveCurrentQueueSong(entryId: Long, toIndex: Int) {
+        if (playerIndexOfEntry(entryId) == null) return
+        queueController.execute(QueueCommand.MoveSong(entryId, toIndex))
+    }
+
+    enum class CurrentQueueSongRemoval {
+        /** Nothing was removed. */
+        NOT_REMOVED,
+
+        /** The song was removed from the current queue and the player. */
+        REMOVED,
+
+        /** The song was the last one, so its queue was removed and another queue became current. */
+        QUEUE_REMOVED,
+
+        /** The song was the last one, so its queue was removed and the player was closed. */
+        PLAYER_CLOSED,
+    }
+
+    /**
+     * Removes a song of the current queue and the player.
+     * Does nothing when the player holds no item of the entry.
+     * Removing the last song deletes the queue as [deleteQueue] does.
+     * Main thread only.
+     *
+     * @param entryId Entry ID of the song to remove
+     */
+    fun removeCurrentQueueSong(entryId: Long): CurrentQueueSongRemoval {
+        val closing = closingState()
+        val command = QueueCommand.RemoveSong(
+            entryId,
+            playerIndexOfEntry(entryId) != null,
+            closing,
+            QueueCommand.Start.SAVED_POSITION
         )
-        val playerHoldsOpenQueue = queueDismissed && queueBoard.value.selectQueueInPlayer()
-        recordCurrentSongPosition()
-        if (SERVICE_DEBUG) Log.d(TAG, "Queue with $maxQueues queue limit. Queues loaded = ${queueBoard.value.masterQueues.size}")
-        if (queueDismissed) {
-            if (!playerHoldsOpenQueue) return
-            setQueueDismissed(false)
-        }
-        qbInit.value = true
-    }
 
-    /**
-     * Clears the player's dismissed state.
-     * Main thread only.
-     */
-    fun onQueueLoaded() {
-        if (!queueDismissed) return
-        setQueueDismissed(false)
-        qbInit.value = true
-    }
-
-    /**
-     * Marks queues uninitialized and saves the player's dismissed state.
-     * The caller clears the player.
-     * Main thread only.
-     */
-    fun dismissQueue() {
-        deInitQueue()
-        setQueueDismissed(true)
-    }
-
-    // Main thread only.
-    private fun setQueueDismissed(dismissed: Boolean) {
-        queueDismissed = dismissed
-        runBlocking(Dispatchers.IO) {
-            dataStore.edit { it[PlayerDismissedKey] = dismissed }
+        return when (queueController.execute(command)) {
+            QueueCommand.SongRemoval.NOT_REMOVED -> CurrentQueueSongRemoval.NOT_REMOVED
+            QueueCommand.SongRemoval.QUEUE_REMOVED -> CurrentQueueSongRemoval.QUEUE_REMOVED
+            QueueCommand.SongRemoval.CLOSE_PLAYER -> CurrentQueueSongRemoval.PLAYER_CLOSED
+            QueueCommand.SongRemoval.REMOVED -> CurrentQueueSongRemoval.REMOVED
         }
     }
 
     /**
-     * Saves open queue metadata when initialized and persistence is enabled,
-     * then marks the queues uninitialized.
+     * Records the player position and saves open queue metadata when initialized and
+     * persistence is enabled, then marks the queues unloaded unless the player is closed.
+     * Results of reloads in progress no longer apply.
+     * Waits for every requested save to finish, since the service ends next.
      * Retains in-memory queues and the player's playlist. Must be called on the main thread.
      *
-     * Use [dismissQueue] to persist a user dismissal.
+     * Use [closePlayer] to persist a user dismissal.
      */
     fun deInitQueue() {
         if (SERVICE_DEBUG) Log.i(TAG, "+deInitQueue()")
-        queueInitGeneration++
-        dismissCount++
-        queueLoadJob = null
-        appendLaterJob?.cancel()
-        appendLaterJob = null
-        recordCurrentSongPosition()
-        // An uninitialized board may not contain the stored queues, so do not save it.
-        if (qbInit.value && dataStore.get(PersistentQueueKey, true)) {
-            queueBoard.value.saveAllQueues()
-            runBlocking {
-                queueBoard.value.flushDatabaseWrites()
-            }
+        val closing = closingState()
+        stopQueueWork()
+        queueController.execute(QueueCommand.Unload(closing))
+        runBlocking {
+            QueueStore.flush()
         }
-        qbInit.value = false
-        queueDismissed = true
         if (SERVICE_DEBUG) Log.i(TAG, "-deInitQueue()")
     }
 
     /**
-     * Stores the player position as the resume position of the current queue, if the player
-     * holds that queue's selected song.
+     * Stops pending queue loads and appends.
+     * Main thread only.
      */
-    private fun recordCurrentSongPosition() {
-        val q = queueBoard.value.getCurrentQueue() ?: return
-        val songId = player.currentMediaItem?.mediaId ?: return
-        if (q.queue.getOrNull(q.queuePos)?.id == songId) {
-            q.lastSongPos = player.currentPosition
-        }
+    private fun stopQueueWork() {
+        queueLoadJob = null
+        appendLaterJob?.cancel()
+        appendLaterJob = null
+        autoLoadWaitQueueId = null
     }
+
+    /**
+     * What to save if a command closes the player. An uninitialized board may not contain the
+     * stored queues, so it is not saved.
+     * Main thread only.
+     */
+    private fun closingState() = QueueCommand.Closing(
+        songId = player.currentMediaItem?.mediaId,
+        positionMs = player.currentPosition,
+        saveQueues = queuesAttached,
+    )
 
 
 // Audio playback
@@ -1122,8 +1480,8 @@ class MusicService : MediaLibraryService(),
             val mediaId = dataSpec.key ?: error("No media id")
             if (SERVICE_DEBUG) Log.d(TAG, "PLAYING: song id = $mediaId")
 
-            var song = queueBoard.value.getCurrentQueue()?.findSong(dataSpec.key ?: "")
-            if (song == null) { // in the case of resumption, queueBoard may not be ready yet
+            var song = queueState.value.currentQueue?.findSong(dataSpec.key ?: "")
+            if (song == null) { // in the case of resumption, the queues may not be loaded yet
                 song = runBlocking { database.song(dataSpec.key).first()?.toMediaMetadata() }
             }
             // local song
@@ -1245,7 +1603,7 @@ class MusicService : MediaLibraryService(),
                     pcmEncodingRestrictionLifted: Boolean,
                     enableFloatOutput: Boolean,
                     enableAudioTrackPlaybackParams: Boolean
-                ): AudioSink? {
+                ): AudioSink {
                     return DefaultAudioSink.Builder(this@MusicService)
                         .setPcmEncodingRestrictionLifted(pcmEncodingRestrictionLifted)
                         .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
@@ -1299,7 +1657,7 @@ class MusicService : MediaLibraryService(),
                     pcmEncodingRestrictionLifted: Boolean,
                     enableFloatOutput: Boolean,
                     enableAudioTrackPlaybackParams: Boolean
-                ): AudioSink? {
+                ): AudioSink {
                     return DefaultAudioSink.Builder(this@MusicService)
                         .setPcmEncodingRestrictionLifted(pcmEncodingRestrictionLifted)
                         .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
@@ -1352,12 +1710,13 @@ class MusicService : MediaLibraryService(),
 // Misc
 
     fun updateNotification() {
+        val shuffled = queueController.queueState.currentQueue?.shuffled == true
         mediaSession.setCustomLayout(
             listOf(
                 CommandButton.Builder(ICON_UNDEFINED)
-                    .setDisplayName(getString(if (queueBoard.value.getCurrentQueue()?.shuffled == true) R.string.action_shuffle_off else R.string.action_shuffle_on))
+                    .setDisplayName(getString(if (shuffled) R.string.action_shuffle_off else R.string.action_shuffle_on))
                     .setSessionCommand(CommandToggleShuffle)
-                    .setCustomIconResId(if (player.shuffleModeEnabled) R.drawable.shuffle_on else R.drawable.shuffle_off)
+                    .setCustomIconResId(if (shuffled) R.drawable.shuffle_on else R.drawable.shuffle_off)
                     .build(),
                 CommandButton.Builder(ICON_UNDEFINED)
                     .setDisplayName(
@@ -1508,7 +1867,15 @@ class MusicService : MediaLibraryService(),
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         if (!isPlaying) {
-            recordCurrentSongPosition()
+            queueController.execute(
+                QueueCommand.PlaybackStopped(player.currentMediaItem?.mediaId, player.currentPosition)
+            )
+        } else {
+            val waitQueueId = autoLoadWaitQueueId
+            autoLoadWaitQueueId = null
+            if (waitQueueId != null && queueController.queueState.currentQueueId == waitQueueId) {
+                autoLoadMore()
+            }
         }
         super.onIsPlayingChanged(isPlaying)
     }
@@ -1522,13 +1889,17 @@ class MusicService : MediaLibraryService(),
         }
 
         updateLyricsFetchTargets()
-        // End the dismissed state only when the player's playlist matches an open queue.
-        if (queueDismissed && mediaItem != null) {
-            val playerHoldsOpenQueue = queueBoard.value.selectQueueInPlayer()
-            if (playerHoldsOpenQueue) {
-                onQueueLoaded()
-            }
-        }
+        val transition = queueController.execute(
+            QueueCommand.SongTransition(
+                entryId = mediaItem?.queueEntry?.entryId,
+                hasSong = mediaItem != null,
+                playerIndex = player.currentMediaItemIndex,
+                playerSongCount = player.mediaItemCount,
+                reason = reason,
+                repeatMode = player.repeatMode,
+                closed = queueDismissed,
+            )
+        )
         // A song that got playing again starts with a full budget next time it comes round.
         mediaItem?.mediaId?.let { streamRefreshes.remove(it) }
 
@@ -1537,56 +1908,56 @@ class MusicService : MediaLibraryService(),
             player.play()
         }
 
-        // Auto load more songs
-        val q = queueBoard.value.getCurrentQueue()
-        val songCount = q?.getSize() ?: -1
+        // Auto load more songs, unless the check waits for playback to start.
+        // Another kind of transition, such as loading another queue, ends the wait.
+        if (!loadingIntoEmptyPlayer &&
+            (autoLoadWaitQueueId == null || reason != MEDIA_ITEM_TRANSITION_REASON_SEEK)
+        ) {
+            autoLoadWaitQueueId = null
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) {
+                autoLoadMore()
+            }
+        }
+
+        if (transition.reshuffle) {
+            scope.launch(SilentHandler) {
+                // Defer reshuffling for 200 ms after the media-item transition callback.
+                delay(200)
+                if (queueDismissed) return@launch
+                queueController.execute(QueueCommand.Reshuffle(preserveCurrent = player.mediaItemCount > 2))
+            }
+        }
+
+        updateNotification() // also updates when queue changes
+    }
+
+    /**
+     * Fetches more songs for the current queue when the player is open and at most five songs
+     * remain from the current one.
+     */
+    private fun autoLoadMore() {
+        val q = queueController.queueState.currentQueue
+        val songCount = q?.size ?: -1
         val playlistId = q?.playlistId
-        if (dataStore.get(AutoLoadMoreKey, true) &&
-            reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT &&
+        if (!queueDismissed &&
+            dataStore.get(AutoLoadMoreKey, true) &&
             player.mediaItemCount - player.currentMediaItemIndex <= 5 &&
             playlistId != null // aka "hasNext"
         ) {
-            if (SERVICE_DEBUG) Log.d(TAG, "onMediaItemTransition: Triggering queue auto load more")
+            if (SERVICE_DEBUG) Log.d(TAG, "autoLoadMore: Triggering queue auto load more")
+            val loadId = startLoad(q.id)
             scope.launch(SilentHandler) {
                 val endpoint = playlistId // playlistId.substringBefore("\n")
                 val continuation = null // playlistId.substringAfter("\n")
                 val yq = YouTubeQueue(WatchEndpoint(endpoint, continuation))
                 val mediaItems = yq.nextPage()
-                if (SERVICE_DEBUG) Log.d(TAG, "onMediaItemTransition: Got ${mediaItems.size} songs from radio")
-                // Appending songs reloads the player, so discard results
-                // if the player was dismissed or a different queue is now current.
-                val current = queueBoard.value.getCurrentQueue()
-                if (queueDismissed || current == null || current.id != q.id) {
-                    return@launch
-                }
-                current.playlistId = mediaItems.takeLast(4).shuffled().first().id // yq.getContinuationEndpoint()
-                if (player.playbackState != STATE_IDLE && songCount > 1) { // initial radio loading is handled by playQueue()
-                    queueBoard.value.enqueueEnd(mediaItems.drop(1))
-                }
+                if (SERVICE_DEBUG) Log.d(TAG, "autoLoadMore: Got ${mediaItems.size} songs from radio")
+                val nextPlaylistId = mediaItems.takeLast(4).shuffled().first().id // yq.getContinuationEndpoint()
+                // initial radio loading is handled by playQueue()
+                val songs = mediaItems.drop(1).takeIf { player.playbackState != STATE_IDLE && songCount > 1 }
+                queueController.execute(QueueCommand.ContinueQueue(loadId, nextPlaylistId, songs))
             }
         }
-
-        // Keep the queue's selected song when the player is cleared or remains dismissed.
-        if (mediaItem != null && !queueDismissed) {
-            queueBoard.value.setCurrQueuePosIndex(player.currentMediaItemIndex)
-        }
-
-        // reshuffle queue when shuffle AND repeat all are enabled
-        // no, when repeat mode is on, player does not "STATE_ENDED"
-        if (player.currentMediaItemIndex == player.mediaItemCount - 1 &&
-            (reason == MEDIA_ITEM_TRANSITION_REASON_AUTO || reason == MEDIA_ITEM_TRANSITION_REASON_SEEK) &&
-            player.shuffleModeEnabled && player.repeatMode == REPEAT_MODE_ALL
-        ) {
-            scope.launch(SilentHandler) {
-                // Defer reshuffling for 200 ms after the media-item transition callback.
-                delay(200)
-                if (queueDismissed) return@launch
-                queueBoard.value.shuffleCurrent(player.mediaItemCount > 2)
-                queueBoard.value.setCurrQueue()
-            }
-        }
-
-        updateNotification() // also updates when queue changes
     }
 
     private fun updateLocalPlayback(mediaItem: MediaItem?, reason: Int, windowSequenceNumber: Long?) {
@@ -1799,6 +2170,70 @@ class MusicService : MediaLibraryService(),
         if (events.containsAny(EVENT_TIMELINE_CHANGED, EVENT_POSITION_DISCONTINUITY)) {
             currentMediaMetadata.value = player.currentMetadata
         }
+
+        if (BuildConfig.DEBUG && events.containsAny(
+                EVENT_TIMELINE_CHANGED,
+                EVENT_MEDIA_ITEM_TRANSITION,
+            )
+        ) {
+            checkQueuePlayerMismatch(player)
+        }
+    }
+
+    // Debug builds only. Main thread only.
+    private var lastQueuePlayerMismatch: String? = null
+
+    /**
+     * Reports with a warning log and a Toast when the current queue differs from [player] in song
+     * order or current song, or from the session's player in shuffle state. Repeats of the last
+     * report are skipped.
+     * Reads the queues without changing them. Main thread only.
+     */
+    private fun checkQueuePlayerMismatch(player: Player) {
+        if (!queuesAttached || player.mediaItemCount < 1) {
+            lastQueuePlayerMismatch = null
+            return
+        }
+        val queue = queueController.queueState.currentQueue
+        val queueIds = queue?.playbackEntries()?.map { it.song.id }
+        val playerIds = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+        val queueSongId = queue?.let { it.entries.getOrNull(it.queuePos)?.song?.id }
+        val playerSongId = player.currentMediaItem?.mediaId
+        val queueShuffled = queue?.shuffled
+        val playerShuffled = sessionPlayer.shuffleModeEnabled
+
+        fun Any?.orNoQueue() = if (queue == null) "no queue" else toString()
+        val summaries = ArrayList<String>()
+        val details = ArrayList<String>()
+        if (queueIds != playerIds) {
+            val ids = queueIds.orEmpty()
+            val at = (0 until maxOf(ids.size, playerIds.size)).first { ids.getOrNull(it) != playerIds.getOrNull(it) }
+            summaries += "order ${queueIds?.size.orNoQueue()}/${playerIds.size} songs," +
+                    " #$at ${ids.getOrNull(at).orNoQueue()}/${playerIds.getOrNull(at)}"
+            details += "order queue=${queueIds.orNoQueue()} player=$playerIds"
+        }
+        if (queueSongId != playerSongId) {
+            summaries += "song ${queueSongId.orNoQueue()}/$playerSongId"
+            details += "song queue=${queueSongId.orNoQueue()} player=$playerSongId"
+        }
+        if (queueShuffled != playerShuffled) {
+            summaries += "shuffle ${queueShuffled.orNoQueue()}/$playerShuffled"
+            details += "shuffle queue=${queueShuffled.orNoQueue()} player=$playerShuffled"
+        }
+        if (details.isEmpty()) {
+            lastQueuePlayerMismatch = null
+            return
+        }
+
+        val detail = details.joinToString("; ")
+        if (detail == lastQueuePlayerMismatch) return
+        lastQueuePlayerMismatch = detail
+        Log.w(TAG, "Queue/player mismatch: $detail")
+        Toast.makeText(
+            this,
+            "Queue/player mismatch (queue/player): ${summaries.joinToString("; ")}",
+            Toast.LENGTH_LONG
+        ).show()
     }
 
     override fun onPlaybackStatsReady(eventTime: AnalyticsListener.EventTime, playbackStats: PlaybackStats) {
@@ -1816,13 +2251,6 @@ class MusicService : MediaLibraryService(),
                 settings[RepeatModeKey] = repeatMode
             }
         }
-    }
-
-    override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
-        val q = queueBoard.value.getCurrentQueue()
-        player.setShuffleOrder(ShuffleOrder.UnshuffledShuffleOrder(player.mediaItemCount))
-        if (q == null || q.shuffled == shuffleModeEnabled) return
-        triggerShuffle()
     }
 
 
