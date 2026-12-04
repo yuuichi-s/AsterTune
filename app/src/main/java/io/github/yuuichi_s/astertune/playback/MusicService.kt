@@ -537,6 +537,8 @@ class MusicService : MediaLibraryService(),
             queueController.execute(QueueCommand.RestoreClosed)
         }
 
+        running = this
+
         // lateinit tasks
         offloadScope.launch {
             if (SERVICE_DEBUG) Log.i(TAG, "Launching MusicService offloadScope tasks")
@@ -979,7 +981,7 @@ class MusicService : MediaLibraryService(),
      * @param forPlayback Whether the player plays it. If so, the open queue is also repaired.
      */
     suspend fun queueToResume(forPlayback: Boolean): QueueToResume? {
-        val stored = if (withContext(Dispatchers.IO) { dataStore.get(PersistentQueueKey, true) }) {
+        val stored = if (queuesPersisted(this)) {
             database.getResumptionQueue() ?: return null
         } else {
             null
@@ -2272,6 +2274,7 @@ class MusicService : MediaLibraryService(),
 
     override fun onDestroy() {
         if (SERVICE_DEBUG) Log.i(TAG, "Terminating MusicService.")
+        running = null
         serviceJob.cancel()
         // Unregister before deInitQueue: cancelling the collector leaves the ConnectivityManager
         // callback registered. isInitialized guards a teardown before onCreate's async init assigned it.
@@ -2336,6 +2339,20 @@ class MusicService : MediaLibraryService(),
         const val MAX_STREAM_REFRESHES = 5
 
         const val COMMAND_GET_BINDER = "GET_BINDER"
+
+        // Main thread only.
+        private var running: MusicService? = null
+
+        private suspend fun queuesPersisted(context: Context) =
+            withContext(Dispatchers.IO) { context.dataStore.get(PersistentQueueKey, true) }
+
+        /** Returns whether a play request would find something to play. */
+        suspend fun hasPlaybackToResume(context: Context, database: MusicDatabase): Boolean {
+            val (service, hasSong) = withContext(Dispatchers.Main.immediate) {
+                running?.let { it to (it.player.currentMediaItem != null) }
+            } ?: return queuesPersisted(context) && database.getResumptionQueue() != null
+            return hasSong || service.queueToResume(forPlayback = false) != null
+        }
     }
 }
 
