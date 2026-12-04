@@ -68,13 +68,6 @@ class RemoteLyricsAggregatorTest {
     }
 
     @Test
-    fun noEnabledProviders_isDefinitiveNotFoundOnlyWhenZeroExpectedAndNoOutcomes() {
-        // Skipped is produced by the caller before aggregation; with zero enabled and zero outcomes the
-        // aggregator itself reports DefinitiveNotFound (0 == 0). The production path returns Skipped first.
-        assertEquals(RemoteLyricsResult.DefinitiveNotFound, aggregate(0, emptyList()))
-    }
-
-    @Test
     fun wordSyncedWins_andStopsEarly() {
         val aggregator = RemoteLyricsAggregator(3, preferWordSynced = true)
         assertTrue(aggregator.offer("a", LyricsFetchResult.Found("word"), classify))

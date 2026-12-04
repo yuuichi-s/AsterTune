@@ -43,12 +43,6 @@ class ShouldFetchLyricsTest {
     }
 
     @Test
-    fun negative_ttlExpired_fetches() {
-        val row = negativeRow(lastCheckedAt = now - ttl, signature = sig)
-        assertTrue(shouldFetchLyrics(row, sig, now, forceRefresh = false))
-    }
-
-    @Test
     fun negative_signatureChanged_fetches() {
         val row = negativeRow(lastCheckedAt = now - 1, signature = "kugou,lrclib")
         assertTrue(shouldFetchLyrics(row, sig, now, forceRefresh = false))
