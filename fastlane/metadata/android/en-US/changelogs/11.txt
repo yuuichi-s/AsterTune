@@ -1,0 +1,9 @@
+AsterTune 1.0.10
+
+Fixes
+- Resume from the queue you last played after restarting the app.
+- Play songs requested by voice in Android Auto.
+- Fix the app freezing when you press a media button, such as play on a headset, with nothing to play.
+- Fix swiping the player artwork not changing the song or crashing the app.
+- Stop the song selection bar from covering the queue search bar in portrait.
+- In landscape, select only the search results when you select all songs while searching the queue.
