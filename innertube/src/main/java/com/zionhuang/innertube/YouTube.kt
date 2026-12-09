@@ -368,13 +368,20 @@ object YouTube {
             browseId = "VL$playlistId",
             setLogin = true
         ).body<BrowseResponse>()
+        parsePlaylistPage(playlistId, response)
+    }
 
-        val base = response.contents?.twoColumnBrowseResultsRenderer?.tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
+    internal fun parsePlaylistPage(playlistId: String, response: BrowseResponse): PlaylistPage {
+        val secondarySectionList = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
+        val playlistShelf = secondarySectionList?.contents?.firstOrNull()?.musicPlaylistShelfRenderer
+            ?: throw IllegalStateException("Playlist response has no song list: $playlistId")
+
+        val base = response.contents.twoColumnBrowseResultsRenderer.tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
         val header = base?.musicResponsiveHeaderRenderer ?: base?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer
 
         val editable = base?.musicEditablePlaylistDetailHeaderRenderer != null
 
-        PlaylistPage(
+        return PlaylistPage(
             playlist = PlaylistItem(
                 id = playlistId,
                 title = header?.title?.runs?.firstOrNull()?.text ?: "",
@@ -396,14 +403,11 @@ object YouTube {
                 }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint,
                 isEditable = editable
             ),
-            songs = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
-                ?.contents?.firstOrNull()?.musicPlaylistShelfRenderer?.contents?.getItems()?.mapNotNull {
-                    PlaylistPage.fromMusicResponsiveListItemRenderer(it)
-                } ?: emptyList(),
-            songsContinuation = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
-                ?.contents?.firstOrNull()?.musicPlaylistShelfRenderer?.contents?.getContinuation(),
-            continuation = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
-                ?.continuations?.getContinuation()
+            songs = playlistShelf.contents.getItems().mapNotNull {
+                PlaylistPage.fromMusicResponsiveListItemRenderer(it)
+            },
+            songsContinuation = playlistShelf.contents.getContinuation(),
+            continuation = secondarySectionList.continuations?.getContinuation()
         )
     }
 
@@ -413,25 +417,30 @@ object YouTube {
             continuation = continuation,
             setLogin = true
         ).body<BrowseResponse>()
+        parsePlaylistContinuationPage(response)
+    }
 
+    internal fun parsePlaylistContinuationPage(response: BrowseResponse): PlaylistContinuationPage {
         val musicPlaylistShelfContinuation = response.continuationContents?.musicPlaylistShelfContinuation
         if (musicPlaylistShelfContinuation != null) {
-            PlaylistContinuationPage(
+            return PlaylistContinuationPage(
                 songs = musicPlaylistShelfContinuation.contents.getItems().mapNotNull {
                     PlaylistPage.fromMusicResponsiveListItemRenderer(it)
                 },
                 continuation = musicPlaylistShelfContinuation.continuations?.getContinuation()
             )
-        } else {
-            val continuationItems = response.onResponseReceivedActions?.firstOrNull()
-                ?.appendContinuationItemsAction?.continuationItems
-            PlaylistContinuationPage(
-                songs = continuationItems?.getItems()?.mapNotNull {
-                        PlaylistPage.fromMusicResponsiveListItemRenderer(it)
-                    } ?: emptyList(),
-                continuation = continuationItems?.getContinuation()
-            )
         }
+
+        val continuationItems = response.onResponseReceivedActions?.firstOrNull()
+            ?.appendContinuationItemsAction?.continuationItems
+            ?: throw IllegalStateException("Unknown playlist continuation response")
+
+        return PlaylistContinuationPage(
+            songs = continuationItems.getItems().mapNotNull {
+                PlaylistPage.fromMusicResponsiveListItemRenderer(it)
+            },
+            continuation = continuationItems.getContinuation()
+        )
     }
 
     suspend fun home(continuation: String? = null, params: String? = null): Result<HomePage> = runCatching {

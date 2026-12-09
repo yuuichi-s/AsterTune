@@ -1,0 +1,198 @@
+{
+  "emptyPlaylist": {
+    "responseContext": {},
+    "contents": {
+      "twoColumnBrowseResultsRenderer": {
+        "secondaryContents": {
+          "sectionListRenderer": {
+            "contents": [
+              {
+                "musicPlaylistShelfRenderer": {
+                  "playlistId": "PLempty",
+                  "collapsedItemCount": 0
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "playlistWithSongs": {
+    "responseContext": {},
+    "contents": {
+      "twoColumnBrowseResultsRenderer": {
+        "secondaryContents": {
+          "sectionListRenderer": {
+            "contents": [
+              {
+                "musicPlaylistShelfRenderer": {
+                  "playlistId": "PLsongs",
+                  "collapsedItemCount": 0,
+                  "contents": [
+                    {
+                      "musicResponsiveListItemRenderer": {
+                        "flexColumns": [
+                          {
+                            "musicResponsiveListItemFlexColumnRenderer": {
+                              "text": {
+                                "runs": [
+                                  {
+                                    "text": "Song One"
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        ],
+                        "thumbnail": {
+                          "musicThumbnailRenderer": {
+                            "thumbnail": {
+                              "thumbnails": [
+                                {
+                                  "url": "https://example.com/v1.jpg",
+                                  "width": 60,
+                                  "height": 60
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "playlistItemData": {
+                          "videoId": "v1",
+                          "playlistSetVideoId": "set1"
+                        }
+                      }
+                    },
+                    {
+                      "continuationItemRenderer": {
+                        "continuationEndpoint": {
+                          "continuationCommand": {
+                            "token": "next-songs"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "noSongList": {
+    "responseContext": {},
+    "contents": {
+      "twoColumnBrowseResultsRenderer": {}
+    }
+  },
+  "appendContinuation": {
+    "responseContext": {},
+    "onResponseReceivedActions": [
+      {
+        "appendContinuationItemsAction": {
+          "continuationItems": [
+            {
+              "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "Song Two"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "thumbnail": {
+                  "musicThumbnailRenderer": {
+                    "thumbnail": {
+                      "thumbnails": [
+                        {
+                          "url": "https://example.com/v2.jpg",
+                          "width": 60,
+                          "height": 60
+                        }
+                      ]
+                    }
+                  }
+                },
+                "playlistItemData": {
+                  "videoId": "v2",
+                  "playlistSetVideoId": "set2"
+                }
+              }
+            },
+            {
+              "continuationItemRenderer": {
+                "continuationEndpoint": {
+                  "continuationCommand": {
+                    "token": "more-songs"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "shelfContinuation": {
+    "responseContext": {},
+    "continuationContents": {
+      "musicPlaylistShelfContinuation": {
+        "contents": [
+          {
+            "musicResponsiveListItemRenderer": {
+              "flexColumns": [
+                {
+                  "musicResponsiveListItemFlexColumnRenderer": {
+                    "text": {
+                      "runs": [
+                        {
+                          "text": "Song Three"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "thumbnail": {
+                "musicThumbnailRenderer": {
+                  "thumbnail": {
+                    "thumbnails": [
+                      {
+                        "url": "https://example.com/v3.jpg",
+                        "width": 60,
+                        "height": 60
+                      }
+                    ]
+                  }
+                }
+              },
+              "playlistItemData": {
+                "videoId": "v3",
+                "playlistSetVideoId": "set3"
+              }
+            }
+          }
+        ],
+        "continuations": [
+          {
+            "nextContinuationData": {
+              "continuation": "shelf-more"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "unknownContinuation": {
+    "responseContext": {}
+  }
+}
