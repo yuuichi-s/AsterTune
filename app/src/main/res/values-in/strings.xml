@@ -126,6 +126,15 @@
     <string name="playlist_imported">Daftar putar berhasil diimpor</string>
     <string name="removed_song_from_playlist">Menghapus \"%s\" dari daftar putar</string>
     <string name="playlist_synced">Daftar putar disinkronkan</string>
+    <string name="playlist_sync_failed">Tidak dapat menyinkronkan daftar putar</string>
+    <string name="playlist_songs_added">Lagu ditambahkan ke daftar putar</string>
+    <string name="playlist_no_songs_to_add">Tidak ada lagu untuk ditambahkan</string>
+    <string name="playlist_add_partial">Beberapa lagu tidak dapat ditambahkan</string>
+    <string name="playlist_add_failed">Tidak dapat memperbarui daftar putar di aplikasi</string>
+    <string name="playlist_add_rejected">YouTube tidak menambahkan lagu apa pun</string>
+    <string name="playlist_edit_failed">Tidak dapat mengedit daftar putar</string>
+    <string name="playlist_edit_partial">Daftar putar diperbarui di perangkat ini. Pembaruan di YouTube tidak dapat diselesaikan.</string>
+    <string name="playlist_synced_duplicates_note">YouTube mungkin melewati lagu duplikat.</string>
     <string name="undo">Urungkan</string>
     <string name="lyrics_not_found">Lirik tidak ditemukan</string>
     <string name="sleep_timer">Pengatur waktu tidur</string>

@@ -100,6 +100,15 @@
     </plurals>
     <string name="removed_song_from_playlist">Fjernet «%s» fra spilleliste</string>
     <string name="playlist_synced">Spilleliste synkronisert</string>
+    <string name="playlist_sync_failed">Kunne ikke synkronisere spillelisten</string>
+    <string name="playlist_songs_added">Sanger lagt til i spillelisten</string>
+    <string name="playlist_no_songs_to_add">Ingen sanger å legge til</string>
+    <string name="playlist_add_partial">Noen sanger kunne ikke legges til</string>
+    <string name="playlist_add_failed">Kunne ikke oppdatere spillelisten i appen</string>
+    <string name="playlist_add_rejected">YouTube la ikke til noen sanger</string>
+    <string name="playlist_edit_failed">Kunne ikke redigere spillelisten</string>
+    <string name="playlist_edit_partial">Spillelisten er oppdatert på denne enheten. Kunne ikke fullføre oppdateringen på YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube kan utelate duplikater av sanger.</string>
     <string name="undo">Angre</string>
     <string name="lyrics_not_found">Sangtekster funnet ikke</string>
     <string name="sleep_timer">Søvntidsur</string>

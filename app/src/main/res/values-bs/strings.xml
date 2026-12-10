@@ -191,6 +191,15 @@
     <string name="proxy_type">Tip proksija</string>
     <string name="removed_song_from_playlist">Ukloni \"%s\" iz spiske</string>
     <string name="playlist_synced">Spiska sinkronizovana</string>
+    <string name="playlist_sync_failed">Nije moguće sinkronizovati spisak</string>
+    <string name="playlist_songs_added">Pjesme su dodane na spisak</string>
+    <string name="playlist_no_songs_to_add">Nema pjesama za dodavanje</string>
+    <string name="playlist_add_partial">Neke pjesme nije moguće dodati</string>
+    <string name="playlist_add_failed">Nije moguće ažurirati spisak u aplikaciji</string>
+    <string name="playlist_add_rejected">YouTube nije dodao nijednu pjesmu</string>
+    <string name="playlist_edit_failed">Nije moguće izmijeniti spisak</string>
+    <string name="playlist_edit_partial">Spisak je ažuriran na ovom uređaju. Ažuriranje na YouTubeu nije moguće dovršiti.</string>
+    <string name="playlist_synced_duplicates_note">YouTube može izostaviti duplikate pjesama.</string>
     <string name="error_unknown">Nepoznata greška</string>
     <string name="action_like">Sviđa mi se</string>
     <string name="sleep_timer">Mjerač vremena za spavanje</string>

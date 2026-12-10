@@ -171,6 +171,15 @@
     <string name="playlist_imported">Playlist bol importovaný</string>
     <string name="removed_song_from_playlist">„%s“ bol odstránený z playlistu</string>
     <string name="playlist_synced">Playlist bol synchronizovaný</string>
+    <string name="playlist_sync_failed">Playlist sa nepodarilo synchronizovať</string>
+    <string name="playlist_songs_added">Piesne boli pridané do playlistu</string>
+    <string name="playlist_no_songs_to_add">Žiadne piesne na pridanie</string>
+    <string name="playlist_add_partial">Niektoré piesne sa nepodarilo pridať</string>
+    <string name="playlist_add_failed">Playlist v aplikácii sa nepodarilo aktualizovať</string>
+    <string name="playlist_add_rejected">YouTube nepridal žiadne piesne</string>
+    <string name="playlist_edit_failed">Playlist sa nepodarilo upraviť</string>
+    <string name="playlist_edit_partial">Playlist bol na tomto zariadení aktualizovaný. Aktualizáciu na YouTube sa nepodarilo dokončiť.</string>
+    <string name="playlist_synced_duplicates_note">YouTube môže vynechať duplicitné piesne.</string>
     <string name="undo">Vrátiť späť</string>
     <string name="lyrics_not_found">Text piesne sa nenašiel</string>
     <string name="sleep_timer">Časovač vypnutia</string>

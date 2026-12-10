@@ -48,6 +48,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 @Composable
@@ -89,13 +90,14 @@ fun FolderMenu(
         }
     }
 
-    suspend fun fetchAllSongsRecursive(onFetch: (() -> Unit)? = null) {
+    suspend fun fetchAllSongsRecursive(onFetch: (() -> Unit)? = null): List<Song> {
         val dbSongs = database.localSongsInDirDeep(folder.getFullSquashedDir())
         allFolderSongs.clear()
         allFolderSongs.addAll(dbSongs)
         if (onFetch != null) {
             onFetch()
         }
+        return dbSongs
     }
 
     LaunchedEffect(Unit) {
@@ -192,9 +194,6 @@ fun FolderMenu(
             title = R.string.add_to_playlist
         ) {
             showChoosePlaylistDialog = true
-            coroutineScope.launch(Dispatchers.IO) {
-                fetchAllSongsRecursive()
-            }
         }
         GridMenuItem(
             icon = Icons.Rounded.Output,
@@ -227,7 +226,13 @@ fun FolderMenu(
     if (showChoosePlaylistDialog) {
         AddToPlaylistDialog(
             navController = navController,
-            songIds = if (allFolderSongs.isEmpty()) emptyList() else allFolderSongs.map { it.id },
+            loadSongs = {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        fetchAllSongsRecursive().map { it.toMediaMetadata() }
+                    }
+                }
+            },
             onDismiss = { showChoosePlaylistDialog = false }
         )
     }

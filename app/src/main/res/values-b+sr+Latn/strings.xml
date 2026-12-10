@@ -254,6 +254,15 @@
     <string name="error_no_internet">Nema internet veze</string>
     <string name="lyrics_not_found">Tekst pesme nije pronađen</string>
     <string name="playlist_synced">Plejlista sinhronizovana</string>
+    <string name="playlist_sync_failed">Nije moguće sinhronizovati plejlistu</string>
+    <string name="playlist_songs_added">Pesme su dodate u plejlistu</string>
+    <string name="playlist_no_songs_to_add">Nema pesama za dodavanje</string>
+    <string name="playlist_add_partial">Neke pesme nije moguće dodati</string>
+    <string name="playlist_add_failed">Nije moguće ažurirati plejlistu u aplikaciji</string>
+    <string name="playlist_add_rejected">YouTube nije dodao nijednu pesmu</string>
+    <string name="playlist_edit_failed">Nije moguće izmeniti plejlistu</string>
+    <string name="playlist_edit_partial">Plejlista je ažurirana na ovom uređaju. Ažuriranje na YouTube-u nije moguće dovršiti.</string>
+    <string name="playlist_synced_duplicates_note">YouTube može izostaviti duplikate pesama.</string>
     <string name="sleep_timer">Merač vremena za spavanje</string>
     <string name="end_of_song">Kraj pesme</string>
     <plurals name="minute">

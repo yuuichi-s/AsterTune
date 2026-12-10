@@ -143,6 +143,15 @@
     <string name="playlist_imported">Плей-ліст імпартаваны</string>
     <string name="removed_song_from_playlist">\"%s\" выдалена з плей-ліста</string>
     <string name="playlist_synced">Плей-ліст сінхранізаваны</string>
+    <string name="playlist_sync_failed">Не ўдалося сінхранізаваць плей-ліст</string>
+    <string name="playlist_songs_added">Песні дададзены ў плей-ліст</string>
+    <string name="playlist_no_songs_to_add">Няма песень для дадання</string>
+    <string name="playlist_add_partial">Не ўдалося дадаць некаторыя песні</string>
+    <string name="playlist_add_failed">Не ўдалося абнавіць плей-ліст у праграме</string>
+    <string name="playlist_add_rejected">YouTube не дадаў ніводнай песні</string>
+    <string name="playlist_edit_failed">Не ўдалося змяніць плей-ліст</string>
+    <string name="playlist_edit_partial">Плей-ліст абноўлены на гэтай прыладзе. Не ўдалося завяршыць абнаўленне на YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube можа прапускаць паўторныя песні.</string>
     <string name="undo">Адрабіць</string>
     <string name="lyrics_not_found">Тэкст песні не знойдзены</string>
     <string name="sleep_timer">Таймер рэжыму сну</string>

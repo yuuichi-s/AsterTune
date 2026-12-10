@@ -167,6 +167,15 @@
     <string name="playlist_imported">Spellistan har importerats</string>
     <string name="removed_song_from_playlist">Tog bort ”%s” från spellistan</string>
     <string name="playlist_synced">Spellistan har synkroniserats</string>
+    <string name="playlist_sync_failed">Det gick inte att synkronisera spellistan</string>
+    <string name="playlist_songs_added">Låtar har lagts till i spellistan</string>
+    <string name="playlist_no_songs_to_add">Inga låtar att lägga till</string>
+    <string name="playlist_add_partial">Vissa låtar kunde inte läggas till</string>
+    <string name="playlist_add_failed">Det gick inte att uppdatera spellistan i appen</string>
+    <string name="playlist_add_rejected">YouTube lade inte till några låtar</string>
+    <string name="playlist_edit_failed">Det gick inte att redigera spellistan</string>
+    <string name="playlist_edit_partial">Spellistan har uppdaterats på den här enheten. Det gick inte att slutföra uppdateringen på YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube kan utelämna dubbletter av låtar.</string>
     <string name="undo">Ångra</string>
     <string name="lyrics_not_found">Ingen låttext hittades</string>
     <string name="sleep_timer">Insomningstimer</string>

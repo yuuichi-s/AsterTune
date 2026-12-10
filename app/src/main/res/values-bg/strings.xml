@@ -131,6 +131,15 @@
     <string name="duplicates_description_single">Песента вече е във вашия плейлист</string>
     <string name="error_no_internet">Няма мрежова връзка</string>
     <string name="playlist_synced">Плейлистът е синхронизиран</string>
+    <string name="playlist_sync_failed">Плейлистът не може да се синхронизира</string>
+    <string name="playlist_songs_added">Песните са добавени в плейлиста</string>
+    <string name="playlist_no_songs_to_add">Няма песни за добавяне</string>
+    <string name="playlist_add_partial">Някои песни не можаха да бъдат добавени</string>
+    <string name="playlist_add_failed">Плейлистът в приложението не може да се обнови</string>
+    <string name="playlist_add_rejected">YouTube не добави нито една песен</string>
+    <string name="playlist_edit_failed">Плейлистът не може да се редактира</string>
+    <string name="playlist_edit_partial">Плейлистът е обновен на това устройство. Обновяването в YouTube не можа да завърши.</string>
+    <string name="playlist_synced_duplicates_note">YouTube може да пропусне дублиращи се песни.</string>
     <string name="error_song_title_empty">Заглавието на песента не може да бъде празно.</string>
     <string name="action_shuffle_on">Разбъркване включено</string>
     <string name="edit_song">Редактирай песен</string>

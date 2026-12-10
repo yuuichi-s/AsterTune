@@ -134,6 +134,15 @@
     <string name="playlist_imported">Afspeellijst geimporteerd</string>
     <string name="removed_song_from_playlist">\"%s\" van afspeelijst verwijderd</string>
     <string name="playlist_synced">Afspeellijst gesynchroniseerd</string>
+    <string name="playlist_sync_failed">Kan de afspeellijst niet synchroniseren</string>
+    <string name="playlist_songs_added">Nummers toegevoegd aan de afspeellijst</string>
+    <string name="playlist_no_songs_to_add">Geen nummers om toe te voegen</string>
+    <string name="playlist_add_partial">Sommige nummers konden niet worden toegevoegd</string>
+    <string name="playlist_add_failed">Kan de afspeellijst in de app niet bijwerken</string>
+    <string name="playlist_add_rejected">YouTube heeft geen nummers toegevoegd</string>
+    <string name="playlist_edit_failed">Kan de afspeellijst niet bewerken</string>
+    <string name="playlist_edit_partial">Afspeellijst bijgewerkt op dit apparaat. Het bijwerken op YouTube kon niet worden voltooid.</string>
+    <string name="playlist_synced_duplicates_note">YouTube kan dubbele nummers overslaan.</string>
     <string name="undo">Ongedaan maken</string>
     <string name="lyrics_not_found">Songtekst niet gevonden</string>
     <string name="sleep_timer">Slaap timer</string>

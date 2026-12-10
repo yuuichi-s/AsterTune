@@ -171,6 +171,15 @@
     <string name="playlist_imported">Плейлист імпортовано</string>
     <string name="removed_song_from_playlist">«%s» видалена з плейлиста</string>
     <string name="playlist_synced">Плейлист синхронізовано</string>
+    <string name="playlist_sync_failed">Не вдалося синхронізувати плейлист</string>
+    <string name="playlist_songs_added">Пісні додано до плейлиста</string>
+    <string name="playlist_no_songs_to_add">Немає пісень для додавання</string>
+    <string name="playlist_add_partial">Не вдалося додати деякі пісні</string>
+    <string name="playlist_add_failed">Не вдалося оновити плейлист у застосунку</string>
+    <string name="playlist_add_rejected">YouTube не додав жодної пісні</string>
+    <string name="playlist_edit_failed">Не вдалося змінити плейлист</string>
+    <string name="playlist_edit_partial">Плейлист оновлено на цьому пристрої. Не вдалося завершити оновлення на YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube може пропускати повторювані пісні.</string>
     <string name="undo">Скасувати</string>
     <string name="lyrics_not_found">Текст пісні не знайдено</string>
     <string name="sleep_timer">Таймер сну</string>

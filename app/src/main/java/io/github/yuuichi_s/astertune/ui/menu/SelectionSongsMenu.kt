@@ -258,13 +258,7 @@ fun SelectionMediaMetadataMenu(
     if (showChoosePlaylistDialog) {
         AddToPlaylistDialog(
             navController = navController,
-            songIds = selection.map { it.id },
-            onPreAdd = {
-                selection.forEach { s ->
-                    database.insert(s)
-                }
-                emptyList()
-            },
+            loadSongs = { Result.success(selection) },
             onDismiss = { showChoosePlaylistDialog = false }
         )
     }

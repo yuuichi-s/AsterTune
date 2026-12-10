@@ -226,6 +226,15 @@
     </plurals>
     <string name="removed_song_from_playlist">പ്ലേയ്‌ലിസ്റ്റിൽ നിന്ന് \"%s\" കളയുക</string>
     <string name="playlist_synced">പ്ലേലിസ്റ്റ് സിങ്ക് ചെയ്തു</string>
+    <string name="playlist_sync_failed">പ്ലേലിസ്റ്റ് സിങ്ക് ചെയ്യാനായില്ല</string>
+    <string name="playlist_songs_added">പ്ലേലിസ്റ്റിലേക്ക് പാട്ടുകൾ ചേർത്തു</string>
+    <string name="playlist_no_songs_to_add">ചേർക്കാൻ പാട്ടുകളൊന്നുമില്ല</string>
+    <string name="playlist_add_partial">ചില പാട്ടുകൾ ചേർക്കാനായില്ല</string>
+    <string name="playlist_add_failed">ആപ്പിലെ പ്ലേലിസ്റ്റ് അപ്‌ഡേറ്റ് ചെയ്യാനായില്ല</string>
+    <string name="playlist_add_rejected">YouTube പാട്ടുകളൊന്നും ചേർത്തില്ല</string>
+    <string name="playlist_edit_failed">പ്ലേലിസ്റ്റ് എഡിറ്റ് ചെയ്യാനായില്ല</string>
+    <string name="playlist_edit_partial">ഈ ഉപകരണത്തിൽ പ്ലേലിസ്റ്റ് അപ്‌ഡേറ്റ് ചെയ്തു. YouTube-ൽ അപ്‌ഡേറ്റ് പൂർത്തിയാക്കാനായില്ല.</string>
+    <string name="playlist_synced_duplicates_note">YouTube ഒരേ പാട്ടിന്റെ ഒന്നിലധികം പകർപ്പുകൾ ഒഴിവാക്കിയേക്കാം.</string>
     <string name="undo">പഴയപടിയാക്കുക</string>
     <string name="lyrics_not_found">വരികൾ കണ്ടുപിടിക്കാനായില്ല</string>
     <string name="sleep_timer">ഉറക്കസമയം</string>

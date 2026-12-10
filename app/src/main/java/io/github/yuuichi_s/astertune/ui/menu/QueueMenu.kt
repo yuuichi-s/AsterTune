@@ -89,7 +89,7 @@ fun QueueMenu(
     if (showChoosePlaylistDialog) {
         AddToPlaylistDialog(
             navController = navController,
-            songIds = songs.map { it.id },
+            loadSongs = { Result.success(songs) },
             onDismiss = {
                 showChoosePlaylistDialog = false
             }

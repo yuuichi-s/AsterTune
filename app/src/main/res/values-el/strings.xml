@@ -151,6 +151,15 @@
     <string name="playlist_imported">Λίστα αναπαραγωγής εισήχθη</string>
     <string name="removed_song_from_playlist">Αφαίρεση του \"%s\" από τη λίστα</string>
     <string name="playlist_synced">Λίστα αναπαραγωγής συγχρονισμένη</string>
+    <string name="playlist_sync_failed">Δεν ήταν δυνατός ο συγχρονισμός της λίστας αναπαραγωγής</string>
+    <string name="playlist_songs_added">Τα τραγούδια προστέθηκαν στη λίστα αναπαραγωγής</string>
+    <string name="playlist_no_songs_to_add">Δεν υπάρχουν τραγούδια για προσθήκη</string>
+    <string name="playlist_add_partial">Δεν ήταν δυνατή η προσθήκη ορισμένων τραγουδιών</string>
+    <string name="playlist_add_failed">Δεν ήταν δυνατή η ενημέρωση της λίστας αναπαραγωγής στην εφαρμογή</string>
+    <string name="playlist_add_rejected">Το YouTube δεν πρόσθεσε κανένα τραγούδι</string>
+    <string name="playlist_edit_failed">Δεν ήταν δυνατή η επεξεργασία της λίστας αναπαραγωγής</string>
+    <string name="playlist_edit_partial">Η λίστα αναπαραγωγής ενημερώθηκε σε αυτή τη συσκευή. Δεν ήταν δυνατή η ολοκλήρωση της ενημέρωσης στο YouTube.</string>
+    <string name="playlist_synced_duplicates_note">Το YouTube ενδέχεται να παραλείψει διπλότυπα τραγούδια.</string>
     <string name="undo">Αναίρεση</string>
     <string name="lyrics_not_found">Δεν βρέθηκαν στίχοι</string>
     <string name="sleep_timer">Χρονοδιακόπτης ύπνου</string>

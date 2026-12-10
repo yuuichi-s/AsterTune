@@ -293,13 +293,7 @@ fun ImportM3uDialog(
             navController = navController,
             allowSyncing = false,
             initialTextFieldValue = importedTitle,
-            songIds = importedSongs.map { it.id },
-            onPreAdd = {
-                importedSongs.forEach {
-                    database.insert(it.toMediaMetadata())
-                }
-                emptyList()
-            },
+            loadSongs = { Result.success(importedSongs.map { it.toMediaMetadata() }) },
             onDismiss = { showChoosePlaylistDialog = false }
         )
 

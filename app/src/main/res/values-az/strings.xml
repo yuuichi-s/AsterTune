@@ -9,4 +9,13 @@
     <string name="enable_kugou">KuGou xidmətindən istifadə edin</string>
     <string name="enable_betterlyrics">BetterLyrics xidmətindən istifadə edin</string>
     <string name="enable_lyricsplus">Lyrics+ xidmətindən istifadə edin</string>
+    <string name="playlist_sync_failed">Pleylist sinxronlaşdırıla bilmədi</string>
+    <string name="playlist_songs_added">Mahnılar pleylistə əlavə edildi</string>
+    <string name="playlist_no_songs_to_add">Əlavə ediləcək mahnı yoxdur</string>
+    <string name="playlist_add_partial">Bəzi mahnıları əlavə etmək mümkün olmadı</string>
+    <string name="playlist_add_failed">Tətbiqdəki pleylisti yeniləmək mümkün olmadı</string>
+    <string name="playlist_add_rejected">YouTube heç bir mahnı əlavə etmədi</string>
+    <string name="playlist_edit_failed">Pleylisti redaktə etmək mümkün olmadı</string>
+    <string name="playlist_edit_partial">Pleylist bu cihazda yeniləndi. YouTube-da yeniləməni tamamlamaq mümkün olmadı.</string>
+    <string name="playlist_synced_duplicates_note">YouTube təkrarlanan mahnıları əlavə etməyə bilər.</string>
 </resources>

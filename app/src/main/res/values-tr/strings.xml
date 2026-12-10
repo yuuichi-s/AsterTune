@@ -134,6 +134,15 @@
     <string name="playlist_imported">Çalma listesi içe aktarıldı</string>
     <string name="removed_song_from_playlist">\"%s\" çalma listesinden kaldırıldı</string>
     <string name="playlist_synced">Çalma listesi eşitlendi</string>
+    <string name="playlist_sync_failed">Çalma listesi eşitlenemedi</string>
+    <string name="playlist_songs_added">Şarkılar çalma listesine eklendi</string>
+    <string name="playlist_no_songs_to_add">Eklenecek şarkı yok</string>
+    <string name="playlist_add_partial">Bazı şarkılar eklenemedi</string>
+    <string name="playlist_add_failed">Uygulamadaki çalma listesi güncellenemedi</string>
+    <string name="playlist_add_rejected">YouTube hiçbir şarkı eklemedi</string>
+    <string name="playlist_edit_failed">Çalma listesi düzenlenemedi</string>
+    <string name="playlist_edit_partial">Çalma listesi bu cihazda güncellendi. YouTube üzerindeki güncelleme tamamlanamadı.</string>
+    <string name="playlist_synced_duplicates_note">YouTube yinelenen şarkıları atlayabilir.</string>
     <string name="undo">Geri al</string>
     <string name="lyrics_not_found">Şarkı sözleri bulunamadı</string>
     <string name="sleep_timer">Uyku zamanlayıcısı</string>

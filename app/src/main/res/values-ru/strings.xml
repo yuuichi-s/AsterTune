@@ -171,6 +171,15 @@
     <string name="playlist_imported">Плейлист импортирован</string>
     <string name="removed_song_from_playlist">«%s» удалена из плейлиста</string>
     <string name="playlist_synced">Плейлист синхронизирован</string>
+    <string name="playlist_sync_failed">Не удалось синхронизировать плейлист</string>
+    <string name="playlist_songs_added">Композиции добавлены в плейлист</string>
+    <string name="playlist_no_songs_to_add">Нет композиций для добавления</string>
+    <string name="playlist_add_partial">Не удалось добавить некоторые композиции</string>
+    <string name="playlist_add_failed">Не удалось обновить плейлист в приложении</string>
+    <string name="playlist_add_rejected">YouTube не добавил ни одной композиции</string>
+    <string name="playlist_edit_failed">Не удалось изменить плейлист</string>
+    <string name="playlist_edit_partial">Плейлист обновлён на этом устройстве. Не удалось завершить обновление на YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube может пропускать повторяющиеся композиции.</string>
     <string name="undo">Отменить</string>
     <string name="lyrics_not_found">Текст песни не найден</string>
     <string name="sleep_timer">Таймер сна</string>

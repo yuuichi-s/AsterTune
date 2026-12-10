@@ -159,6 +159,15 @@
     <string name="playlist_imported">นำเข้าเพลย์ลิสต์แล้ว</string>
     <string name="removed_song_from_playlist">นำ “%s” ออกจากเพลย์ลิสต์แล้ว</string>
     <string name="playlist_synced">ซิงค์เพลย์ลิสต์แล้ว</string>
+    <string name="playlist_sync_failed">ไม่สามารถซิงค์เพลย์ลิสต์ได้</string>
+    <string name="playlist_songs_added">เพิ่มเพลงลงในเพลย์ลิสต์แล้ว</string>
+    <string name="playlist_no_songs_to_add">ไม่มีเพลงที่จะเพิ่ม</string>
+    <string name="playlist_add_partial">ไม่สามารถเพิ่มเพลงบางเพลงได้</string>
+    <string name="playlist_add_failed">ไม่สามารถอัปเดตเพลย์ลิสต์ในแอปได้</string>
+    <string name="playlist_add_rejected">YouTube ไม่ได้เพิ่มเพลงใดเลย</string>
+    <string name="playlist_edit_failed">ไม่สามารถแก้ไขเพลย์ลิสต์ได้</string>
+    <string name="playlist_edit_partial">อัปเดตเพลย์ลิสต์ในอุปกรณ์นี้แล้ว แต่ไม่สามารถอัปเดตบน YouTube ให้เสร็จสมบูรณ์ได้</string>
+    <string name="playlist_synced_duplicates_note">YouTube อาจข้ามเพลงที่ซ้ำกัน</string>
     <string name="undo">เลิกทำ</string>
     <string name="lyrics_not_found">ไม่พบเนื้อเพลง</string>
     <string name="sleep_timer">ตัวตั้งเวลาปิดเพลง</string>

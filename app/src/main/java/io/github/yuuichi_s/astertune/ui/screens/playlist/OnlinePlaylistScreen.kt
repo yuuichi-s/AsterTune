@@ -88,7 +88,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.lifecycle.viewModelScope
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
@@ -130,11 +129,9 @@ import io.github.yuuichi_s.astertune.utils.getDownloadState
 import io.github.yuuichi_s.astertune.utils.rememberPreference
 import io.github.yuuichi_s.astertune.viewmodels.OnlinePlaylistViewModel
 import io.github.yuuichi_s.astertune.viewmodels.onlinePlaylistErrorMessage
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
@@ -268,9 +265,7 @@ fun OnlinePlaylistScreen(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        database.transaction {
-                            dbPlaylist?.id?.let { clearPlaylist(it) }
-                        }
+                        dbPlaylist?.id?.let(syncUtils::clearPlaylistSongs)
 
                         songs.forEach { song ->
                             downloadUtil.removeDownload(song.id)
@@ -439,11 +434,8 @@ fun OnlinePlaylistScreen(
                                                     else -> {
                                                         IconButton(
                                                             onClick = {
-                                                                viewModel.viewModelScope.launch(Dispatchers.IO) {
-                                                                    syncUtils.syncPlaylist(
-                                                                        playlist.id,
-                                                                        dbPlaylist!!.id
-                                                                    )
+                                                                dbPlaylist?.id?.let { playlistId ->
+                                                                    syncUtils.requestPlaylistSync(playlistId, notifySuccess = false)
                                                                 }
                                                                 val _songs = songs.map { it.toMediaMetadata() }
                                                                 downloadUtil.download(_songs)
@@ -486,7 +478,7 @@ fun OnlinePlaylistScreen(
                                                         YouTubePlaylistMenu(
                                                             navController = navController,
                                                             playlist = playlist,
-                                                            songs = songs,
+                                                            songs = songs.takeUnless { it.isEmpty() && continuation != null },
                                                             coroutineScope = coroutineScope,
                                                             onDismiss = menuState::dismiss
                                                         )

@@ -1,5 +1,6 @@
 package io.github.yuuichi_s.astertune.ui.dialog
 
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.padding
@@ -11,6 +12,7 @@ import androidx.compose.material.icons.rounded.CheckBox
 import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.IndeterminateCheckBox
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -19,12 +21,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.TextUnit
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import io.github.yuuichi_s.astertune.LocalDatabase
+import io.github.yuuichi_s.astertune.LocalSyncUtils
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.constants.ListThumbnailSize
 import io.github.yuuichi_s.astertune.constants.PlaylistFilter
@@ -41,27 +44,29 @@ import io.github.yuuichi_s.astertune.constants.PlaylistSortTypeKey
 import io.github.yuuichi_s.astertune.constants.SyncMode
 import io.github.yuuichi_s.astertune.constants.YtmSyncModeKey
 import io.github.yuuichi_s.astertune.db.entities.Playlist
+import io.github.yuuichi_s.astertune.extensions.isInternetConnected
+import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.ui.component.SortHeader
 import io.github.yuuichi_s.astertune.ui.component.items.ListItem
 import io.github.yuuichi_s.astertune.ui.component.items.PlaylistListItem
 import io.github.yuuichi_s.astertune.utils.rememberEnumPreference
 import io.github.yuuichi_s.astertune.utils.rememberPreference
-import com.zionhuang.innertube.YouTube
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AddToPlaylistDialog(
     navController: NavController,
     allowSyncing: Boolean = true,
     initialTextFieldValue: String? = null,
-    songIds: List<String>?, // song ids to insert.
-    onPreAdd: (suspend (Playlist) -> List<String>)? = null,
+    loadSongs: suspend () -> Result<List<MediaMetadata>>,
     onDismiss: () -> Unit,
 ) {
     val database = LocalDatabase.current
-    val coroutineScope = rememberCoroutineScope()
+    val syncUtils = LocalSyncUtils.current
+    val context = LocalContext.current
 
     val (sortType, onSortTypeChange) = rememberEnumPreference(PlaylistSortTypeKey, PlaylistSortType.CREATE_DATE)
     val (sortDescending, onSortDescendingChange) = rememberPreference(PlaylistSortDescendingKey, true)
@@ -74,23 +79,20 @@ fun AddToPlaylistDialog(
         mutableStateOf(false)
     }
 
-    var showDuplicateDialog by remember {
-        mutableStateOf(false)
-    }
     var selectedPlaylist by remember {
         mutableStateOf<Playlist?>(null)
     }
-    var songIds by remember {
-        mutableStateOf<List<String>?>(songIds) // list is not saveable
+    var songs by remember {
+        mutableStateOf<List<MediaMetadata>?>(null)
     }
-    var playlistIdsSongParticipation by remember {
-        mutableStateOf<List<String>?>(null)
+    val songIds = remember(songs) { songs.orEmpty().map { it.id }.distinct() }
+    var playlistIdsContainingSongs by remember {
+        mutableStateOf(emptySet<String>())
     }
-    var duplicates by remember {
-        mutableStateOf(emptyList<String>())
-    }
+    var duplicateCount by remember { mutableStateOf(0) }
+    var submitted by remember { mutableStateOf(false) }
 
-    LaunchedEffect(sortType, sortDescending) {
+    LaunchedEffect(sortType, sortDescending, syncMode) {
         if (syncMode == SyncMode.RO) {
             database.playlists(PlaylistFilter.LIBRARY, sortType, sortDescending, 1).collect {
                 playlists = it
@@ -102,17 +104,65 @@ fun AddToPlaylistDialog(
         }
     }
 
-    LaunchedEffect(playlists) {
-        coroutineScope.launch(Dispatchers.IO) {
-            songIds?.let { s ->
-                playlistIdsSongParticipation = database.playlistIdBySongs(s).first()
+    fun confirm(playlist: Playlist, preparedSongs: List<MediaMetadata>, skipDuplicates: Boolean) {
+        if (submitted) return
+
+        submitted = true
+        syncUtils.addPlaylistSongs(playlist.id, preparedSongs, skipDuplicates)
+        onDismiss()
+    }
+
+    LaunchedEffect(Unit) {
+        val preparedSongs = try {
+            loadSongs().getOrThrow()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            val message = if (context.isInternetConnected()) R.string.error_unknown else R.string.error_no_internet
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            onDismiss()
+            return@LaunchedEffect
+        }
+        if (preparedSongs.isEmpty()) {
+            Toast.makeText(context, R.string.playlist_no_songs_to_add, Toast.LENGTH_SHORT).show()
+            onDismiss()
+        } else {
+            songs = preparedSongs.toList()
+        }
+    }
+
+    LaunchedEffect(playlists, songIds) {
+        playlistIdsContainingSongs = withContext(Dispatchers.IO) {
+            songIds.chunked(500).flatMapTo(HashSet()) {
+                database.playlistIdBySongs(it).first()
             }
         }
+    }
+
+    LaunchedEffect(selectedPlaylist, songs) {
+        val playlist = selectedPlaylist ?: return@LaunchedEffect
+        val preparedSongs = songs ?: return@LaunchedEffect
+        duplicateCount = withContext(Dispatchers.IO) {
+            database.playlistDuplicates(playlist.id, songIds).size
+        }
+        if (duplicateCount == 0) {
+            confirm(playlist, preparedSongs, skipDuplicates = false)
+        }
+    }
+
+    fun dismissDuplicates() {
+        duplicateCount = 0
+        selectedPlaylist = null
     }
 
     ListDialog(
         onDismiss = onDismiss
     ) {
+        if (songs == null || (selectedPlaylist != null && duplicateCount == 0)) {
+            item {
+                LinearProgressIndicator(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+            }
+        }
         item {
             ListItem(
                 title = stringResource(R.string.create_playlist),
@@ -159,11 +209,9 @@ fun AddToPlaylistDialog(
             PlaylistListItem(
                 playlist = playlist,
                 trailingContent = {
-                    val inPlaylist =
-                        playlistIdsSongParticipation != null && playlist.id in playlistIdsSongParticipation!!
-                    // TODO: checkmark box for all songs in playlist for multiselect
+                    val inPlaylist = playlist.id in playlistIdsContainingSongs
                     val icon =
-                        if (inPlaylist && songIds?.size == 1) {
+                        if (inPlaylist && songIds.size == 1) {
                             Icons.Rounded.CheckBox
                         } else if (inPlaylist) {
                             Icons.Rounded.IndeterminateCheckBox
@@ -178,31 +226,8 @@ fun AddToPlaylistDialog(
                             .padding(end = 8.dp)
                     )
                 },
-                modifier = Modifier.clickable {
-                    selectedPlaylist = playlist
-                    coroutineScope.launch(Dispatchers.IO) {
-                        if (onPreAdd != null) {
-                            val result = onPreAdd(playlist)
-                            if (songIds == null) {
-                                songIds = result
-                            }
-                        }
-                        duplicates = database.playlistDuplicates(playlist.id, songIds!!)
-                        if (duplicates.isNotEmpty()) {
-                            showDuplicateDialog = true
-                        } else {
-                            onDismiss()
-                            database.addSongToPlaylist(playlist, songIds!!)
-
-                            if (!playlist.playlist.isLocal) {
-                                playlist.playlist.browseId?.let { plist ->
-                                    songIds?.forEach {
-                                        YouTube.addToPlaylist(plist, it)
-                                    }
-                                }
-                            }
-                        }
-                    }
+                modifier = Modifier.clickable(enabled = selectedPlaylist == null) {
+                    if (selectedPlaylist == null) selectedPlaylist = playlist
                 }
             )
         }
@@ -234,61 +259,45 @@ fun AddToPlaylistDialog(
         )
     }
 
-    // duplicate songs warning
-    if (showDuplicateDialog) {
+    val playlist = selectedPlaylist
+    val preparedSongs = songs
+    if (duplicateCount > 0 && playlist != null && preparedSongs != null) {
         DefaultDialog(
             title = { Text(stringResource(R.string.duplicates)) },
             buttons = {
                 TextButton(
-                    onClick = {
-                        showDuplicateDialog = false
-                        onDismiss()
-                        database.transaction {
-                            addSongToPlaylist(
-                                selectedPlaylist!!,
-                                songIds!!.filter {
-                                    !duplicates.contains(it)
-                                }
-                            )
-                        }
-                    }
+                    onClick = { confirm(playlist, preparedSongs, skipDuplicates = true) }
                 ) {
                     Text(stringResource(R.string.skip_duplicates))
                 }
 
                 TextButton(
-                    onClick = {
-                        showDuplicateDialog = false
-                        onDismiss()
-                        database.transaction {
-                            addSongToPlaylist(selectedPlaylist!!, songIds!!)
-                        }
-                    }
+                    onClick = { confirm(playlist, preparedSongs, skipDuplicates = false) }
                 ) {
                     Text(stringResource(R.string.add_anyway))
                 }
 
                 TextButton(
-                    onClick = {
-                        showDuplicateDialog = false
-                    }
+                    onClick = ::dismissDuplicates
                 ) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
-            onDismiss = {
-                showDuplicateDialog = false
-            }
+            onDismiss = ::dismissDuplicates
         ) {
             Text(
-                text = if (duplicates.size == 1) {
+                text = if (duplicateCount == 1) {
                     stringResource(R.string.duplicates_description_single)
                 } else {
-                    stringResource(R.string.duplicates_description_multiple, duplicates.size)
+                    stringResource(R.string.duplicates_description_multiple, duplicateCount)
                 },
                 textAlign = TextAlign.Start,
                 modifier = Modifier.align(Alignment.Start)
             )
+
+            if (!playlist.playlist.isLocal) {
+                Text(stringResource(R.string.playlist_synced_duplicates_note))
+            }
         }
     }
 }

@@ -48,9 +48,10 @@ import io.github.yuuichi_s.astertune.LocalPlayerConnection
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
+import io.github.yuuichi_s.astertune.extensions.isInternetConnected
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
-import io.github.yuuichi_s.astertune.playback.queues.ListQueue
+import io.github.yuuichi_s.astertune.playback.queues.FetchingListQueue
 import io.github.yuuichi_s.astertune.playback.queues.YouTubeQueue
 import io.github.yuuichi_s.astertune.ui.component.items.YouTubeListItem
 import io.github.yuuichi_s.astertune.ui.dialog.AddToPlaylistDialog
@@ -66,7 +67,7 @@ import kotlinx.coroutines.withContext
 fun YouTubePlaylistMenu(
     navController: NavController,
     playlist: PlaylistItem,
-    songs: List<SongItem> = emptyList(),
+    songs: List<SongItem>? = null,
     coroutineScope: CoroutineScope,
     onDismiss: () -> Unit,
 ) {
@@ -93,12 +94,37 @@ fun YouTubePlaylistMenu(
         mutableIntStateOf(Download.STATE_STOPPED)
     }
 
-    LaunchedEffect(songs) {
-        if (songs.isEmpty()) return@LaunchedEffect
-        downloadUtil.downloads.collect { downloads ->
-            downloadUtil.downloads.collect { downloads ->
-                downloadState = getDownloadState(songs.map { downloads[it.id] })
+    suspend fun loadSongs(): Result<List<SongItem>> {
+        if (songs != null) return Result.success(songs)
+
+        return withContext(Dispatchers.IO) {
+            YouTube.playlist(playlist.id).completed().map { it.songs }
+        }
+    }
+
+    fun playPlaylist(shuffle: Boolean) {
+        onDismiss()
+        val appContext = context.applicationContext
+        playerConnection.playQueue(
+            FetchingListQueue(
+                playlistId = playlist.playEndpoint?.playlistId ?: playlist.id,
+                title = playlist.title,
+                startShuffled = shuffle,
+            ) {
+                val tracks = loadSongs().getOrElse { failure ->
+                    val message = if (appContext.isInternetConnected()) R.string.error_unknown else R.string.error_no_internet
+                    throw IllegalStateException(appContext.getString(message), failure)
+                }
+                check(tracks.isNotEmpty()) { appContext.getString(R.string.playlist_is_empty) }
+                tracks.map { it.toMediaMetadata() }
             }
+        )
+    }
+
+    LaunchedEffect(songs) {
+        if (songs.isNullOrEmpty()) return@LaunchedEffect
+        downloadUtil.downloads.collect { downloads ->
+            downloadState = getDownloadState(songs.map { downloads[it.id] })
         }
     }
 
@@ -124,10 +150,7 @@ fun YouTubePlaylistMenu(
 
                                 insert(playlistEntity)
                                 coroutineScope.launch(Dispatchers.IO) {
-                                    songs.ifEmpty {
-                                        YouTube.playlist(playlist.id).completed()
-                                            .getOrNull()?.songs.orEmpty()
-                                    }.map { it.toMediaMetadata() }
+                                    loadSongs().getOrNull().orEmpty().map { it.toMediaMetadata() }
                                         .onEach(::insert)
                                         .mapIndexed { index, song ->
                                             PlaylistSongMap(
@@ -166,38 +189,16 @@ fun YouTubePlaylistMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         )
     ) {
-        playlist.playEndpoint?.let {
+        if (songs == null || songs.isNotEmpty()) {
             GridMenuItem(
                 icon = Icons.Rounded.PlayArrow,
                 title = R.string.play
-            ) {
-                playerConnection.playQueue(
-                    ListQueue(
-                        playlistId = playlist.playEndpoint!!.playlistId,
-                        title = playlist.title,
-                        items = songs.map { it.toMediaMetadata() },
-                    )
-                )
+            ) { playPlaylist(shuffle = false) }
 
-                onDismiss()
-            }
-        }
-
-        playlist.shuffleEndpoint?.let { shuffleEndpoint ->
             GridMenuItem(
                 icon = Icons.Rounded.Shuffle,
                 title = R.string.shuffle
-            ) {
-                playerConnection.playQueue(
-                    ListQueue(
-                        playlistId = playlist.playEndpoint!!.playlistId,
-                        title = playlist.title,
-                        items = songs.map { it.toMediaMetadata() },
-                        startShuffled = true,
-                    )
-                )
-                onDismiss()
-            }
+            ) { playPlaylist(shuffle = true) }
         }
 
         playlist.radioEndpoint?.let { radioEndpoint ->
@@ -215,11 +216,7 @@ fun YouTubePlaylistMenu(
             title = R.string.play_next
         ) {
             coroutineScope.launch {
-                songs.ifEmpty {
-                    withContext(Dispatchers.IO) {
-                        YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
-                    }
-                }.let { songs ->
+                loadSongs().getOrNull()?.let { songs ->
                     playerConnection.enqueueNext(songs.map { it.toMediaItem() })
                 }
             }
@@ -240,7 +237,7 @@ fun YouTubePlaylistMenu(
             showChoosePlaylistDialog = true
         }
 
-        if (songs.isNotEmpty()) {
+        if (!songs.isNullOrEmpty()) {
             DownloadGridMenu(
                 state = downloadState,
                 onDownload = {
@@ -284,11 +281,7 @@ fun YouTubePlaylistMenu(
         AddToQueueDialog(
             onAdd = { queueName ->
                 coroutineScope.launch {
-                    songs.ifEmpty {
-                        withContext(Dispatchers.IO) {
-                            YouTube.playlist(playlist.id).completed().getOrNull()?.songs.orEmpty()
-                        }
-                    }.let { songs ->
+                    loadSongs().getOrNull()?.let { songs ->
                         playerConnection.service.addToQueueByName(
                             queueName, songs.map { it.toMediaMetadata() }
                         )
@@ -304,24 +297,7 @@ fun YouTubePlaylistMenu(
     if (showChoosePlaylistDialog) {
         AddToPlaylistDialog(
             navController = navController,
-            songIds = null,
-            onPreAdd = { targetPlaylist ->
-                val allSongs = songs
-                    .ifEmpty {
-                        YouTube.playlist(targetPlaylist.id).completed().getOrNull()?.songs.orEmpty()
-                    }.map {
-                        it.toMediaMetadata()
-                    }
-                database.transaction {
-                    allSongs.forEach(::insert)
-                }
-
-                targetPlaylist.playlist.browseId?.let { playlistId ->
-                    YouTube.addPlaylistToPlaylist(playlistId, targetPlaylist.id)
-                }
-
-                allSongs.map { it.id }
-            },
+            loadSongs = { loadSongs().map { tracks -> tracks.map { it.toMediaMetadata() } } },
             onDismiss = { showChoosePlaylistDialog = false }
         )
     }
@@ -348,7 +324,7 @@ fun YouTubePlaylistMenu(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        songs.forEach { song ->
+                        songs.orEmpty().forEach { song ->
                             downloadUtil.removeDownload(song.id)
                         }
                     }

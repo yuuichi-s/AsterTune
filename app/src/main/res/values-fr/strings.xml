@@ -182,6 +182,15 @@
     <string name="playlist_imported">Playlist importée</string>
     <string name="removed_song_from_playlist">\"%s\" retiré de la playlist</string>
     <string name="playlist_synced">Playlist synchronisée</string>
+    <string name="playlist_sync_failed">Impossible de synchroniser la playlist</string>
+    <string name="playlist_songs_added">Titres ajoutés à la playlist</string>
+    <string name="playlist_no_songs_to_add">Aucun titre à ajouter</string>
+    <string name="playlist_add_partial">Certains titres n’ont pas pu être ajoutés</string>
+    <string name="playlist_add_failed">Impossible de mettre à jour la playlist dans l’application</string>
+    <string name="playlist_add_rejected">YouTube n’a ajouté aucun titre</string>
+    <string name="playlist_edit_failed">Impossible de modifier la playlist</string>
+    <string name="playlist_edit_partial">Playlist mise à jour sur cet appareil. La mise à jour sur YouTube n’a pas pu être terminée.</string>
+    <string name="playlist_synced_duplicates_note">YouTube peut ignorer les titres en double.</string>
     <string name="undo">Annuler</string>
     <!-- Player -->
     <string name="lyrics_not_found">Paroles introuvables</string>

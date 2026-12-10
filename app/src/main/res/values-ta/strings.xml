@@ -69,6 +69,15 @@
     </plurals>
     <string name="playlist_imported">பிளேலிச்ட் இறக்குமதி செய்யப்பட்டது</string>
     <string name="playlist_synced">பிளேலிச்ட் ஒத்திசைக்கப்பட்டது</string>
+    <string name="playlist_sync_failed">பிளேலிச்ட்டை ஒத்திசைக்க முடியவில்லை</string>
+    <string name="playlist_songs_added">பிளேலிச்ட்டில் பாடல்கள் சேர்க்கப்பட்டன</string>
+    <string name="playlist_no_songs_to_add">சேர்க்கப் பாடல்கள் எதுவும் இல்லை</string>
+    <string name="playlist_add_partial">சில பாடல்களைச் சேர்க்க முடியவில்லை</string>
+    <string name="playlist_add_failed">செயலியில் உள்ள பிளேலிச்ட்டைப் புதுப்பிக்க முடியவில்லை</string>
+    <string name="playlist_add_rejected">YouTube பாடல்கள் எதையும் சேர்க்கவில்லை</string>
+    <string name="playlist_edit_failed">பிளேலிச்ட்டைத் திருத்த முடியவில்லை</string>
+    <string name="playlist_edit_partial">இந்தச் சாதனத்தில் பிளேலிச்ட் புதுப்பிக்கப்பட்டது. YouTube-இல் புதுப்பிப்பை முடிக்க முடியவில்லை.</string>
+    <string name="playlist_synced_duplicates_note">YouTube ஒரே பாடலின் நகல்களைத் தவிர்க்கக்கூடும்.</string>
     <string name="error_timeout">நேரம் முடிந்தது</string>
     <string name="error_unknown">தெரியாத பிழை</string>
     <string name="action_like">போன்ற</string>

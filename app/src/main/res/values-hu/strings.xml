@@ -134,6 +134,15 @@
     <string name="playlist_imported">Lejátszási lista importálva</string>
     <string name="removed_song_from_playlist">\"%s\" eltávolítva a lejátszási listából</string>
     <string name="playlist_synced">Lejátszási lista szinkronizálva</string>
+    <string name="playlist_sync_failed">Nem sikerült szinkronizálni a lejátszási listát</string>
+    <string name="playlist_songs_added">Dalok hozzáadva a lejátszási listához</string>
+    <string name="playlist_no_songs_to_add">Nincsenek hozzáadható dalok</string>
+    <string name="playlist_add_partial">Néhány dalt nem sikerült hozzáadni</string>
+    <string name="playlist_add_failed">Nem sikerült frissíteni a lejátszási listát az alkalmazásban</string>
+    <string name="playlist_add_rejected">A YouTube egyetlen dalt sem adott hozzá</string>
+    <string name="playlist_edit_failed">Nem sikerült szerkeszteni a lejátszási listát</string>
+    <string name="playlist_edit_partial">A lejátszási lista frissült ezen az eszközön. A YouTube-on nem sikerült befejezni a frissítést.</string>
+    <string name="playlist_synced_duplicates_note">A YouTube kihagyhatja az ismétlődő dalokat.</string>
     <string name="undo">Visszavonás</string>
     <string name="lyrics_not_found">Dalszöveg nem található</string>
     <string name="sleep_timer">Alvásidőzítő</string>

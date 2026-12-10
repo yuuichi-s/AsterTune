@@ -133,6 +133,15 @@
     <string name="playlist_imported">Soittolista tuotu</string>
     <string name="removed_song_from_playlist">\"%s\" poistettiin soittolistasta</string>
     <string name="playlist_synced">Soittolista synkronoitu</string>
+    <string name="playlist_sync_failed">Soittolistan synkronointi epäonnistui</string>
+    <string name="playlist_songs_added">Kappaleet lisätty soittolistaan</string>
+    <string name="playlist_no_songs_to_add">Ei lisättäviä kappaleita</string>
+    <string name="playlist_add_partial">Joitakin kappaleita ei voitu lisätä</string>
+    <string name="playlist_add_failed">Soittolistaa ei voitu päivittää sovelluksessa</string>
+    <string name="playlist_add_rejected">YouTube ei lisännyt yhtään kappaletta</string>
+    <string name="playlist_edit_failed">Soittolistaa ei voitu muokata</string>
+    <string name="playlist_edit_partial">Soittolista päivitetty tällä laitteella. Päivitystä YouTubessa ei voitu viimeistellä.</string>
+    <string name="playlist_synced_duplicates_note">YouTube saattaa jättää kaksoiskappaleet pois.</string>
     <string name="undo">Kumoa</string>
     <string name="lyrics_not_found">Sanoitusta ei löytynyt</string>
     <string name="sleep_timer">Uniajastin</string>

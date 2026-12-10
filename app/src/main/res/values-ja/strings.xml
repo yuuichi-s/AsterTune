@@ -150,6 +150,15 @@
     <string name="playlist_imported">再生リストをインポートしました</string>
     <string name="removed_song_from_playlist">再生リストから「%s」を削除しました</string>
     <string name="playlist_synced">再生リストが同期されました</string>
+    <string name="playlist_sync_failed">再生リストを同期できませんでした</string>
+    <string name="playlist_songs_added">再生リストに曲を追加しました</string>
+    <string name="playlist_no_songs_to_add">追加する曲がありません</string>
+    <string name="playlist_add_partial">一部の曲を追加できませんでした</string>
+    <string name="playlist_add_failed">アプリ内の再生リストを更新できませんでした</string>
+    <string name="playlist_add_rejected">YouTubeに曲を追加できませんでした</string>
+    <string name="playlist_edit_failed">再生リストを編集できませんでした</string>
+    <string name="playlist_edit_partial">端末内の再生リストを更新しました。YouTube側の更新は完了していません。</string>
+    <string name="playlist_synced_duplicates_note">YouTubeでは重複する曲が省かれることがあります。</string>
     <string name="undo">元に戻す</string>
     <string name="lyrics_not_found">歌詞が見つかりません</string>
     <string name="sleep_timer">スリープタイマー</string>

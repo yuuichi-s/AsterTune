@@ -10,6 +10,7 @@ import com.zionhuang.innertube.models.BrowseEndpoint.BrowseEndpointContextSuppor
 import com.zionhuang.innertube.models.GridRenderer
 import com.zionhuang.innertube.models.MusicCarouselShelfRenderer
 import com.zionhuang.innertube.models.MusicShelfRenderer
+import com.zionhuang.innertube.models.PlaylistAddResult
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SearchSuggestions
 import com.zionhuang.innertube.models.SongItem
@@ -56,10 +57,15 @@ import com.zionhuang.innertube.pages.SearchSuggestionPage
 import com.zionhuang.innertube.pages.SearchSummary
 import com.zionhuang.innertube.pages.SearchSummaryPage
 import io.ktor.client.call.body
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.parameter
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -675,21 +681,45 @@ object YouTube {
         return ""
     }
 
-    suspend fun addToPlaylist(playlistId: String, videoId: String) = runCatching {
-        innerTube.addToPlaylist(WEB_REMIX, playlistId, videoId)
+    /** Adds a video. A bad request is reported as [PlaylistAddResult.Rejected]. */
+    suspend fun addToPlaylist(playlistId: String, videoId: String): Result<PlaylistAddResult> = runCatching {
+        val response = try {
+            innerTube.addToPlaylist(WEB_REMIX, playlistId, videoId)
+        } catch (failure: ClientRequestException) {
+            if (failure.response.status != HttpStatusCode.BadRequest) throw failure
+            return@runCatching PlaylistAddResult.Rejected
+        }
+        parsePlaylistAddResponse(response.body<JsonObject>())
     }
 
-    suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String) = runCatching {
-        innerTube.addPlaylistToPlaylist(WEB_REMIX, playlistId, addPlaylistId)
-    }
+    private fun parsePlaylistAddResponse(body: JsonObject): PlaylistAddResult =
+        when (body["status"]?.jsonPrimitive?.contentOrNull) {
+            "STATUS_SUCCEEDED" -> {
+                val result = (body["playlistEditResults"] as? JsonArray)?.singleOrNull() as? JsonObject
+                val added = result?.get("playlistEditVideoAddedResultData") as? JsonObject
+                val setVideoId = (added?.get("setVideoId") as? JsonPrimitive)?.contentOrNull
+                PlaylistAddResult.Added(
+                    checkNotNull(setVideoId?.takeIf { it.isNotBlank() }) { "YouTube did not return the new playlist entry" }
+                )
+            }
+            "STATUS_FAILED" -> PlaylistAddResult.Rejected
+            else -> error("Unrecognized YouTube playlist edit status")
+        }
 
     suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String) = runCatching {
-        innerTube.removeFromPlaylist(WEB_REMIX, playlistId, videoId, setVideoId)
+        check(innerTube.removeFromPlaylist(WEB_REMIX, playlistId, videoId, setVideoId).playlistEditStatus() == "STATUS_SUCCEEDED") {
+            "YouTube did not remove the playlist item"
+        }
     }
 
     suspend fun moveSongPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String) = runCatching {
-        innerTube.moveSongPlaylist(WEB_REMIX, playlistId, setVideoId, successorSetVideoId)
+        check(innerTube.moveSongPlaylist(WEB_REMIX, playlistId, setVideoId, successorSetVideoId).playlistEditStatus() == "STATUS_SUCCEEDED") {
+            "YouTube did not move the playlist item"
+        }
     }
+
+    private suspend fun HttpResponse.playlistEditStatus(): String? =
+        body<JsonObject>()["status"]?.jsonPrimitive?.contentOrNull
 
     fun createPlaylist(title: String) = runBlocking {
         innerTube.createPlaylist(WEB_REMIX, title).body<CreatePlaylistResponse>().playlistId

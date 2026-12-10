@@ -45,7 +45,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
@@ -61,7 +60,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -72,9 +70,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -114,6 +110,7 @@ import io.github.yuuichi_s.astertune.constants.UI_DEBUG
 import io.github.yuuichi_s.astertune.constants.YtmSyncModeKey
 import io.github.yuuichi_s.astertune.db.entities.Playlist
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSong
+import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
 import io.github.yuuichi_s.astertune.extensions.move
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
@@ -134,12 +131,15 @@ import io.github.yuuichi_s.astertune.ui.utils.getNSongsString
 import io.github.yuuichi_s.astertune.utils.makeTimeString
 import io.github.yuuichi_s.astertune.utils.rememberEnumPreference
 import io.github.yuuichi_s.astertune.utils.rememberPreference
+import io.github.yuuichi_s.astertune.utils.sortPlaylistSongs
 import io.github.yuuichi_s.astertune.utils.syncCoroutine
 import io.github.yuuichi_s.astertune.viewmodels.LocalPlaylistViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -153,10 +153,10 @@ fun LocalPlaylistScreen(
     viewModel: LocalPlaylistViewModel = hiltViewModel(),
 ) {
     if (UI_DEBUG) Log.v("LocalPlaylistScreen", "P_RC-1")
-    val context = LocalContext.current
     val density = LocalDensity.current
     val menuState = LocalMenuState.current
     val database = LocalDatabase.current
+    val syncUtils = LocalSyncUtils.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val snackbarHostState = LocalSnackbarHostState.current
 
@@ -165,6 +165,10 @@ fun LocalPlaylistScreen(
     val isPlaying by playerConnection.isPlaying.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val mutableSongs = remember { mutableStateListOf<PlaylistSong>() }
+    var pendingMove by remember(viewModel.playlistId) {
+        mutableStateOf<Pair<PlaylistSongMap, PlaylistSongMap?>?>(null)
+    }
+    var moveSave by remember(viewModel.playlistId) { mutableStateOf<Job?>(null) }
 
     val (sortType, onSortTypeChange) = rememberEnumPreference(PlaylistSongSortTypeKey, PlaylistSongSortType.CUSTOM)
     val (sortDescending, onSortDescendingChange) = rememberPreference(PlaylistSongSortDescendingKey, true)
@@ -231,7 +235,7 @@ fun LocalPlaylistScreen(
         playlistWithSongs.first?.playlist?.isLocal == true || (playlistWithSongs.first?.playlist?.isEditable == true && syncMode == SyncMode.RW)
 
     LaunchedEffect(playlistWithSongs.second, isSearching) {
-        if (!isSearching) {
+        if (!isSearching && pendingMove == null && moveSave == null) {
             mutableSongs.apply {
                 clear()
                 addAll(playlistWithSongs.second)
@@ -289,9 +293,7 @@ fun LocalPlaylistScreen(
                     onClick = {
                         showRemoveDownloadDialog = false
                         if (!editable) {
-                            database.transaction {
-                                playlistWithSongs.first?.id?.let { clearPlaylist(it) }
-                            }
+                            playlistWithSongs.first?.id?.let(syncUtils::clearPlaylistSongs)
                         }
 
                         playlistWithSongs.second.forEach { song ->
@@ -350,74 +352,45 @@ fun LocalPlaylistScreen(
 
     val headerItems = 2
     val lazyListState = rememberLazyListState()
-    var dragInfo by remember {
-        mutableStateOf<Pair<Int, Int>?>(null)
-    }
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = lazyListState,
 //        scrollThresholdPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
     ) { from, to ->
-        if (to.index >= headerItems && from.index >= headerItems) {
-            val currentDragInfo = dragInfo
-            dragInfo = if (currentDragInfo == null) {
-                (from.index - headerItems) to (to.index - headerItems)
-            } else {
-                currentDragInfo.first to (to.index - headerItems)
-            }
-
-            mutableSongs.move(from.index - headerItems, to.index - headerItems)
+        val fromIndex = from.index - headerItems
+        val toIndex = to.index - headerItems
+        if (fromIndex !in mutableSongs.indices || toIndex !in mutableSongs.indices) {
+            return@rememberReorderableLazyListState
         }
+
+        val row = mutableSongs[fromIndex].map
+        if (pendingMove?.first?.id?.let { it != row.id } == true) {
+            return@rememberReorderableLazyListState
+        }
+
+        mutableSongs.move(fromIndex, toIndex)
+        pendingMove = row to mutableSongs.getOrNull(toIndex + 1)?.map
     }
 
     LaunchedEffect(reorderableState.isAnyItemDragging) {
         if (!reorderableState.isAnyItemDragging) {
-            dragInfo?.let { (from, to) ->
-                database.transaction {
-                    move(viewModel.playlistId, from, to)
-                }
-                if (playlistWithSongs.first?.playlist?.isLocal == false) {
-                    viewModel.viewModelScope.launch(Dispatchers.IO) {
-                        val from = from
-                        val to = to
-                        val playlistSongMap = database.songMapsToPlaylist(viewModel.playlistId, 0)
-
-                        var fromIndex = from //- headerItems
-                        val toIndex = to //- headerItems
-
-                        var successorIndex = if (fromIndex > toIndex) toIndex else toIndex + 1
-
-                        /*
-                        * Because of how YouTube Music handles playlist changes, you necessarily need to
-                        * have the SetVideoId of the successor when trying to move a song inside of a
-                        * playlist.
-                        * For this reason, if we are trying to move a song to the last element of a playlist,
-                        * we need to first move it as penultimate and then move the last element before it.
-                        */
-                        if (successorIndex >= playlistSongMap.size) {
-                            playlistSongMap[fromIndex].setVideoId?.let { setVideoId ->
-                                playlistSongMap[toIndex].setVideoId?.let { successorSetVideoId ->
-                                    playlistWithSongs.first?.playlist?.browseId?.let { browseId ->
-                                        YouTube.moveSongPlaylist(browseId, setVideoId, successorSetVideoId)
-                                    }
-                                }
-                            }
-
-                            successorIndex = fromIndex
-                            fromIndex = toIndex
-                        }
-
-                        playlistSongMap[fromIndex].setVideoId?.let { setVideoId ->
-                            playlistSongMap[successorIndex].setVideoId?.let { successorSetVideoId ->
-                                playlistWithSongs.first?.playlist?.browseId?.let { browseId ->
-                                    YouTube.moveSongPlaylist(browseId, setVideoId, successorSetVideoId)
-                                }
-                            }
-                        }
-                    }
-                }
-                dragInfo = null
+            pendingMove?.let { (row, successor) ->
+                pendingMove = null
+                moveSave = syncUtils.movePlaylistSong(viewModel.playlistId, row, successor)
             }
         }
+    }
+
+    LaunchedEffect(moveSave, isSearching, sortType, sortDescending) {
+        val save = moveSave ?: return@LaunchedEffect
+        save.join()
+        if (!isSearching && pendingMove == null) {
+            val songs = database.playlistSongs(viewModel.playlistId).first()
+            if (moveSave === save && pendingMove == null) {
+                mutableSongs.clear()
+                mutableSongs.addAll(sortPlaylistSongs(songs, sortType, sortDescending))
+            }
+        }
+        if (moveSave === save) moveSave = null
     }
 
     val showTopBarTitle by remember {
@@ -457,7 +430,6 @@ fun LocalPlaylistScreen(
                                 songs =  playlistWithSongs.second,
                                 onShowEditDialog = { showEditDialog = true },
                                 onShowRemoveDownloadDialog = { showRemoveDownloadDialog = true },
-                                snackbarHostState = snackbarHostState,
                                 modifier = Modifier // .animateItem()
                             )
                         }
@@ -660,16 +632,11 @@ fun LocalPlaylistHeader(
     songs: List<PlaylistSong>,
     onShowEditDialog: () -> Unit,
     onShowRemoveDownloadDialog: () -> Unit,
-    snackbarHostState: SnackbarHostState,
     modifier: Modifier,
 ) {
     if (UI_DEBUG) Log.v("LocalPlaylistScreen", "P_H_RC-1")
     val playerConnection = LocalPlayerConnection.current ?: return
-    val context = LocalContext.current
-    val resources = LocalResources.current
-    val database = LocalDatabase.current
     val isNetworkConnected = LocalNetworkConnected.current
-    val scope = rememberCoroutineScope()
     val syncUtils = LocalSyncUtils.current
 
     val playlistLength = remember(songs) {
@@ -680,14 +647,6 @@ fun LocalPlaylistHeader(
     var downloadState by remember {
         mutableIntStateOf(Download.STATE_STOPPED)
     }
-
-//    LaunchedEffect(songs) {
-//        val songs = songs.filterNot { it.song.song.isLocal }
-//        if (songs.isEmpty()) return@LaunchedEffect
-//        downloadUtil.downloads.collect { downloads ->
-//            downloadState = getDownloadState(songs.map { downloads[it.song.id] })
-//        }
-//    }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -755,14 +714,7 @@ fun LocalPlaylistHeader(
                     if (playlist.playlist.browseId != null) {
                         IconButton(
                             onClick = {
-                                scope.launch {
-                                    val playlistSyncedMessage = resources.getString(R.string.playlist_synced)
-                                    syncUtils.syncPlaylist(playlist.playlist.browseId, playlist.id)
-                                    snackbarHostState.showSnackbar(
-                                        message = playlistSyncedMessage,
-                                        withDismissAction = true
-                                    )
-                                }
+                                syncUtils.requestPlaylistSync(playlist.id)
                             },
                             enabled = isNetworkConnected
                         ) {

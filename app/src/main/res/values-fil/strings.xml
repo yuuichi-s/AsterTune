@@ -167,6 +167,15 @@
     <string name="playlist_imported">Na-import ang playlist</string>
     <string name="removed_song_from_playlist">Inalis ang “%s” sa playlist</string>
     <string name="playlist_synced">Na-sync ang playlist</string>
+    <string name="playlist_sync_failed">Hindi ma-sync ang playlist</string>
+    <string name="playlist_songs_added">Naidagdag ang mga kanta sa playlist</string>
+    <string name="playlist_no_songs_to_add">Walang kantang idaragdag</string>
+    <string name="playlist_add_partial">Hindi maidagdag ang ilang kanta</string>
+    <string name="playlist_add_failed">Hindi ma-update ang playlist sa app</string>
+    <string name="playlist_add_rejected">Walang idinagdag na kanta ang YouTube</string>
+    <string name="playlist_edit_failed">Hindi ma-edit ang playlist</string>
+    <string name="playlist_edit_partial">Na-update ang playlist sa device na ito. Hindi makumpleto ang pag-update sa YouTube.</string>
+    <string name="playlist_synced_duplicates_note">Maaaring hindi isama ng YouTube ang mga duplicate na kanta.</string>
     <string name="undo">I-undo</string>
     <string name="lyrics_not_found">Walang nahanap na lyrics</string>
     <string name="sleep_timer">Sleep timer</string>

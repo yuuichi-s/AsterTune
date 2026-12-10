@@ -134,6 +134,15 @@
     <string name="playlist_imported">فهرست پخش وارد شد</string>
     <string name="removed_song_from_playlist">«%s» از فهرست پخش حذف شد</string>
     <string name="playlist_synced">فهرست پخش همگام شد</string>
+    <string name="playlist_sync_failed">همگام‌سازی فهرست پخش انجام نشد</string>
+    <string name="playlist_songs_added">آهنگ‌ها به فهرست پخش اضافه شدند</string>
+    <string name="playlist_no_songs_to_add">آهنگی برای اضافه کردن وجود ندارد</string>
+    <string name="playlist_add_partial">بعضی از آهنگ‌ها اضافه نشدند</string>
+    <string name="playlist_add_failed">فهرست پخش در برنامه به‌روزرسانی نشد</string>
+    <string name="playlist_add_rejected">YouTube هیچ آهنگی اضافه نکرد</string>
+    <string name="playlist_edit_failed">ویرایش فهرست پخش انجام نشد</string>
+    <string name="playlist_edit_partial">فهرست پخش در این دستگاه به‌روزرسانی شد. به‌روزرسانی در YouTube کامل نشد.</string>
+    <string name="playlist_synced_duplicates_note">YouTube ممکن است آهنگ‌های تکراری را اضافه نکند.</string>
     <string name="undo">واگرد</string>
     <string name="lyrics_not_found">متن آهنگ پیدا نشد</string>
     <string name="sleep_timer">تایمر خواب</string>
