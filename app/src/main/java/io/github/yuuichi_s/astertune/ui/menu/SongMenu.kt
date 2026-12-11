@@ -214,8 +214,8 @@ fun SongMenu(
             showChoosePlaylistDialog = true
         }
 
-        if (playlistSong != null && (playlist?.playlist?.isLocal == true
-                    || (playlistSong.song.song.isLocal || syncMode == SyncMode.RW))
+        if (playlistSong != null && (playlist?.playlist?.isLocal == true || playlistSong.song.song.isLocal
+                    || (playlist?.playlist?.isEditable == true && syncMode == SyncMode.RW))
         ) {
             GridMenuItem(
                 icon = Icons.Rounded.PlaylistRemove,

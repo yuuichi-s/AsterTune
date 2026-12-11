@@ -128,6 +128,7 @@ import io.github.yuuichi_s.astertune.ui.component.items.SongListItem
 import io.github.yuuichi_s.astertune.ui.dialog.DefaultDialog
 import io.github.yuuichi_s.astertune.ui.dialog.TextFieldDialog
 import io.github.yuuichi_s.astertune.ui.utils.getNSongsString
+import io.github.yuuichi_s.astertune.utils.getDownloadState
 import io.github.yuuichi_s.astertune.utils.makeTimeString
 import io.github.yuuichi_s.astertune.utils.rememberEnumPreference
 import io.github.yuuichi_s.astertune.utils.rememberPreference
@@ -143,6 +144,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
+import java.time.LocalDateTime
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class, FlowPreview::class)
@@ -292,7 +294,7 @@ fun LocalPlaylistScreen(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        if (!editable) {
+                        if (playlistWithSongs.first?.playlist?.isEditable == false) {
                             playlistWithSongs.first?.id?.let(syncUtils::clearPlaylistSongs)
                         }
 
@@ -648,6 +650,12 @@ fun LocalPlaylistHeader(
         mutableIntStateOf(Download.STATE_STOPPED)
     }
 
+    LaunchedEffect(songs) {
+        downloadUtil.downloads.collect { downloads ->
+            downloadState = playlistDownloadState(songs, downloads)
+        }
+    }
+
     Column(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier.padding(12.dp)
@@ -740,11 +748,7 @@ fun LocalPlaylistHeader(
 
                             Download.STATE_DOWNLOADING -> {
                                 IconButton(
-                                    onClick = {
-                                        songs.forEach { song ->
-                                            downloadUtil.removeDownload(song.song.id)
-                                        }
-                                    }
+                                    onClick = onShowRemoveDownloadDialog
                                 ) {
                                     CircularProgressIndicator(
                                         strokeWidth = 2.dp,
@@ -756,7 +760,9 @@ fun LocalPlaylistHeader(
                             else -> {
                                 IconButton(
                                     onClick = {
-                                        downloadUtil.download(songs.map { it.song.toMediaMetadata() })
+                                        downloadUtil.download(
+                                            songs.filterNot { it.song.song.isLocal }.map { it.song.toMediaMetadata() }
+                                        )
                                     }
                                 ) {
                                     Icon(
@@ -830,3 +836,6 @@ fun LocalPlaylistHeader(
         }
     }
 }
+
+internal fun playlistDownloadState(songs: List<PlaylistSong>, downloads: Map<String, LocalDateTime>): Int =
+    getDownloadState(songs.filterNot { it.song.song.isLocal }.map { downloads[it.song.id] })

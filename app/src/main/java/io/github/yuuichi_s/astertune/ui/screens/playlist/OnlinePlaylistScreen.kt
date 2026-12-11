@@ -265,7 +265,9 @@ fun OnlinePlaylistScreen(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        dbPlaylist?.id?.let(syncUtils::clearPlaylistSongs)
+                        if (dbPlaylist?.playlist?.isEditable == false) {
+                            dbPlaylist?.id?.let(syncUtils::clearPlaylistSongs)
+                        }
 
                         songs.forEach { song ->
                             downloadUtil.removeDownload(song.id)
@@ -419,9 +421,7 @@ fun OnlinePlaylistScreen(
                                                     Download.STATE_DOWNLOADING -> {
                                                         IconButton(
                                                             onClick = {
-                                                                songs.forEach { song ->
-                                                                    downloadUtil.removeDownload(song.id)
-                                                                }
+                                                                showRemoveDownloadDialog = true
                                                             }
                                                         ) {
                                                             CircularProgressIndicator(
