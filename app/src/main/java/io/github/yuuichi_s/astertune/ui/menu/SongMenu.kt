@@ -47,7 +47,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastSumBy
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import com.zionhuang.innertube.YouTube
 import io.github.yuuichi_s.astertune.LocalDatabase
 import io.github.yuuichi_s.astertune.LocalDownloadUtil
 import io.github.yuuichi_s.astertune.LocalPlayerConnection
@@ -74,9 +73,6 @@ import io.github.yuuichi_s.astertune.ui.dialog.TextFieldDialog
 import io.github.yuuichi_s.astertune.utils.joinByBullet
 import io.github.yuuichi_s.astertune.utils.makeTimeString
 import io.github.yuuichi_s.astertune.utils.rememberEnumPreference
-import io.github.yuuichi_s.astertune.utils.syncCoroutine
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 @Composable
@@ -102,8 +98,6 @@ fun SongMenu(
     val songFlow = remember(database, originalSong.id) { database.song(originalSong.id) }
     val song = songFlow.collectAsState(initial = originalSong).value ?: originalSong
     val download by LocalDownloadUtil.current.getDownload(originalSong.id).collectAsState(initial = null)
-    val coroutineScope =
-        CoroutineScope(syncCoroutine) // rememberCoroutineScope has exception "rememberCoroutineScope left the composition"
 
     val formatFlow = remember(database, originalSong.id) { database.format(originalSong.id) }
     val currentFormatState = formatFlow.collectAsState(initial = null)
@@ -220,28 +214,14 @@ fun SongMenu(
             showChoosePlaylistDialog = true
         }
 
-        if (playlistSong != null && (playlist?.playlist?.isLocal == true
-                    || (playlistSong.song.song.isLocal || syncMode == SyncMode.RW))
+        if (playlistSong != null && (playlist?.playlist?.isLocal == true || playlistSong.song.song.isLocal
+                    || (playlist?.playlist?.isEditable == true && syncMode == SyncMode.RW))
         ) {
             GridMenuItem(
                 icon = Icons.Rounded.PlaylistRemove,
                 title = R.string.remove_from_playlist
             ) {
-                database.transaction {
-                    move(playlistSong.map.playlistId, playlistSong.map.position, Int.MAX_VALUE)
-                    delete(playlistSong.map.copy(position = Int.MAX_VALUE))
-                }
-
-                coroutineScope.launch {
-                    playlist?.playlist?.browseId?.let { playlistId ->
-                        if (playlistSong.map.setVideoId != null) {
-                            YouTube.removeFromPlaylist(
-                                playlistId, playlistSong.map.songId, playlistSong.map.setVideoId
-                            )
-                        }
-                    }
-                }
-
+                syncUtils.removePlaylistSong(playlistSong.map.playlistId, playlistSong.map)
                 onDismiss()
             }
         }
@@ -367,13 +347,7 @@ fun SongMenu(
     if (showChoosePlaylistDialog) {
         AddToPlaylistDialog(
             navController = navController,
-            songIds = listOf(song.id),
-            onPreAdd = { playlist ->
-                playlist.playlist.browseId?.let { browseId ->
-                    YouTube.addToPlaylist(browseId, song.id)
-                }
-                listOf(song.id)
-            },
+            loadSongs = { Result.success(listOf(song.toMediaMetadata())) },
             onDismiss = { showChoosePlaylistDialog = false }
         )
     }

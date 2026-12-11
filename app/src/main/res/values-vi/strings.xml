@@ -126,6 +126,15 @@
     <string name="playlist_imported">Danh sách phát đã được nhập vào</string>
     <string name="removed_song_from_playlist">Đã xoá \"%s\" khỏi danh sách phát</string>
     <string name="playlist_synced">Danh sách phát được đồng bộ</string>
+    <string name="playlist_sync_failed">Không thể đồng bộ danh sách phát</string>
+    <string name="playlist_songs_added">Đã thêm bài hát vào danh sách phát</string>
+    <string name="playlist_no_songs_to_add">Không có bài hát nào để thêm</string>
+    <string name="playlist_add_partial">Không thể thêm một số bài hát</string>
+    <string name="playlist_add_failed">Không thể cập nhật danh sách phát trong ứng dụng</string>
+    <string name="playlist_add_rejected">YouTube không thêm bài hát nào</string>
+    <string name="playlist_edit_failed">Không thể chỉnh sửa danh sách phát</string>
+    <string name="playlist_edit_partial">Đã cập nhật danh sách phát trên thiết bị này. Không thể hoàn tất cập nhật trên YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube có thể bỏ qua các bài hát trùng lặp.</string>
     <string name="undo">Hoàn tác</string>
     <string name="lyrics_not_found">Không tìm thấy lời bài hát</string>
     <string name="sleep_timer">Hẹn giờ ngủ</string>

@@ -50,4 +50,13 @@
     <string name="enable_kugou">Uporabi KuGou</string>
     <string name="enable_betterlyrics">Uporabi BetterLyrics</string>
     <string name="enable_lyricsplus">Uporabi Lyrics+</string>
+    <string name="playlist_sync_failed">Seznama predvajanja ni bilo mogoče sinhronizirati</string>
+    <string name="playlist_songs_added">Skladbe so bile dodane na seznam predvajanja</string>
+    <string name="playlist_no_songs_to_add">Ni skladb za dodajanje</string>
+    <string name="playlist_add_partial">Nekaterih skladb ni bilo mogoče dodati</string>
+    <string name="playlist_add_failed">Seznama predvajanja v aplikaciji ni bilo mogoče posodobiti</string>
+    <string name="playlist_add_rejected">YouTube ni dodal nobene skladbe</string>
+    <string name="playlist_edit_failed">Seznama predvajanja ni bilo mogoče urediti</string>
+    <string name="playlist_edit_partial">Seznam predvajanja je posodobljen v tej napravi. Posodobitve na YouTubu ni bilo mogoče dokončati.</string>
+    <string name="playlist_synced_duplicates_note">YouTube lahko izpusti podvojene skladbe.</string>
 </resources>

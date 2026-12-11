@@ -126,6 +126,15 @@
     <string name="playlist_imported">播放列表已导入</string>
     <string name="removed_song_from_playlist">已从播放列表中移除“%s”</string>
     <string name="playlist_synced">播放列表已同步</string>
+    <string name="playlist_sync_failed">无法同步播放列表</string>
+    <string name="playlist_songs_added">已将歌曲添加到播放列表</string>
+    <string name="playlist_no_songs_to_add">没有可添加的歌曲</string>
+    <string name="playlist_add_partial">部分歌曲未能添加</string>
+    <string name="playlist_add_failed">无法更新应用内的播放列表</string>
+    <string name="playlist_add_rejected">YouTube 未添加任何歌曲</string>
+    <string name="playlist_edit_failed">无法编辑播放列表</string>
+    <string name="playlist_edit_partial">已更新此设备上的播放列表，但未能完成 YouTube 上的更新。</string>
+    <string name="playlist_synced_duplicates_note">YouTube 可能会跳过重复的歌曲。</string>
     <string name="undo">撤销</string>
     <string name="lyrics_not_found">未找到歌词</string>
     <string name="sleep_timer">睡眠定时器</string>

@@ -150,6 +150,15 @@
     <string name="playlist_imported">Playlista zaimportowana</string>
     <string name="removed_song_from_playlist">Usunięto \"%s\" z playlisty</string>
     <string name="playlist_synced">Playlista zsynchronizowana</string>
+    <string name="playlist_sync_failed">Nie udało się zsynchronizować playlisty</string>
+    <string name="playlist_songs_added">Utwory dodane do playlisty</string>
+    <string name="playlist_no_songs_to_add">Brak utworów do dodania</string>
+    <string name="playlist_add_partial">Nie udało się dodać niektórych utworów</string>
+    <string name="playlist_add_failed">Nie udało się zaktualizować playlisty w aplikacji</string>
+    <string name="playlist_add_rejected">YouTube nie dodał żadnych utworów</string>
+    <string name="playlist_edit_failed">Nie udało się edytować playlisty</string>
+    <string name="playlist_edit_partial">Playlista została zaktualizowana na tym urządzeniu. Nie udało się ukończyć aktualizacji w YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube może pominąć zduplikowane utwory.</string>
     <string name="undo">Cofnij</string>
     <string name="lyrics_not_found">Nie znaleziono tekstu</string>
     <string name="sleep_timer">Wyłącznik czasowy</string>

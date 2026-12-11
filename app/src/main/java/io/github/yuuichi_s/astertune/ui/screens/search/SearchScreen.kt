@@ -186,20 +186,29 @@ fun SearchBarContainer(
     }
 
     val savedHeightOffsets = remember { mutableMapOf<String, Float>() }
+    var previousEntryId by remember { mutableStateOf<String?>(null) }
     var previousRoute by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(navBackStackEntry) {
         if (searchActive) {
             onSearchActiveChange(false)
         }
+        val currentEntryId = navBackStackEntry?.id
         val currentRoute = navBackStackEntry?.destination?.route
-        previousRoute?.let { savedHeightOffsets[it] = scrollBehavior.state.heightOffset }
-        if (currentRoute?.startsWith("${Screens.Folders.route}/") == true) {
-            savedHeightOffsets[Screens.Folders.route] = 0f
-        } else {
-            scrollBehavior.state.heightOffset = savedHeightOffsets[currentRoute] ?: 0f
+        val isSubfolder = currentRoute?.startsWith("${Screens.Folders.route}/") == true
+        previousEntryId?.let {
+            savedHeightOffsets[it] = if (isSubfolder && previousRoute == Screens.Folders.route) {
+                0f
+            } else {
+                scrollBehavior.state.heightOffset
+            }
+        }
+
+        if (!isSubfolder) {
+            scrollBehavior.state.heightOffset = currentEntryId?.let { savedHeightOffsets[it] } ?: 0f
             scrollBehavior.state.contentOffset = 0f
         }
+        previousEntryId = currentEntryId
         previousRoute = currentRoute
     }
 

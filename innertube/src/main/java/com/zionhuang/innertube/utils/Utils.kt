@@ -2,16 +2,19 @@ package com.zionhuang.innertube.utils
 
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.pages.LibraryPage
+import com.zionhuang.innertube.pages.PlaylistContinuationPage
 import com.zionhuang.innertube.pages.PlaylistPage
 import java.security.MessageDigest
 
 @JvmName("completedLibrary")
-suspend fun Result<PlaylistPage>.completed(): Result<PlaylistPage> = runCatching {
+suspend fun Result<PlaylistPage>.completed(
+    fetchContinuation: suspend (String) -> Result<PlaylistContinuationPage> = { YouTube.playlistContinuation(it) },
+): Result<PlaylistPage> = runCatching {
     val page = getOrThrow()
     val songs = page.songs.toMutableList()
     var continuation = page.songsContinuation
     while (continuation != null) {
-        val continuationPage = YouTube.playlistContinuation(continuation).getOrThrow()
+        val continuationPage = fetchContinuation(continuation).getOrThrow()
         songs += continuationPage.songs
         continuation = continuationPage.continuation
     }

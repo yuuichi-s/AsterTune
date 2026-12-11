@@ -156,6 +156,15 @@
     <string name="playlist_imported">Playlist importat</string>
     <string name="removed_song_from_playlist">S-a eliminat \"%s\" din playlist</string>
     <string name="playlist_synced">Playlist sincronizat</string>
+    <string name="playlist_sync_failed">Nu s-a putut sincroniza playlistul</string>
+    <string name="playlist_songs_added">Melodiile au fost adăugate în playlist</string>
+    <string name="playlist_no_songs_to_add">Nu există melodii de adăugat</string>
+    <string name="playlist_add_partial">Unele melodii nu au putut fi adăugate</string>
+    <string name="playlist_add_failed">Nu s-a putut actualiza playlistul în aplicație</string>
+    <string name="playlist_add_rejected">YouTube nu a adăugat nicio melodie</string>
+    <string name="playlist_edit_failed">Nu s-a putut edita playlistul</string>
+    <string name="playlist_edit_partial">Playlistul a fost actualizat pe acest dispozitiv. Nu s-a putut finaliza actualizarea pe YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube poate omite melodiile duplicate.</string>
     <string name="undo">Anulează</string>
     <string name="lyrics_not_found">Nu s-au găsit versuri</string>
     <string name="sleep_timer">Temporizator de somn</string>

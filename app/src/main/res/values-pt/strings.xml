@@ -150,6 +150,15 @@
     <string name="playlist_imported">Lista de reprodução importada</string>
     <string name="removed_song_from_playlist">\"%s\" removida da lista de reprodução</string>
     <string name="playlist_synced">Lista de reprodução sincronizada</string>
+    <string name="playlist_sync_failed">Não foi possível sincronizar a lista de reprodução</string>
+    <string name="playlist_songs_added">Foram adicionadas músicas à lista de reprodução</string>
+    <string name="playlist_no_songs_to_add">Não há músicas para adicionar</string>
+    <string name="playlist_add_partial">Não foi possível adicionar algumas músicas</string>
+    <string name="playlist_add_failed">Não foi possível atualizar a lista de reprodução na aplicação</string>
+    <string name="playlist_add_rejected">O YouTube não adicionou nenhuma música</string>
+    <string name="playlist_edit_failed">Não foi possível editar a lista de reprodução</string>
+    <string name="playlist_edit_partial">Lista de reprodução atualizada neste dispositivo. Não foi possível concluir a atualização no YouTube.</string>
+    <string name="playlist_synced_duplicates_note">O YouTube pode omitir músicas duplicadas.</string>
     <string name="undo">Anular</string>
     <string name="lyrics_not_found">Letra não encontrada</string>
     <string name="sleep_timer">Temporizador</string>

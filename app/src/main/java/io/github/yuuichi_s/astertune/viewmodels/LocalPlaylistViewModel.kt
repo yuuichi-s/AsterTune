@@ -17,7 +17,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -48,13 +47,8 @@ class LocalPlaylistViewModel @Inject constructor(
     init {
         // Fix playlist song order
         viewModelScope.launch(Dispatchers.IO) {
-            val sortedSongs = playlistWithSongs.first().second.sortedWith(compareBy({ it.map.position }, { it.map.id }))
-            database.transaction {
-                sortedSongs.forEachIndexed { index, song ->
-                    if (song.map.position != index) {
-                        update(song.map.copy(position = index))
-                    }
-                }
+            database.awaitTransaction {
+                updatePlaylistPositions(songMapsToPlaylist(playlistId, 0))
             }
         }
     }

@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="playlist_synced">Playlista je sinkronizirana</string>
+    <string name="playlist_sync_failed">Nije moguće sinkronizirati playlistu</string>
+    <string name="playlist_songs_added">Pjesme su dodane u playlistu</string>
+    <string name="playlist_no_songs_to_add">Nema pjesama za dodavanje</string>
+    <string name="playlist_add_partial">Neke pjesme nije moguće dodati</string>
+    <string name="playlist_add_failed">Nije moguće ažurirati playlistu u aplikaciji</string>
+    <string name="playlist_add_rejected">YouTube nije dodao nijednu pjesmu</string>
+    <string name="playlist_edit_failed">Nije moguće urediti playlistu</string>
+    <string name="playlist_edit_partial">Playlista je ažurirana na ovom uređaju. Ažuriranje na YouTubeu nije moguće dovršiti.</string>
+    <string name="playlist_synced_duplicates_note">YouTube može izostaviti duplikate pjesama.</string>
     <string name="undo">Poništi</string>
     <string name="lyrics_not_found">Tekst pjesama nije pronađen</string>
     <plurals name="minute">

@@ -1,19 +1,28 @@
 package io.github.yuuichi_s.astertune.viewmodels
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import io.github.yuuichi_s.astertune.db.MusicDatabase
-import io.github.yuuichi_s.astertune.utils.reportException
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
+import com.zionhuang.innertube.pages.PlaylistContinuationPage
+import com.zionhuang.innertube.pages.PlaylistPage
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.yuuichi_s.astertune.R
+import io.github.yuuichi_s.astertune.db.MusicDatabase
+import io.github.yuuichi_s.astertune.utils.reportException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.net.ConnectException
+import java.net.UnknownHostException
 import javax.inject.Inject
 
 @HiltViewModel
@@ -23,55 +32,135 @@ class OnlinePlaylistViewModel @Inject constructor(
 ) : ViewModel() {
     private val playlistId = savedStateHandle.get<String>("playlistId")!!
 
-    val playlist = MutableStateFlow<PlaylistItem?>(null)
-    val playlistSongs = MutableStateFlow<List<SongItem>>(emptyList())
-    var continuation: String? = null
+    private val pager: OnlinePlaylistPager = OnlinePlaylistPager(
+        fetchFirstPage = { YouTube.playlist(playlistId) },
+        fetchContinuation = { YouTube.playlistContinuation(it) },
+        onError = ::reportException,
+    )
+
+    val playlist: StateFlow<PlaylistItem?> = pager.playlist
+    val playlistSongs: StateFlow<List<SongItem>> = pager.songs
+    val continuation: StateFlow<String?> = pager.continuation
+    val isLoading: StateFlow<Boolean> = pager.isLoading
+    val loadError: StateFlow<Throwable?> = pager.loadError
+
     val dbPlaylist = database.playlistByBrowseId(playlistId)
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
-    val isLoading = MutableStateFlow(false)
-
     init {
-        viewModelScope.launch(Dispatchers.IO) {
-            isLoading.value = true
-            YouTube.playlist(playlistId)
-                .onSuccess { playlistPage ->
-                    playlist.value = playlistPage.playlist
-                    playlistSongs.value = playlistPage.songs
-                    continuation = playlistPage.songsContinuation
-                }.onFailure {
-                    reportException(it)
-                }
-            isLoading.value = false
-        }
+        viewModelScope.launch(Dispatchers.IO) { pager.loadFirstPage() }
     }
 
     fun loadMoreSongs() {
-        continuation?.let {
-            isLoading.value = true
-            viewModelScope.launch(Dispatchers.IO) {
-                getContinuation(it)
-            }
-            isLoading.value = false
-        }
+        viewModelScope.launch(Dispatchers.IO) { pager.loadNextPage() }
     }
 
     fun loadRemainingSongs() {
-        viewModelScope.launch(Dispatchers.IO) {
-            isLoading.value = true
-            while (continuation != null) {
-                getContinuation(continuation!!)
-            }
-            isLoading.value = false
+        viewModelScope.launch(Dispatchers.IO) { pager.loadRemainingPages() }
+    }
+
+    fun retry() {
+        viewModelScope.launch(Dispatchers.IO) { pager.retry() }
+    }
+}
+
+/** Message shown when loading an online playlist fails with [error]. */
+@StringRes
+internal fun onlinePlaylistErrorMessage(error: Throwable): Int = when (error) {
+    is ConnectException, is UnknownHostException -> R.string.error_no_internet
+    else -> R.string.error_unknown
+}
+
+internal class OnlinePlaylistPager(
+    private val fetchFirstPage: suspend () -> Result<PlaylistPage>,
+    private val fetchContinuation: suspend (String) -> Result<PlaylistContinuationPage>,
+    private val onError: (Throwable) -> Unit,
+) {
+    private val _playlist = MutableStateFlow<PlaylistItem?>(null)
+    val playlist: StateFlow<PlaylistItem?> = _playlist.asStateFlow()
+
+    private val _songs = MutableStateFlow<List<SongItem>>(emptyList())
+    val songs: StateFlow<List<SongItem>> = _songs.asStateFlow()
+
+    private val _continuation = MutableStateFlow<String?>(null)
+    val continuation: StateFlow<String?> = _continuation.asStateFlow()
+
+    private val _isLoading = MutableStateFlow(false)
+    val isLoading: StateFlow<Boolean> = _isLoading.asStateFlow()
+
+    private val _loadError = MutableStateFlow<Throwable?>(null)
+
+    /** Failure of the last fetch, or null if it succeeded or a new fetch is running. */
+    val loadError: StateFlow<Throwable?> = _loadError.asStateFlow()
+
+    private val fetchedContinuations = mutableSetOf<String>()
+
+    suspend fun loadFirstPage() = load {
+        _loadError.value = null
+        val page = fetchFirstPage().getOrElse { e ->
+            handleFailure(e)
+            return@load
+        }
+        _playlist.value = page.playlist
+        _continuation.value = page.songsContinuation
+        _songs.value = page.songs
+    }
+
+    suspend fun loadNextPage() = load {
+        _continuation.value?.let { fetchNextPage(it) }
+    }
+
+    /** Loads the first page if it is missing, otherwise the next page. */
+    suspend fun retry() {
+        if (_playlist.value == null) loadFirstPage() else loadNextPage()
+    }
+
+    /** Fetches pages until none remain or a fetch fails. */
+    suspend fun loadRemainingPages() = load {
+        while (true) {
+            val continuation = _continuation.value ?: break
+
+            if (!fetchNextPage(continuation)) break
         }
     }
 
-    suspend fun getContinuation(continuation: String) {
-        val continuationPage = YouTube.playlistContinuation(continuation).getOrElse { e ->
-            reportException(e)
-            return
+    private suspend fun load(block: suspend () -> Unit) {
+        if (!_isLoading.compareAndSet(expect = false, update = true)) return
+
+        try {
+            block()
+        } finally {
+            _isLoading.value = false
         }
-        playlistSongs.value = playlistSongs.value + continuationPage.songs
-        this.continuation = continuationPage.continuation
+    }
+
+    private suspend fun fetchNextPage(continuation: String): Boolean {
+        _loadError.value = null
+        val page = fetchContinuation(continuation).getOrElse { e ->
+            handleFailure(e)
+            return false
+        }
+
+        fetchedContinuations += continuation
+        val next = page.continuation
+        if (next != null && next in fetchedContinuations) {
+            onError(IllegalStateException("Playlist continuation points to a page already loaded"))
+            _continuation.value = null
+        } else {
+            _continuation.value = next
+        }
+
+        _songs.value += page.songs
+
+        return true
+    }
+
+    private fun handleFailure(e: Throwable) {
+        if (e is CancellationException) {
+            throw e
+        }
+
+        onError(e)
+        _loadError.value = e
     }
 }

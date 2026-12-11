@@ -109,6 +109,15 @@
     <string name="playlist_imported">चाल सूची आयात की गई</string>
     <string name="removed_song_from_playlist">\"%s\" चाल सूची से हटाया गया</string>
     <string name="playlist_synced">चाल सूची समकालिक की गई</string>
+    <string name="playlist_sync_failed">चाल सूची सिंक नहीं हो सकी</string>
+    <string name="playlist_songs_added">चाल सूची में गीत जोड़ दिए गए</string>
+    <string name="playlist_no_songs_to_add">जोड़ने के लिए कोई गीत नहीं है</string>
+    <string name="playlist_add_partial">कुछ गीत नहीं जोड़े जा सके</string>
+    <string name="playlist_add_failed">ऐप में चाल सूची अपडेट नहीं हो सकी</string>
+    <string name="playlist_add_rejected">YouTube ने कोई गीत नहीं जोड़ा</string>
+    <string name="playlist_edit_failed">चाल सूची में बदलाव नहीं किए जा सके</string>
+    <string name="playlist_edit_partial">इस डिवाइस पर चाल सूची अपडेट हो गई है। YouTube पर अपडेट पूरा नहीं हो सका।</string>
+    <string name="playlist_synced_duplicates_note">YouTube दोहराए गए गीतों को छोड़ सकता है।</string>
     <string name="undo">पूर्ववत् करें</string>
     <plurals name="n_album">
         <item quantity="one">%d एलबम</item>

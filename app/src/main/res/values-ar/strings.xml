@@ -260,6 +260,15 @@
     <string name="sort_by_year">السنة</string>
     <string name="sort_by_length">المدة</string>
     <string name="playlist_synced">تمت مزامنة قائمة التشغيل</string>
+    <string name="playlist_sync_failed">تعذرت مزامنة قائمة التشغيل</string>
+    <string name="playlist_songs_added">تمت إضافة الأغاني إلى قائمة التشغيل</string>
+    <string name="playlist_no_songs_to_add">لا توجد أغانٍ لإضافتها</string>
+    <string name="playlist_add_partial">تعذرت إضافة بعض الأغاني</string>
+    <string name="playlist_add_failed">تعذر تحديث قائمة التشغيل في التطبيق</string>
+    <string name="playlist_add_rejected">لم يضف YouTube أي أغانٍ</string>
+    <string name="playlist_edit_failed">تعذر تعديل قائمة التشغيل</string>
+    <string name="playlist_edit_partial">تم تحديث قائمة التشغيل على هذا الجهاز. تعذر إكمال التحديث على YouTube.</string>
+    <string name="playlist_synced_duplicates_note">قد يتجاهل YouTube الأغاني المكررة.</string>
     <string name="playlist_imported">تم استيراد قائمة التشغيل</string>
     <string name="end_of_song">نهاية الأغنية</string>
     <string name="error_no_internet">لا يوجد اتصال بالشبكة</string>

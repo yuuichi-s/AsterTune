@@ -38,6 +38,7 @@ import io.github.yuuichi_s.astertune.LocalDownloadUtil
 import io.github.yuuichi_s.astertune.LocalPlayerConnection
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
+import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.playback.queues.YouTubeAlbumRadio
 import io.github.yuuichi_s.astertune.ui.component.items.YouTubeListItem
@@ -46,6 +47,10 @@ import io.github.yuuichi_s.astertune.ui.dialog.AddToQueueDialog
 import io.github.yuuichi_s.astertune.ui.dialog.ArtistDialog
 import io.github.yuuichi_s.astertune.utils.getDownloadState
 import io.github.yuuichi_s.astertune.utils.reportException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun YouTubeAlbumMenu(
@@ -71,19 +76,24 @@ fun YouTubeAlbumMenu(
         mutableStateOf(false)
     }
 
-    LaunchedEffect(Unit) {
-        database.album(albumItem.id).collect { album ->
-            if (album == null) {
-                YouTube.album(albumItem.id).onSuccess { albumPage ->
-                    database.transaction {
-                        insert(albumPage)
-                    }
-                }.onFailure {
-                    reportException(it)
-                }
+    suspend fun loadAlbumSongs(): Result<List<MediaMetadata>> =
+        runCatching {
+            if (database.album(albumItem.id).first() != null) {
+                database.albumSongs(albumItem.id).first().map { it.toMediaMetadata() }
+            } else {
+                val albumPage = YouTube.album(albumItem.id).getOrThrow()
+                database.awaitTransaction { insert(albumPage) }
+                albumPage.songs.map { it.toMediaMetadata() }
             }
+        }.onFailure {
+            if (it is CancellationException) throw it
+            reportException(it)
         }
+
+    val albumSongs = remember(albumItem.id) {
+        coroutineScope.async(start = CoroutineStart.LAZY) { loadAlbumSongs() }
     }
+    LaunchedEffect(albumSongs) { albumSongs.start() }
 
     var downloadState by remember {
         mutableIntStateOf(Download.STATE_STOPPED)
@@ -215,15 +225,7 @@ fun YouTubeAlbumMenu(
     if (showChoosePlaylistDialog) {
         AddToPlaylistDialog(
             navController = navController,
-            songIds = album?.songs?.map { it.id }.orEmpty(),
-            onPreAdd = { playlist ->
-                playlist.playlist.browseId?.let { playlistId ->
-                    album?.album?.playlistId?.let { addPlaylistId ->
-                        YouTube.addPlaylistToPlaylist(playlistId, addPlaylistId)
-                    }
-                }
-                emptyList()
-            },
+            loadSongs = { albumSongs.await() },
             onDismiss = { showChoosePlaylistDialog = false }
         )
     }

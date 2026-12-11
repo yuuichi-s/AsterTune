@@ -168,6 +168,15 @@
     <string name="playlist_imported">פלייליסט יובא</string>
     <string name="removed_song_from_playlist">\"%s\" הוסר מרשימת ההשמעה</string>
     <string name="playlist_synced">הפלייליסט סונכרן</string>
+    <string name="playlist_sync_failed">לא ניתן לסנכרן את הפלייליסט</string>
+    <string name="playlist_songs_added">השירים נוספו לפלייליסט</string>
+    <string name="playlist_no_songs_to_add">אין שירים להוספה</string>
+    <string name="playlist_add_partial">לא ניתן להוסיף חלק מהשירים</string>
+    <string name="playlist_add_failed">לא ניתן לעדכן את הפלייליסט באפליקציה</string>
+    <string name="playlist_add_rejected">YouTube לא הוסיף אף שיר</string>
+    <string name="playlist_edit_failed">לא ניתן לערוך את הפלייליסט</string>
+    <string name="playlist_edit_partial">הפלייליסט עודכן במכשיר הזה. לא ניתן להשלים את העדכון ב-YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube עשוי לדלג על שירים כפולים.</string>
     <string name="undo">בטל</string>
     <string name="lyrics_not_found">מילות השיר לא נמצאו</string>
     <string name="sleep_timer">טיימר שינה</string>

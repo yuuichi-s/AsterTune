@@ -134,6 +134,15 @@
     <string name="playlist_imported">ਪਲੇਲਿਸਟ ਅਯਾਤ ਕੀਤੀ ਗਈ</string>
     <string name="removed_song_from_playlist">ਪਲੇਲਿਸਟ ਤੋਂ \"%s\" ਹਟਾਇਆ ਗਿਆ</string>
     <string name="playlist_synced">ਪਲੇਲਿਸਟ ਸਿੰਕ ਹੋਈ</string>
+    <string name="playlist_sync_failed">ਪਲੇਲਿਸਟ ਸਿੰਕ ਨਹੀਂ ਹੋ ਸਕੀ</string>
+    <string name="playlist_songs_added">ਪਲੇਲਿਸਟ ਵਿੱਚ ਗੀਤ ਜੋੜੇ ਗਏ</string>
+    <string name="playlist_no_songs_to_add">ਜੋੜਨ ਲਈ ਕੋਈ ਗੀਤ ਨਹੀਂ ਹਨ</string>
+    <string name="playlist_add_partial">ਕੁਝ ਗੀਤ ਜੋੜੇ ਨਹੀਂ ਜਾ ਸਕੇ</string>
+    <string name="playlist_add_failed">ਐਪ ਵਿੱਚ ਪਲੇਲਿਸਟ ਅੱਪਡੇਟ ਨਹੀਂ ਹੋ ਸਕੀ</string>
+    <string name="playlist_add_rejected">YouTube ਨੇ ਕੋਈ ਗੀਤ ਨਹੀਂ ਜੋੜਿਆ</string>
+    <string name="playlist_edit_failed">ਪਲੇਲਿਸਟ ਸੰਪਾਦਿਤ ਨਹੀਂ ਹੋ ਸਕੀ</string>
+    <string name="playlist_edit_partial">ਇਸ ਡਿਵਾਈਸ ਉੱਤੇ ਪਲੇਲਿਸਟ ਅੱਪਡੇਟ ਹੋ ਗਈ ਹੈ। YouTube ਉੱਤੇ ਅੱਪਡੇਟ ਪੂਰਾ ਨਹੀਂ ਹੋ ਸਕਿਆ।</string>
+    <string name="playlist_synced_duplicates_note">YouTube ਦੁਹਰਾਏ ਗਏ ਗੀਤਾਂ ਨੂੰ ਛੱਡ ਸਕਦਾ ਹੈ।</string>
     <string name="undo">ਅਣਕੀਤਾ ਕਰੋ</string>
     <string name="lyrics_not_found">ਬੋਲ ਨਹੀਂ ਮਿਲੇ</string>
     <string name="sleep_timer">ਸਲੀਪ ਟਾਈਮਰ</string>

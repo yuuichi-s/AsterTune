@@ -745,12 +745,18 @@ class MusicService : MediaLibraryService(),
         val loadId = startLoad(queueId = null)
 
         var queueTitle = title
-        queuePlaylistId = queue.playlistId
         val preloadItem = queue.preloadItem
+        // Sets the playlist ID when the songs of this load are about to replace the queue.
+        fun setPlaylistIdIfApplies() {
+            if (QueueReducer.appliesLoadResult(queueController.queueState, loadId)) {
+                queuePlaylistId = queue.playlistId
+            }
+        }
         queueLoadJob = queueLoadScope.launch {
             if (SERVICE_DEBUG) Log.d(TAG, "playQueue: Resolving additional queue data...")
             try {
                 if (preloadItem != null) {
+                    setPlaylistIdIfApplies()
                     val preloaded = queueController.execute(
                         QueueCommand.PlayQueue(
                             loadId,
@@ -782,6 +788,7 @@ class MusicService : MediaLibraryService(),
                         items.addAll(initialStatus.items)
                     }
                 }
+                if (items.isNotEmpty()) setPlaylistIdIfApplies()
                 val result = queueController.execute(
                     QueueCommand.PlayQueue(
                         loadId,

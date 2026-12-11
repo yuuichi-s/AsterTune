@@ -246,6 +246,15 @@
     <string name="remove_download_playlist_confirm">Realment voleu eliminar totes les cançons de la llista «%s» de l’emmagatzematge de cançons baixades?</string>
     <string name="playlist_imported">S’ha importat la llista</string>
     <string name="playlist_synced">S’ha sincronitzat la llista</string>
+    <string name="playlist_sync_failed">No s’ha pogut sincronitzar la llista</string>
+    <string name="playlist_songs_added">S’han afegit cançons a la llista</string>
+    <string name="playlist_no_songs_to_add">No hi ha cançons per afegir</string>
+    <string name="playlist_add_partial">No s’han pogut afegir algunes cançons</string>
+    <string name="playlist_add_failed">No s’ha pogut actualitzar la llista a l’aplicació</string>
+    <string name="playlist_add_rejected">YouTube no ha afegit cap cançó</string>
+    <string name="playlist_edit_failed">No s’ha pogut editar la llista</string>
+    <string name="playlist_edit_partial">S’ha actualitzat la llista en aquest dispositiu. No s’ha pogut completar l’actualització a YouTube.</string>
+    <string name="playlist_synced_duplicates_note">YouTube pot ometre les cançons duplicades.</string>
     <string name="end_of_song">Fi de la cançó</string>
     <string name="action_like_all">M’agrada tot</string>
     <string name="action_remove_like">Ja no m’agrada</string>

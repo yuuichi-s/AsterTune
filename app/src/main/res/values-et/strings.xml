@@ -122,6 +122,15 @@
         <item quantity="other">%d aastat</item>
     </plurals>
     <string name="playlist_synced">Esitusloend on sünkroniseeritud</string>
+    <string name="playlist_sync_failed">Esitusloendit ei saanud sünkroonida</string>
+    <string name="playlist_songs_added">Lood on esitusloendisse lisatud</string>
+    <string name="playlist_no_songs_to_add">Lisatavaid lugusid pole</string>
+    <string name="playlist_add_partial">Mõnda lugu ei saanud lisada</string>
+    <string name="playlist_add_failed">Rakenduses olevat esitusloendit ei saanud uuendada</string>
+    <string name="playlist_add_rejected">YouTube ei lisanud ühtegi lugu</string>
+    <string name="playlist_edit_failed">Esitusloendit ei saanud muuta</string>
+    <string name="playlist_edit_partial">Esitusloend on selles seadmes uuendatud. YouTube’is ei saanud uuendamist lõpule viia.</string>
+    <string name="playlist_synced_duplicates_note">YouTube võib korduvad lood välja jätta.</string>
     <string name="undo">Pööra tegevus tagasi</string>
     <string name="lyrics_not_found">Laulusõnu ei leidu</string>
     <string name="end_of_song">Loo lõpp</string>

@@ -91,16 +91,19 @@ interface PlaylistsDao {
     fun searchPlaylists(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Playlist>>
 
     @Transaction
-    @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position")
+    @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId ORDER BY position, id")
     fun playlistSongs(playlistId: String): Flow<List<PlaylistSong>>
 
-    @Query("SELECT songId from playlist_song_map WHERE playlistId = :playlistId AND songId IN (:songIds)")
-    fun playlistDuplicates(playlistId: String, songIds: List<String>,): List<String>
+    @Query("SELECT DISTINCT songId FROM playlist_song_map WHERE playlistId = :playlistId AND songId IN (:songIds)")
+    fun playlistSongIds(playlistId: String, songIds: List<String>): List<String>
+
+    fun playlistDuplicates(playlistId: String, songIds: List<String>): Set<String> =
+        songIds.distinct().chunked(500).flatMapTo(HashSet()) { playlistSongIds(playlistId, it) }
 
     @Query("SELECT * FROM playlist_song_map WHERE songId = :songId")
     fun songMapsToPlaylist(songId: String): List<PlaylistSongMap>
 
-    @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId AND position >= :from ORDER BY position")
+    @Query("SELECT * FROM playlist_song_map WHERE playlistId = :playlistId AND position >= :from ORDER BY position, id")
     fun songMapsToPlaylist(playlistId: String, from: Int): List<PlaylistSongMap>
 
     @Query("SELECT EXISTS(SELECT 1 FROM playlist WHERE id = :playlistId)")
@@ -118,6 +121,9 @@ interface PlaylistsDao {
 
     @Query("SELECT COUNT(*) FROM playlist_song_map WHERE playlistId = :playlistId")
     fun playlistSongCount(playlistId: String): Int
+
+    @Query("SELECT COALESCE(MAX(position), -1) + 1 FROM playlist_song_map WHERE playlistId = :playlistId")
+    fun nextPlaylistPosition(playlistId: String): Int
 
     @Query("""
         SELECT DISTINCT playlistId
@@ -210,21 +216,30 @@ interface PlaylistsDao {
     }
 
     /**
-     * Appends [songIds] to [playlist], skipping IDs not found in the database.
+     * Appends the songs still in the database and returns their IDs in the order added.
      * Local songs removed from the library are not recreated, even if the player still shows them.
      */
     @Transaction
-    fun addSongToPlaylist(playlist: Playlist, songIds: List<String>) {
-        var position = playlist.songCount
+    fun addSongToPlaylist(playlistId: String, songIds: List<String>): List<String> {
+        var position = nextPlaylistPosition(playlistId)
         val storedIds = storedSongIds(songIds)
-        songIds.filter { it in storedIds }.forEach { id ->
+        val addedIds = songIds.filter { it in storedIds }
+        addedIds.forEach { id ->
             insert(
                 PlaylistSongMap(
                     songId = id,
-                    playlistId = playlist.id,
+                    playlistId = playlistId,
                     position = position++
                 )
             )
+        }
+        return addedIds
+    }
+
+    @Transaction
+    fun updatePlaylistPositions(rows: List<PlaylistSongMap>) {
+        rows.forEachIndexed { index, row ->
+            if (row.position != index) update(row.copy(position = index))
         }
     }
 

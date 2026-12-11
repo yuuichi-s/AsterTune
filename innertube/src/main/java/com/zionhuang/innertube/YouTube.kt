@@ -10,6 +10,7 @@ import com.zionhuang.innertube.models.BrowseEndpoint.BrowseEndpointContextSuppor
 import com.zionhuang.innertube.models.GridRenderer
 import com.zionhuang.innertube.models.MusicCarouselShelfRenderer
 import com.zionhuang.innertube.models.MusicShelfRenderer
+import com.zionhuang.innertube.models.PlaylistAddResult
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SearchSuggestions
 import com.zionhuang.innertube.models.SongItem
@@ -56,10 +57,15 @@ import com.zionhuang.innertube.pages.SearchSuggestionPage
 import com.zionhuang.innertube.pages.SearchSummary
 import com.zionhuang.innertube.pages.SearchSummaryPage
 import io.ktor.client.call.body
+import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.parameter
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
@@ -368,13 +374,20 @@ object YouTube {
             browseId = "VL$playlistId",
             setLogin = true
         ).body<BrowseResponse>()
+        parsePlaylistPage(playlistId, response)
+    }
 
-        val base = response.contents?.twoColumnBrowseResultsRenderer?.tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
+    internal fun parsePlaylistPage(playlistId: String, response: BrowseResponse): PlaylistPage {
+        val secondarySectionList = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
+        val playlistShelf = secondarySectionList?.contents?.firstOrNull()?.musicPlaylistShelfRenderer
+            ?: throw IllegalStateException("Playlist response has no song list: $playlistId")
+
+        val base = response.contents.twoColumnBrowseResultsRenderer.tabs?.firstOrNull()?.tabRenderer?.content?.sectionListRenderer?.contents?.firstOrNull()
         val header = base?.musicResponsiveHeaderRenderer ?: base?.musicEditablePlaylistDetailHeaderRenderer?.header?.musicResponsiveHeaderRenderer
 
         val editable = base?.musicEditablePlaylistDetailHeaderRenderer != null
 
-        PlaylistPage(
+        return PlaylistPage(
             playlist = PlaylistItem(
                 id = playlistId,
                 title = header?.title?.runs?.firstOrNull()?.text ?: "",
@@ -396,14 +409,11 @@ object YouTube {
                 }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint,
                 isEditable = editable
             ),
-            songs = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
-                ?.contents?.firstOrNull()?.musicPlaylistShelfRenderer?.contents?.getItems()?.mapNotNull {
-                    PlaylistPage.fromMusicResponsiveListItemRenderer(it)
-                } ?: emptyList(),
-            songsContinuation = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
-                ?.contents?.firstOrNull()?.musicPlaylistShelfRenderer?.contents?.getContinuation(),
-            continuation = response.contents?.twoColumnBrowseResultsRenderer?.secondaryContents?.sectionListRenderer
-                ?.continuations?.getContinuation()
+            songs = playlistShelf.contents.getItems().mapNotNull {
+                PlaylistPage.fromMusicResponsiveListItemRenderer(it)
+            },
+            songsContinuation = playlistShelf.contents.getContinuation(),
+            continuation = secondarySectionList.continuations?.getContinuation()
         )
     }
 
@@ -413,25 +423,30 @@ object YouTube {
             continuation = continuation,
             setLogin = true
         ).body<BrowseResponse>()
+        parsePlaylistContinuationPage(response)
+    }
 
+    internal fun parsePlaylistContinuationPage(response: BrowseResponse): PlaylistContinuationPage {
         val musicPlaylistShelfContinuation = response.continuationContents?.musicPlaylistShelfContinuation
         if (musicPlaylistShelfContinuation != null) {
-            PlaylistContinuationPage(
+            return PlaylistContinuationPage(
                 songs = musicPlaylistShelfContinuation.contents.getItems().mapNotNull {
                     PlaylistPage.fromMusicResponsiveListItemRenderer(it)
                 },
                 continuation = musicPlaylistShelfContinuation.continuations?.getContinuation()
             )
-        } else {
-            val continuationItems = response.onResponseReceivedActions?.firstOrNull()
-                ?.appendContinuationItemsAction?.continuationItems
-            PlaylistContinuationPage(
-                songs = continuationItems?.getItems()?.mapNotNull {
-                        PlaylistPage.fromMusicResponsiveListItemRenderer(it)
-                    } ?: emptyList(),
-                continuation = continuationItems?.getContinuation()
-            )
         }
+
+        val continuationItems = response.onResponseReceivedActions?.firstOrNull()
+            ?.appendContinuationItemsAction?.continuationItems
+            ?: throw IllegalStateException("Unknown playlist continuation response")
+
+        return PlaylistContinuationPage(
+            songs = continuationItems.getItems().mapNotNull {
+                PlaylistPage.fromMusicResponsiveListItemRenderer(it)
+            },
+            continuation = continuationItems.getContinuation()
+        )
     }
 
     suspend fun home(continuation: String? = null, params: String? = null): Result<HomePage> = runCatching {
@@ -666,21 +681,45 @@ object YouTube {
         return ""
     }
 
-    suspend fun addToPlaylist(playlistId: String, videoId: String) = runCatching {
-        innerTube.addToPlaylist(WEB_REMIX, playlistId, videoId)
+    /** Adds a video. A bad request is reported as [PlaylistAddResult.Rejected]. */
+    suspend fun addToPlaylist(playlistId: String, videoId: String): Result<PlaylistAddResult> = runCatching {
+        val response = try {
+            innerTube.addToPlaylist(WEB_REMIX, playlistId, videoId)
+        } catch (failure: ClientRequestException) {
+            if (failure.response.status != HttpStatusCode.BadRequest) throw failure
+            return@runCatching PlaylistAddResult.Rejected
+        }
+        parsePlaylistAddResponse(response.body<JsonObject>())
     }
 
-    suspend fun addPlaylistToPlaylist(playlistId: String, addPlaylistId: String) = runCatching {
-        innerTube.addPlaylistToPlaylist(WEB_REMIX, playlistId, addPlaylistId)
-    }
+    private fun parsePlaylistAddResponse(body: JsonObject): PlaylistAddResult =
+        when (body["status"]?.jsonPrimitive?.contentOrNull) {
+            "STATUS_SUCCEEDED" -> {
+                val result = (body["playlistEditResults"] as? JsonArray)?.singleOrNull() as? JsonObject
+                val added = result?.get("playlistEditVideoAddedResultData") as? JsonObject
+                val setVideoId = (added?.get("setVideoId") as? JsonPrimitive)?.contentOrNull
+                PlaylistAddResult.Added(
+                    checkNotNull(setVideoId?.takeIf { it.isNotBlank() }) { "YouTube did not return the new playlist entry" }
+                )
+            }
+            "STATUS_FAILED" -> PlaylistAddResult.Rejected
+            else -> error("Unrecognized YouTube playlist edit status")
+        }
 
     suspend fun removeFromPlaylist(playlistId: String, videoId: String, setVideoId: String) = runCatching {
-        innerTube.removeFromPlaylist(WEB_REMIX, playlistId, videoId, setVideoId)
+        check(innerTube.removeFromPlaylist(WEB_REMIX, playlistId, videoId, setVideoId).playlistEditStatus() == "STATUS_SUCCEEDED") {
+            "YouTube did not remove the playlist item"
+        }
     }
 
     suspend fun moveSongPlaylist(playlistId: String, setVideoId: String, successorSetVideoId: String) = runCatching {
-        innerTube.moveSongPlaylist(WEB_REMIX, playlistId, setVideoId, successorSetVideoId)
+        check(innerTube.moveSongPlaylist(WEB_REMIX, playlistId, setVideoId, successorSetVideoId).playlistEditStatus() == "STATUS_SUCCEEDED") {
+            "YouTube did not move the playlist item"
+        }
     }
+
+    private suspend fun HttpResponse.playlistEditStatus(): String? =
+        body<JsonObject>()["status"]?.jsonPrimitive?.contentOrNull
 
     fun createPlaylist(title: String) = runBlocking {
         innerTube.createPlaylist(WEB_REMIX, title).body<CreatePlaylistResponse>().playlistId

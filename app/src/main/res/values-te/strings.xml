@@ -164,6 +164,15 @@
     <string name="playlist_imported">ప్లేలిస్ట్ దిగుమతి చేయబడింది</string>
     <string name="removed_song_from_playlist">ప్లేలిస్ట్‌ నుండి \"%s\" తీసివేయబడింది</string>
     <string name="playlist_synced">ప్లేలిస్ట్‌లు సమకాలీకరించబడింది</string>
+    <string name="playlist_sync_failed">ప్లేలిస్ట్‌ను సమకాలీకరించడం సాధ్యం కాలేదు</string>
+    <string name="playlist_songs_added">ప్లేలిస్ట్‌కు పాటలు జోడించబడ్డాయి</string>
+    <string name="playlist_no_songs_to_add">జోడించడానికి పాటలేవీ లేవు</string>
+    <string name="playlist_add_partial">కొన్ని పాటలను జోడించడం సాధ్యం కాలేదు</string>
+    <string name="playlist_add_failed">యాప్‌లోని ప్లేలిస్ట్‌ను అప్‌డేట్ చేయడం సాధ్యం కాలేదు</string>
+    <string name="playlist_add_rejected">YouTube ఏ పాటలనూ జోడించలేదు</string>
+    <string name="playlist_edit_failed">ప్లేలిస్ట్‌ను సవరించడం సాధ్యం కాలేదు</string>
+    <string name="playlist_edit_partial">ఈ పరికరంలో ప్లేలిస్ట్ అప్‌డేట్ అయింది. YouTubeలో అప్‌డేట్‌ను పూర్తి చేయడం సాధ్యం కాలేదు.</string>
+    <string name="playlist_synced_duplicates_note">YouTube ఒకే పాటను మళ్లీ జోడించకపోవచ్చు.</string>
     <string name="undo">అన్డు</string>
     <string name="lyrics_not_found">సాహిత్యం కనుగొనబడలేదు</string>
     <string name="sleep_timer">నిద్ర టైమర్</string>

@@ -11,8 +11,10 @@ package io.github.yuuichi_s.astertune.utils
 
 import android.content.Context
 import android.util.Log
+import android.widget.Toast
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.constants.SYNC_DEBUG
 import io.github.yuuichi_s.astertune.constants.LastAlbumSyncKey
 import io.github.yuuichi_s.astertune.constants.LastArtistSyncKey
@@ -36,6 +38,7 @@ import io.github.yuuichi_s.astertune.extensions.isAutoSyncEnabled
 import io.github.yuuichi_s.astertune.extensions.isInternetConnected
 import io.github.yuuichi_s.astertune.extensions.isUserLoggedIn
 import io.github.yuuichi_s.astertune.extensions.toEnum
+import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.playback.DownloadUtil
 import com.zionhuang.innertube.YouTube
@@ -46,8 +49,11 @@ import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.utils.completed
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -58,6 +64,7 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import javax.inject.Inject
@@ -70,11 +77,13 @@ import javax.inject.Singleton
 class SyncUtils @Inject constructor(
     val database: MusicDatabase,
     private val downloadUtil: DownloadUtil,
+    private val playlistEditor: PlaylistEditor,
     @ApplicationContext private val context: Context
 ) {
     private val TAG = "SyncUtils"
 
     private val scope =  CoroutineScope(syncCoroutine)
+    private val playlistEditScope = CoroutineScope(SupervisorJob() + syncCoroutine)
 
     private val _isSyncingRemoteLikedSongs = MutableStateFlow(false)
     private val _isSyncingRemoteSongs = MutableStateFlow(false)
@@ -570,10 +579,7 @@ class SyncUtils @Inject constructor(
                             val updatedPlaylist =
                                 database.playlistByBrowseId(remotePlaylist.id).firstOrNull()
                             updatedPlaylist?.let {
-                                val playlistSongMaps = database.songMapsToPlaylist(updatedPlaylist.id)
-                                if (updatedPlaylist.playlist.isEditable || playlistSongMaps.isNotEmpty()) {
-                                    syncPlaylist(remotePlaylist.id, updatedPlaylist.id)
-                                }
+                                playlistEditor.refresh(updatedPlaylist.id, fromLibrarySync = true)
                             }
                         }
                     }
@@ -591,35 +597,64 @@ class SyncUtils @Inject constructor(
         }
     }
 
-    suspend fun syncPlaylist(browseId: String, playlistId: String) {
-        // this is also used for individual playlist sync
-        if (!context.isInternetConnected()) {
-            return
+    fun requestPlaylistSync(playlistId: String, notifySuccess: Boolean = true) =
+        launchPlaylistEdit(
+            PlaylistEditMessages(
+                completed = R.string.playlist_synced.takeIf { notifySuccess },
+                failed = R.string.playlist_sync_failed,
+            )
+        ) { playlistEditor.refresh(playlistId) }
+
+    fun addPlaylistSongs(playlistId: String, songs: List<MediaMetadata>, skipDuplicates: Boolean) =
+        launchPlaylistEdit(
+            PlaylistEditMessages(
+                completed = R.string.playlist_songs_added,
+                unchanged = R.string.playlist_no_songs_to_add,
+                partial = R.string.playlist_add_partial,
+            )
+        ) { playlistEditor.add(playlistId, songs, skipDuplicates) }
+
+    fun removePlaylistSong(playlistId: String, row: PlaylistSongMap) =
+        launchPlaylistEdit(PlaylistEditMessages()) { playlistEditor.remove(playlistId, row) }
+
+    /** The returned job completes when the move is saved to the database. */
+    fun movePlaylistSong(playlistId: String, row: PlaylistSongMap, successor: PlaylistSongMap?): Job =
+        playlistEditScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val result = playlistEditor.move(playlistId, row, successor)
+            playlistEditScope.launch { showPlaylistEditResult(result.await(), PlaylistEditMessages()) }
         }
-        YouTube.playlist(browseId).completed().onSuccess { playlistPage ->
-            if (!context.isInternetConnected()) {
-                return
-            }
 
-            runBlocking {
-                launch(Dispatchers.IO) {
-                    database.transaction {
-                        clearPlaylist(playlistId)
-                        val songEntities = playlistPage.songs
-                            .map(SongItem::toMediaMetadata)
-                            .onEach { insert(it) }
+    fun clearPlaylistSongs(playlistId: String) =
+        launchPlaylistEdit(PlaylistEditMessages()) { playlistEditor.clear(playlistId) }
 
-                        val playlistSongMaps = songEntities.mapIndexed { position, song ->
-                            PlaylistSongMap(
-                                songId = song.id,
-                                playlistId = playlistId,
-                                position = position,
-                                setVideoId = song.setVideoId
-                            )
-                        }
-                        playlistSongMaps.forEach { insert(it) }
-                    }
-                }
+    private data class PlaylistEditMessages(
+        val completed: Int? = null,
+        val unchanged: Int? = null,
+        val partial: Int = R.string.playlist_edit_partial,
+        val failed: Int = R.string.playlist_edit_failed,
+    )
+
+    private fun launchPlaylistEdit(
+        messages: PlaylistEditMessages,
+        edit: suspend () -> PlaylistEditResult,
+    ) = playlistEditScope.launch(start = CoroutineStart.UNDISPATCHED) {
+        showPlaylistEditResult(edit(), messages)
+    }
+
+    private suspend fun showPlaylistEditResult(result: PlaylistEditResult, messages: PlaylistEditMessages) {
+        val issue = result.issue
+        if (issue != null) {
+            Log.w(TAG, "Playlist edit ${result.status}: ${issue.cause.javaClass.simpleName}")
+        }
+        val message = when (result.status) {
+            PlaylistEditResult.Status.COMPLETED -> messages.completed
+            PlaylistEditResult.Status.UNCHANGED -> messages.unchanged
+            PlaylistEditResult.Status.PARTIAL_FAILURE -> messages.partial
+            PlaylistEditResult.Status.FAILED -> issue?.messageRes ?: messages.failed
+        }
+        if (message != null) {
+            withContext(Dispatchers.Main) {
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
             }
         }
     }

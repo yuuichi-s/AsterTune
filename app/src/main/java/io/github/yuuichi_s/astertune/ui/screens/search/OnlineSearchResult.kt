@@ -116,6 +116,35 @@ fun OnlineSearchResult(
 
     val ytItemContent: @Composable LazyItemScope.(YTItem, List<YTItem>) -> Unit =
         { item: YTItem, collection: List<YTItem> ->
+            val showItemMenu: () -> Unit = {
+                menuState.show {
+                    when (item) {
+                        is SongItem -> YouTubeSongMenu(
+                            song = item,
+                            navController = navController,
+                            onDismiss = menuState::dismiss
+                        )
+
+                        is AlbumItem -> YouTubeAlbumMenu(
+                            albumItem = item,
+                            navController = navController,
+                            onDismiss = menuState::dismiss
+                        )
+
+                        is ArtistItem -> YouTubeArtistMenu(
+                            artist = item,
+                            onDismiss = menuState::dismiss
+                        )
+
+                        is PlaylistItem -> YouTubePlaylistMenu(
+                            navController = navController,
+                            playlist = item,
+                            coroutineScope = coroutineScope,
+                            onDismiss = menuState::dismiss
+                        )
+                    }
+                }
+            }
             val content: @Composable () -> Unit = {
                 YouTubeListItem(
                     item = item,
@@ -127,35 +156,7 @@ fun OnlineSearchResult(
                     isPlaying = isPlaying,
                     trailingContent = {
                         IconButton(
-                            onClick = {
-                                menuState.show {
-                                    when (item) {
-                                        is SongItem -> YouTubeSongMenu(
-                                            song = item,
-                                            navController = navController,
-                                            onDismiss = menuState::dismiss
-                                        )
-
-                                        is AlbumItem -> YouTubeAlbumMenu(
-                                            albumItem = item,
-                                            navController = navController,
-                                            onDismiss = menuState::dismiss
-                                        )
-
-                                        is ArtistItem -> YouTubeArtistMenu(
-                                            artist = item,
-                                            onDismiss = menuState::dismiss
-                                        )
-
-                                        is PlaylistItem -> YouTubePlaylistMenu(
-                                            navController = navController,
-                                            playlist = item,
-                                            coroutineScope = coroutineScope,
-                                            onDismiss = menuState::dismiss
-                                        )
-                                    }
-                                }
-                            }
+                            onClick = showItemMenu
                         ) {
                             Icon(
                                 Icons.Rounded.MoreVert,
@@ -194,19 +195,7 @@ fun OnlineSearchResult(
                                     is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
                                 }
                             },
-                            onLongClick = {
-                                menuState.show {
-                                    when (item) {
-                                        is SongItem -> YouTubeSongMenu(
-                                            song = item,
-                                            navController = navController,
-                                            onDismiss = menuState::dismiss
-                                        )
-
-                                        else -> {}
-                                    }
-                                }
-                            }
+                            onLongClick = showItemMenu
                         )
                         .animateItem()
                 )
