@@ -36,6 +36,7 @@ import io.github.yuuichi_s.astertune.constants.ArtistSortDescendingKey
 import io.github.yuuichi_s.astertune.constants.ArtistSortType
 import io.github.yuuichi_s.astertune.constants.ArtistSortTypeKey
 import io.github.yuuichi_s.astertune.constants.FolderSongSortType
+import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.LibrarySortDescendingKey
 import io.github.yuuichi_s.astertune.constants.LibrarySortType
 import io.github.yuuichi_s.astertune.constants.LibrarySortTypeKey
@@ -67,15 +68,19 @@ import io.github.yuuichi_s.astertune.models.DirectoryTree
 import io.github.yuuichi_s.astertune.ui.utils.STORAGE_ROOT
 import io.github.yuuichi_s.astertune.ui.utils.cacheDirectoryTree
 import io.github.yuuichi_s.astertune.ui.utils.getDirectoryTree
+import io.github.yuuichi_s.astertune.utils.PlaylistSongCounts
 import io.github.yuuichi_s.astertune.utils.SyncUtils
 import io.github.yuuichi_s.astertune.utils.dataStore
+import io.github.yuuichi_s.astertune.utils.needsFetchedSongCount
 import io.github.yuuichi_s.astertune.utils.reportException
 import io.github.yuuichi_s.astertune.utils.scanners.LocalMediaScanner.Companion.refreshLocal
 import io.github.yuuichi_s.astertune.utils.sortLocalSongs
+import io.github.yuuichi_s.astertune.utils.sortedByShownSongCount
 import io.github.yuuichi_s.astertune.utils.withArtistThumbnails
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -369,6 +374,7 @@ class LibraryPlaylistsViewModel @Inject constructor(
     @ApplicationContext context: Context,
     database: MusicDatabase,
     private val syncUtils: SyncUtils,
+    playlistSongCounts: PlaylistSongCounts,
 ) : ViewModel() {
     val isSyncingRemotePlaylists = syncUtils.isSyncingRemotePlaylists
 
@@ -378,16 +384,46 @@ class LibraryPlaylistsViewModel @Inject constructor(
                 it[PlaylistFilterKey].toEnum(PlaylistFilter.LIBRARY),
                 it[PlaylistSortTypeKey].toEnum(PlaylistSortType.CREATE_DATE),
                 it[PlaylistSortDescendingKey] ?: true
-            )
+            ) to (it[HidePlaylistVideosKey] == true)
         }
         .distinctUntilChanged()
-        .flatMapLatest { (filter, sortType, descending) ->
-            database.playlists(filter, sortType, descending)
+        .flatMapLatest { (sort, hidePlaylistVideos) ->
+            val (filter, sortType, descending) = sort
+            database.libraryPlaylists(filter, sortType, descending, hidePlaylistVideos, playlistSongCounts)
         }
         .stateIn(viewModelScope, SharingStarted.Lazily, null)
 
     fun syncPlaylists(bypassCd: Boolean = false) {
         viewModelScope.launch(Dispatchers.IO) { syncUtils.syncRemotePlaylists(bypassCd) }
+    }
+}
+
+/**
+ * Playlists shown on the library's playlists tab. When sorted by song count, counts of
+ * YouTube playlists whose songs are not saved are fetched and the list is sorted again.
+ */
+internal fun MusicDatabase.libraryPlaylists(
+    filter: PlaylistFilter,
+    sortType: PlaylistSortType,
+    descending: Boolean,
+    hidePlaylistVideos: Boolean,
+    playlistSongCounts: PlaylistSongCounts,
+): Flow<List<Playlist>> {
+    val playlists = playlists(filter, sortType, descending, countVisibleDownloadsOnly = hidePlaylistVideos)
+    if (sortType != PlaylistSortType.SONG_COUNT) return playlists
+
+    val requested = combine(playlists, playlistSongCounts.refreshes) { list, _ ->
+        list.forEach { playlist ->
+            val browseId = playlist.playlist.browseId
+            if (browseId != null && playlist.needsFetchedSongCount(hidePlaylistVideos)) {
+                playlistSongCounts.request(browseId)
+            }
+        }
+        list
+    }
+
+    return combine(requested, playlistSongCounts.counts) { list, counts ->
+        list.sortedByShownSongCount(hidePlaylistVideos, counts, descending)
     }
 }
 

@@ -53,9 +53,8 @@ import io.github.yuuichi_s.astertune.LocalDownloadUtil
 import io.github.yuuichi_s.astertune.LocalNetworkConnected
 import io.github.yuuichi_s.astertune.LocalPlayerConnection
 import io.github.yuuichi_s.astertune.R
+import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.db.entities.Playlist
-import io.github.yuuichi_s.astertune.db.entities.PlaylistSong
-import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.playback.queues.ListQueue
@@ -66,9 +65,13 @@ import io.github.yuuichi_s.astertune.ui.dialog.AddToQueueDialog
 import io.github.yuuichi_s.astertune.ui.dialog.DefaultDialog
 import io.github.yuuichi_s.astertune.ui.dialog.TextFieldDialog
 import io.github.yuuichi_s.astertune.utils.getDownloadState
+import io.github.yuuichi_s.astertune.utils.hidesVideos
 import io.github.yuuichi_s.astertune.utils.lmScannerCoroutine
+import io.github.yuuichi_s.astertune.utils.rememberPreference
+import io.github.yuuichi_s.astertune.utils.removeDownloadsConfirmText
 import io.github.yuuichi_s.astertune.utils.reportException
 import io.github.yuuichi_s.astertune.utils.syncCoroutine
+import io.github.yuuichi_s.astertune.utils.visiblePlaylistSongs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -87,8 +90,14 @@ fun PlaylistMenu(
     val playerConnection = LocalPlayerConnection.current ?: return
     val isNetworkConnected = LocalNetworkConnected.current
     val dbPlaylist by database.playlist(playlist.id).collectAsState(initial = playlist)
-    var songs by remember {
-        mutableStateOf(emptyList<Song>())
+    val allSongs by remember(playlist.id) {
+        database.playlistSongs(playlist.id)
+    }.collectAsState(initial = emptyList())
+
+    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
+    val hideVideos = (dbPlaylist ?: playlist).playlist.hidesVideos(hidePlaylistVideos)
+    val visibleSongs = remember(allSongs, hideVideos) {
+        allSongs.visiblePlaylistSongs(hideVideos).map { it.song }
     }
 
     val m3uLauncher = rememberLauncherForActivityResult(
@@ -98,7 +107,8 @@ fun PlaylistMenu(
             CoroutineScope(lmScannerCoroutine).launch {
                 try {
                     var result = "#EXTM3U\n"
-                    songs.forEach { s ->
+                    allSongs.forEach { row ->
+                        val s = row.song
                         val se = s.song
                         result += "#EXTINF:${se.duration},${s.artists.joinToString(";") { it.name }} - ${s.title}\n"
                         result += if (se.isLocal) "${se.id}, ${se.localPath}" else "https://youtube.com/watch?v=${se.id}"
@@ -114,13 +124,7 @@ fun PlaylistMenu(
         }
     }
 
-    LaunchedEffect(Unit) {
-        database.playlistSongs(playlist.id).collect {
-            songs = it.map(PlaylistSong::song)
-        }
-    }
-
-    var downloadState by remember {
+    var downloadState by remember(visibleSongs) {
         mutableIntStateOf(Download.STATE_STOPPED)
     }
 
@@ -142,17 +146,17 @@ fun PlaylistMenu(
         mutableStateOf(false)
     }
 
-    LaunchedEffect(songs) {
-        val songs = songs.filterNot { it.song.isLocal }
-        if (songs.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(visibleSongs) {
+        val remoteSongs = visibleSongs.filterNot { it.song.isLocal }
+        if (remoteSongs.isEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(songs.map { downloads[it.id] })
+            downloadState = getDownloadState(remoteSongs.map { downloads[it.id] })
         }
     }
 
 
     PlaylistListItem(
-        playlist = playlist,
+        playlist = dbPlaylist ?: playlist,
         trailingContent = {
             if (!playlist.playlist.isEditable) {
                 IconButton(
@@ -185,13 +189,14 @@ fun PlaylistMenu(
     ) {
         GridMenuItem(
             icon = Icons.Rounded.PlayArrow,
-            title = R.string.play
+            title = R.string.play,
+            enabled = visibleSongs.isNotEmpty()
         ) {
             onDismiss()
             playerConnection.playQueue(
                 ListQueue(
                     title = playlist.playlist.name,
-                    items = songs.map { it.toMediaMetadata() },
+                    items = visibleSongs.map { it.toMediaMetadata() },
                     playlistId = playlist.playlist.browseId
                 )
             )
@@ -199,13 +204,14 @@ fun PlaylistMenu(
 
         GridMenuItem(
             icon = Icons.Rounded.Shuffle,
-            title = R.string.shuffle
+            title = R.string.shuffle,
+            enabled = visibleSongs.isNotEmpty()
         ) {
             onDismiss()
             playerConnection.playQueue(
                 ListQueue(
                     title = playlist.playlist.name,
-                    items = songs.map { it.toMediaMetadata() },
+                    items = visibleSongs.map { it.toMediaMetadata() },
                     startShuffled = true,
                     playlistId = playlist.playlist.browseId
                 )
@@ -235,33 +241,36 @@ fun PlaylistMenu(
 
         GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-            title = R.string.play_next
+            title = R.string.play_next,
+            enabled = visibleSongs.isNotEmpty()
         ) {
             coroutineScope.launch {
-                playerConnection.enqueueNext(songs.map { it.toMediaItem() })
+                playerConnection.enqueueNext(visibleSongs.map { it.toMediaItem() })
             }
             onDismiss()
         }
 
         GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.QueueMusic,
-            title = R.string.add_to_queue
+            title = R.string.add_to_queue,
+            enabled = visibleSongs.isNotEmpty()
         ) {
             showChooseQueueDialog = true
         }
 
         GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-            title = R.string.add_to_playlist
+            title = R.string.add_to_playlist,
+            enabled = visibleSongs.isNotEmpty()
         ) {
             showChoosePlaylistDialog = true
         }
 
-        if (songs.fastAny { !it.song.isLocal }) {
+        if (visibleSongs.fastAny { !it.song.isLocal }) {
             DownloadGridMenu(
                 state = downloadState,
                 onDownload = {
-                    val _songs = songs.filterNot { it.song.isLocal }.map { it.toMediaMetadata() }
+                    val _songs = visibleSongs.filterNot { it.song.isLocal }.map { it.toMediaMetadata() }
                     downloadUtil.download(_songs)
                 },
                 onRemoveDownload = {
@@ -340,7 +349,7 @@ fun PlaylistMenu(
             onDismiss = { showRemoveDownloadDialog = false },
             content = {
                 Text(
-                    text = stringResource(R.string.remove_download_playlist_confirm, playlist.playlist.name),
+                    text = stringResource(removeDownloadsConfirmText(hideVideos), playlist.playlist.name),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp)
                 )
@@ -357,7 +366,7 @@ fun PlaylistMenu(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        songs.forEach { song ->
+                        visibleSongs.filterNot { it.song.isLocal }.forEach { song ->
                             downloadUtil.removeDownload(song.song.id)
                         }
                     }
@@ -412,7 +421,7 @@ fun PlaylistMenu(
         AddToQueueDialog(
 
             onAdd = { queueName ->
-                playerConnection.service.addToQueueByName(queueName, songs.map { it.toMediaMetadata() })
+                playerConnection.service.addToQueueByName(queueName, visibleSongs.map { it.toMediaMetadata() })
             },
             onDismiss = {
                 showChooseQueueDialog = false
@@ -425,7 +434,9 @@ fun PlaylistMenu(
             navController = navController,
             loadSongs = {
                 runCatching {
-                    database.playlistSongs(playlist.id).first().map { it.song.toMediaMetadata() }
+                    database.playlistSongs(playlist.id).first()
+                        .visiblePlaylistSongs(hideVideos)
+                        .map { it.song.toMediaMetadata() }
                 }
             },
             onDismiss = { showChoosePlaylistDialog = false }

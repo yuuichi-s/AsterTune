@@ -299,4 +299,10 @@
     <string name="options">گزینه‌ها</string>
     <string name="preview">پیش‌نمایش</string>
     <string name="enable_discord_rpc">فعال کردن Rich Presence</string>
+
+    <string name="filters">فیلترها</string>
+    <string name="hide_playlist_videos">نمایش فقط آهنگ‌ها در فهرست‌های پخش</string>
+    <string name="hide_playlist_videos_description">در فهرست‌های پخش سایر کاربران و فهرست‌های پخش رسمی فقط آهنگ‌ها را نشان دهید</string>
+    <string name="playlist_hidden_count">موارد پنهان: %1$d</string>
+    <string name="remove_visible_downloads_confirm">فقط آهنگ‌های قابل مشاهده در «%1$s» از بارگیری‌ها حذف شوند؟</string>
 </resources>

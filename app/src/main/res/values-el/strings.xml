@@ -285,4 +285,10 @@
     <string name="search_history">Ιστορικό αναζήτησης</string>
     <string name="disable_screenshot">Απενεργοποίηση στιγμιότυπων οθόνης</string>
     <string name="action_login">Συνδεθείτε</string>
+
+    <string name="filters">Φίλτρα</string>
+    <string name="hide_playlist_videos">Εμφάνιση μόνο τραγουδιών στις λίστες αναπαραγωγής</string>
+    <string name="hide_playlist_videos_description">Στις λίστες αναπαραγωγής άλλων χρηστών και στις επίσημες λίστες αναπαραγωγής εμφανίζονται μόνο τραγούδια</string>
+    <string name="playlist_hidden_count">Σε απόκρυψη: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Να καταργηθούν από τις λήψεις σας μόνο τα τραγούδια που εμφανίζονται στη λίστα «%1$s»;</string>
 </resources>

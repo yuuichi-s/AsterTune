@@ -310,4 +310,10 @@
     <string name="local_image_cache">Mezipaměť lokálních obrázků</string>
     <string name="clear_local_image_cache_confirm">Vymazat celou mezipaměť lokálních obrázků?</string>
     <string name="clear_listen_history_failed">Historii poslechu se nepodařilo vymazat</string>
+
+    <string name="filters">Filtry</string>
+    <string name="hide_playlist_videos">Zobrazovat v playlistech jen skladby</string>
+    <string name="hide_playlist_videos_description">V playlistech ostatních uživatelů a v oficiálních playlistech zobrazovat jen skladby</string>
+    <string name="playlist_hidden_count">Skryto: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Odebrat ze stažených souborů pouze viditelné skladby z playlistu „%1$s“?</string>
 </resources>

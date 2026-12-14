@@ -287,4 +287,10 @@
     <string name="enable_discord_rpc">റിച്ഛ് പ്രെസെൻസ് ഓൺ ആക്കുക</string>
     <string name="translation_models">വിവർത്തന പദ്ധതികൾ</string>
     <string name="clear_translation_models">വിവർത്തന പദ്ധതികൾ കളയുക</string>
+
+    <string name="filters">ഫിൽട്ടറുകൾ</string>
+    <string name="hide_playlist_videos">പ്ലേലിസ്റ്റുകളിൽ പാട്ടുകൾ മാത്രം കാണിക്കുക</string>
+    <string name="hide_playlist_videos_description">മറ്റ് ഉപയോക്താക്കൾ സൃഷ്ടിച്ച പ്ലേലിസ്റ്റുകളിലും ഔദ്യോഗിക പ്ലേലിസ്റ്റുകളിലും പാട്ടുകൾ മാത്രം കാണിക്കുക</string>
+    <string name="playlist_hidden_count">മറച്ചവ: %1$d</string>
+    <string name="remove_visible_downloads_confirm">“%1$s” എന്നതിൽ കാണുന്ന പാട്ടുകൾ മാത്രം ഡൗൺലോഡുകളിൽ നിന്ന് നീക്കം ചെയ്യണോ?</string>
 </resources>

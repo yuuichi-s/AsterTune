@@ -287,4 +287,10 @@
     <string name="options">বিকল্পসমূহ</string>
     <string name="preview">প্রিভিউ</string>
     <string name="enable_discord_rpc">রিচ প্রেজেন্স সক্ষম করুন</string>
+
+    <string name="filters">ফিল্টার</string>
+    <string name="hide_playlist_videos">প্লেলিস্টে শুধু গান দেখান</string>
+    <string name="hide_playlist_videos_description">অন্য ব্যবহারকারীদের তৈরি প্লেলিস্ট এবং অফিসিয়াল প্লেলিস্টে শুধু গান দেখান</string>
+    <string name="playlist_hidden_count">%1$dটি লুকানো হয়েছে</string>
+    <string name="remove_visible_downloads_confirm">ডাউনলোড থেকে কি শুধু “%1$s”-এ দেখা যাচ্ছে এমন গানগুলি সরাবেন?</string>
 </resources>

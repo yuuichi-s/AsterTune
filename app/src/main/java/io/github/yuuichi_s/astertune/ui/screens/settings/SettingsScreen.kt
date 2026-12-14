@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lyrics
 import androidx.compose.material.icons.rounded.Palette
@@ -82,6 +83,11 @@ fun SettingsScreen(
                 title = { Text(stringResource(R.string.grp_appearance_controls)) },
                 icon = { Icon(Icons.Rounded.Palette, null) },
                 onClick = { navController.navigate("settings/appearance") }
+            )
+            PreferenceEntry(
+                title = { Text(stringResource(R.string.content)) },
+                icon = { Icon(Icons.Rounded.Category, null) },
+                onClick = { navController.navigate("settings/content") }
             )
             PreferenceEntry(
                 title = { Text(stringResource(R.string.player_and_audio)) },

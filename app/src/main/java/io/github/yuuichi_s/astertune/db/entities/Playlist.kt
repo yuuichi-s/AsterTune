@@ -11,6 +11,8 @@ data class Playlist(
     val playlist: PlaylistEntity,
     val songCount: Int,
     val downloadCount: Int,
+    val videoCount: Int,
+    val videoDownloadCount: Int,
     @Relation(
         entity = SongEntity::class,
         entityColumn = "id",

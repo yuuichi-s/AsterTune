@@ -299,4 +299,10 @@
     <string name="enable_lyricsplus">Lyrics+ verwenden</string>
     <string name="ignore_audio_focus">Audiofokus beibehalten</string>
     <string name="ignore_audio_focus_desc">Die Wiedergabe fortsetzen, wenn eine andere App den Audiofokus übernimmt. Die Musik wird bei anderen Audioquellen, einschließlich Telefonanrufen, nicht pausiert.</string>
+
+    <string name="filters">Filter</string>
+    <string name="hide_playlist_videos">In Playlists nur Songs anzeigen</string>
+    <string name="hide_playlist_videos_description">In Playlists anderer Nutzer und in offiziellen Playlists nur Songs anzeigen</string>
+    <string name="playlist_hidden_count">%1$d ausgeblendet</string>
+    <string name="remove_visible_downloads_confirm">Nur die sichtbaren Songs aus „%1$s“ aus deinen Downloads entfernen?</string>
 </resources>

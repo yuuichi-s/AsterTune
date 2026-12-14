@@ -299,4 +299,10 @@
     <string name="local_image_cache">Кеш за локални изображения</string>
     <string name="clear_local_image_cache_confirm">Да се изчисти ли целият кеш за локални изображения?</string>
     <string name="clear_listen_history_failed">Историята на слушане не можа да бъде изчистена</string>
+
+    <string name="filters">Филтри</string>
+    <string name="hide_playlist_videos">Показване само на песни в плейлистите</string>
+    <string name="hide_playlist_videos_description">В плейлистите на други потребители и в официалните плейлисти се показват само песни</string>
+    <string name="playlist_hidden_count">Скрити: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Да се премахнат ли от изтеглянията само видимите песни в „%1$s“?</string>
 </resources>

@@ -308,4 +308,10 @@
     <string name="enable_lyricsplus">Utilizar Lyrics+</string>
     <string name="ignore_audio_focus">Manter o foco de áudio</string>
     <string name="ignore_audio_focus_desc">Continuar a reproduzir quando outra aplicação assumir o foco de áudio. A música não será pausada por outras fontes de áudio, incluindo chamadas telefónicas.</string>
+
+    <string name="filters">Filtros</string>
+    <string name="hide_playlist_videos">Mostrar apenas músicas nas listas de reprodução</string>
+    <string name="hide_playlist_videos_description">Mostrar apenas músicas nas listas de reprodução criadas por outros utilizadores e nas listas oficiais</string>
+    <string name="playlist_hidden_count">Itens ocultos: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Remover das transferências apenas as músicas visíveis em «%1$s»?</string>
 </resources>

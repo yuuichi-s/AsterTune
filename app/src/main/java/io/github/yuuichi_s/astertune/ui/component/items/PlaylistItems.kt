@@ -29,6 +29,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.surfaceColorAtElevation
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,13 +43,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.yuuichi_s.astertune.R
+import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.ListThumbnailSize
 import io.github.yuuichi_s.astertune.constants.ThumbnailCornerRadius
 import io.github.yuuichi_s.astertune.db.entities.Playlist
 import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
 import io.github.yuuichi_s.astertune.ui.component.items.Icon.PlaylistIcon
 import io.github.yuuichi_s.astertune.ui.utils.getNSongsString
+import io.github.yuuichi_s.astertune.ui.utils.rememberFetchedSongCount
 import io.github.yuuichi_s.astertune.utils.getThumbnailModel
+import io.github.yuuichi_s.astertune.utils.needsFetchedSongCount
+import io.github.yuuichi_s.astertune.utils.rememberPreference
+import io.github.yuuichi_s.astertune.utils.shownSongCount
+import io.github.yuuichi_s.astertune.utils.visibleDownloadCount
 import kotlin.math.roundToInt
 
 @Composable
@@ -116,96 +123,113 @@ fun AutoPlaylistGridItem(
 )
 
 @Composable
+private fun rememberShownSongCount(playlist: Playlist, hidePlaylistVideos: Boolean): Int? {
+    val browseId = playlist.playlist.browseId
+    val fetchedCount =
+        if (browseId != null && playlist.needsFetchedSongCount(hidePlaylistVideos)) {
+            rememberFetchedSongCount(browseId)
+        } else {
+            null
+        }
+
+    return playlist.shownSongCount(hidePlaylistVideos, fetchedCount)
+}
+
+@Composable
 fun PlaylistListItem(
     playlist: Playlist,
     modifier: Modifier = Modifier,
     showBadges: Boolean = false,
     trailingContent: @Composable RowScope.() -> Unit = {},
-) = ListItem(
-    title = playlist.playlist.name,
-    subtitle =
-        if (playlist.songCount == 0 && playlist.playlist.remoteSongCount != null)
-            getNSongsString(playlist.playlist.remoteSongCount)
-        else
-            getNSongsString(playlist.songCount, playlist.downloadCount),
-    badges = {
-        PlaylistIcon(playlist.playlist) // always show
-        if (!showBadges) return@ListItem
-        Icon(
-            imageVector = if (playlist.playlist.isEditable) Icons.Rounded.Edit else Icons.Rounded.EditOff,
-            contentDescription = null,
-            modifier = Modifier
-                .size(18.dp)
-                .padding(end = 2.dp)
-        )
+) {
+    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
+    val downloadCount = playlist.visibleDownloadCount(hidePlaylistVideos)
+    val songCount = rememberShownSongCount(playlist, hidePlaylistVideos)
 
-        if (playlist.playlist.isLocal) {
+    ListItem(
+        title = playlist.playlist.name,
+        subtitle = songCount?.let { getNSongsString(it, downloadCount) },
+        badges = {
+            PlaylistIcon(playlist.playlist) // always show
+            if (!showBadges) return@ListItem
             Icon(
-                imageVector = Icons.Rounded.SdCard,
+                imageVector = if (playlist.playlist.isEditable) Icons.Rounded.Edit else Icons.Rounded.EditOff,
                 contentDescription = null,
                 modifier = Modifier
                     .size(18.dp)
                     .padding(end = 2.dp)
             )
-        }
 
-        if (playlist.downloadCount > 0) {
-            Icon(
-                imageVector = Icons.Rounded.OfflinePin,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(18.dp)
-                    .padding(end = 2.dp)
+            if (playlist.playlist.isLocal) {
+                Icon(
+                    imageVector = Icons.Rounded.SdCard,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .padding(end = 2.dp)
+                )
+            }
+
+            if (downloadCount > 0) {
+                Icon(
+                    imageVector = Icons.Rounded.OfflinePin,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .padding(end = 2.dp)
+                )
+            }
+        },
+        thumbnailContent = {
+            PlaylistThumbnail(
+                playlist = playlist.playlist,
+                thumbnails = playlist.thumbnails,
             )
-        }
-    },
-    thumbnailContent = {
-        PlaylistThumbnail(
-            playlist = playlist.playlist,
-            thumbnails = playlist.thumbnails,
-        )
-    },
-    trailingContent = trailingContent,
-    modifier = modifier
-)
+        },
+        trailingContent = trailingContent,
+        modifier = modifier
+    )
+}
 
 @Composable
 fun PlaylistGridItem(
     playlist: Playlist,
     modifier: Modifier = Modifier,
     fillMaxWidth: Boolean = false,
-) = GridItem(
-    title = playlist.playlist.name,
-    subtitle =
-        if (playlist.songCount == 0 && playlist.playlist.remoteSongCount != null)
-            getNSongsString(playlist.playlist.remoteSongCount)
-        else
-            getNSongsString(playlist.songCount, playlist.downloadCount),
-    badges = {
-        PlaylistIcon(playlist.playlist)
-        if (playlist.downloadCount > 0) {
-            Icon(
-                imageVector = Icons.Rounded.OfflinePin,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(18.dp)
-                    .padding(end = 2.dp)
+) {
+    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
+    val downloadCount = playlist.visibleDownloadCount(hidePlaylistVideos)
+    val songCount = rememberShownSongCount(playlist, hidePlaylistVideos)
+
+    GridItem(
+        title = playlist.playlist.name,
+        subtitle = songCount?.let { getNSongsString(it, downloadCount) }.orEmpty(),
+        badges = {
+            PlaylistIcon(playlist.playlist)
+            if (downloadCount > 0) {
+                Icon(
+                    imageVector = Icons.Rounded.OfflinePin,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(18.dp)
+                        .padding(end = 2.dp)
+                )
+            }
+        },
+        thumbnailContent = {
+            val width = maxWidth
+            PlaylistThumbnail(
+                playlist = playlist.playlist,
+                thumbnails = playlist.thumbnails,
+                size = width,
+                iconPadding = width / 6,
+                iconTint = LocalContentColor.current.copy(alpha = 0.8f),
             )
-        }
-    },
-    thumbnailContent = {
-        val width = maxWidth
-        PlaylistThumbnail(
-            playlist = playlist.playlist,
-            thumbnails = playlist.thumbnails,
-            size = width,
-            iconPadding = width / 6,
-            iconTint = LocalContentColor.current.copy(alpha = 0.8f),
-        )
-    },
-    fillMaxWidth = fillMaxWidth,
-    modifier = modifier
-)
+        },
+        fillMaxWidth = fillMaxWidth,
+        modifier = modifier
+    )
+}
 
 @Composable
 fun PlaylistThumbnail(

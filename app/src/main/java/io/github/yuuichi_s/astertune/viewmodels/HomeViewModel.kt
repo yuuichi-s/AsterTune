@@ -18,6 +18,7 @@ import io.github.yuuichi_s.astertune.db.entities.Album
 import io.github.yuuichi_s.astertune.db.entities.LocalItem
 import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.models.SimilarRecommendation
+import io.github.yuuichi_s.astertune.utils.PlaylistSongCounts
 import io.github.yuuichi_s.astertune.utils.SyncUtils
 import io.github.yuuichi_s.astertune.utils.dataStore
 import io.github.yuuichi_s.astertune.utils.reportException
@@ -42,7 +43,8 @@ import javax.inject.Inject
 class HomeViewModel @Inject constructor(
     @ApplicationContext context: Context,
     val database: MusicDatabase,
-    val syncUtils: SyncUtils
+    val syncUtils: SyncUtils,
+    private val playlistSongCounts: PlaylistSongCounts,
 ) : ViewModel() {
     val isRefreshing = MutableStateFlow(false)
     val isLoading = MutableStateFlow(false)
@@ -260,10 +262,11 @@ class HomeViewModel @Inject constructor(
      * Refreshes the home content.
      *
      * When [manual] is `true`, recent activity synchronization ignores the
-     * auto-sync setting and cooldown.
+     * auto-sync setting and cooldown, and playlist song counts are fetched again.
      */
     fun refresh(manual: Boolean = false) {
         if (isRefreshing.value) return
+        if (manual) playlistSongCounts.refresh()
         viewModelScope.launch(syncCoroutine) {
             isRefreshing.value = true
             try {

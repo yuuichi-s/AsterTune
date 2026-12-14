@@ -287,4 +287,10 @@
         <item quantity="other">%d தேர்ந்தெடுக்கப்பட்டன</item>
     </plurals>
     <string name="action_login">புகுபதிகை</string>
+
+    <string name="filters">வடிப்பான்கள்</string>
+    <string name="hide_playlist_videos">பிளேலிஸ்ட்களில் பாடல்களை மட்டும் காட்டு</string>
+    <string name="hide_playlist_videos_description">பிற பயனர்கள் உருவாக்கிய பிளேலிஸ்ட்களிலும் அதிகாரப்பூர்வ பிளேலிஸ்ட்களிலும் பாடல்களை மட்டும் காட்டு</string>
+    <string name="playlist_hidden_count">மறைக்கப்பட்டவை: %1$d</string>
+    <string name="remove_visible_downloads_confirm">“%1$s” இல் தெரியும் பாடல்களை மட்டும் பதிவிறக்கங்களில் இருந்து அகற்றவா?</string>
 </resources>

@@ -335,4 +335,10 @@
     <string name="enable_lyricsplus">استخدام Lyrics+</string>
     <string name="ignore_audio_focus">الاحتفاظ بالتركيز الصوتي</string>
     <string name="ignore_audio_focus_desc">متابعة التشغيل عندما يستحوذ تطبيق آخر على التركيز الصوتي. لن تتوقف الموسيقى مؤقتًا بسبب مصادر الصوت الأخرى، بما فيها المكالمات الهاتفية.</string>
+
+    <string name="filters">الفلاتر</string>
+    <string name="hide_playlist_videos">عرض الأغاني فقط في قوائم التشغيل</string>
+    <string name="hide_playlist_videos_description">عرض الأغاني فقط في قوائم التشغيل التي أنشأها مستخدمون آخرون وقوائم التشغيل الرسمية</string>
+    <string name="playlist_hidden_count">عدد العناصر المخفية: %1$d</string>
+    <string name="remove_visible_downloads_confirm">هل تريد إزالة الأغاني الظاهرة فقط في «%1$s» من عمليات التنزيل؟</string>
 </resources>

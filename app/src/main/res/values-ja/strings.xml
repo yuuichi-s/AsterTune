@@ -290,4 +290,10 @@
     <string name="use_login_for_browse_desc">例えば、Premiumのアカウントでログインした時に、Premium限定のアルバムが表示されるようになります</string>
     <string name="use_login_for_browse">表示されるコンテンツをアカウントと結び付ける</string>
     <string name="action_login">ログイン</string>
+
+    <string name="filters">フィルタ</string>
+    <string name="hide_playlist_videos">プレイリストで曲のみを表示</string>
+    <string name="hide_playlist_videos_description">他のユーザーが作成したプレイリストや公式プレイリストでは、曲のみを表示します</string>
+    <string name="playlist_hidden_count">%1$d 件を非表示</string>
+    <string name="remove_visible_downloads_confirm">「%1$s」で表示中の曲だけをダウンロード済みから削除しますか？</string>
 </resources>

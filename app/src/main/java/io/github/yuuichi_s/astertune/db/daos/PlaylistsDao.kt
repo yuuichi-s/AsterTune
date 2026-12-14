@@ -11,6 +11,7 @@ import androidx.room.Update
 import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteQuery
 import com.zionhuang.innertube.models.PlaylistItem
+import com.zionhuang.innertube.models.WatchEndpoint.WatchEndpointMusicSupportedConfigs.WatchEndpointMusicConfig.Companion.MUSIC_VIDEO_TYPE_ATV
 import io.github.yuuichi_s.astertune.constants.PlaylistFilter
 import io.github.yuuichi_s.astertune.constants.PlaylistSortType
 import io.github.yuuichi_s.astertune.db.entities.Playlist
@@ -18,9 +19,17 @@ import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSong
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
 import io.github.yuuichi_s.astertune.extensions.reversed
+import io.github.yuuichi_s.astertune.utils.visibleDownloadCount
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+// Must match isVideo in PlaylistVideos.kt.
+private const val IS_VIDEO =
+    "(psm.musicVideoType IS NOT NULL AND TRIM(psm.musicVideoType) != '' AND psm.musicVideoType != '$MUSIC_VIDEO_TYPE_ATV')"
+
+private const val VIDEO_COUNTS =
+    "SUM(CASE WHEN $IS_VIDEO THEN 1 ELSE 0 END) AS videoCount, " +
+        "SUM(CASE WHEN $IS_VIDEO AND s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS videoDownloadCount"
 
 /*
  * Logic related to playlists entities and their mapping
@@ -35,7 +44,8 @@ interface PlaylistsDao {
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount,
+            $VIDEO_COUNTS
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -49,7 +59,8 @@ interface PlaylistsDao {
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount,
+            $VIDEO_COUNTS
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -58,12 +69,19 @@ interface PlaylistsDao {
     """)
     fun playlistByBrowseId(browseId: String): Flow<Playlist?>
 
+    @Query("SELECT * FROM playlist WHERE browseId = :browseId ORDER BY bookmarkedAt DESC LIMIT 1")
+    fun playlistEntityByBrowseId(browseId: String): PlaylistEntity?
+
+    @Query("SELECT * FROM playlist WHERE id = :playlistId")
+    fun playlistEntityById(playlistId: String): PlaylistEntity?
+
     @Transaction
     @Query("""
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount,
+            $VIDEO_COUNTS
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -79,7 +97,8 @@ interface PlaylistsDao {
         SELECT 
             p.*, 
             COUNT(psm.playlistId) AS songCount,
-            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount,
+            $VIDEO_COUNTS
         FROM playlist p
             LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
             LEFT JOIN song s ON psm.songId = s.id
@@ -143,8 +162,18 @@ interface PlaylistsDao {
      * 0 -> Use this one (WHERE p.bookmarkedAt IS NOT NULL OR p.isLocal = 1)
      * 1 -> local playlists (WHERE p.isLocal AND p.bookmarkedAt IS NOT NULL)
      * 2 -> editable playlists (WHERE p.isEditable AND p.bookmarkedAt IS NOT NULL)
+     *
+     * When [countVisibleDownloadsOnly] is true, the downloaded filter counts only the downloads
+     * shown while playlist videos are hidden.
      */
-    fun playlists(filter: PlaylistFilter, sortType: PlaylistSortType, descending: Boolean, variant: Int = 0, localSongsOnly: Boolean = false): Flow<List<Playlist>> {
+    fun playlists(
+        filter: PlaylistFilter,
+        sortType: PlaylistSortType,
+        descending: Boolean,
+        variant: Int = 0,
+        localSongsOnly: Boolean = false,
+        countVisibleDownloadsOnly: Boolean = false,
+    ): Flow<List<Playlist>> {
         val orderBy = when (sortType) {
             PlaylistSortType.CREATE_DATE -> "p.rowId ASC"
             PlaylistSortType.NAME -> "p.name COLLATE NOCASE ASC"
@@ -170,7 +199,8 @@ interface PlaylistsDao {
             SELECT 
                 p.*, 
                 COUNT(psm.playlistId) AS songCount,
-                SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount
+                SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount,
+                $VIDEO_COUNTS
             FROM playlist p
                 LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
                 LEFT JOIN song s ON psm.songId = s.id
@@ -180,7 +210,14 @@ interface PlaylistsDao {
             ORDER BY $orderBy
         """)
 
-        return _getPlaylists(query).map{ it.reversed(descending) }
+        return _getPlaylists(query).map { playlists ->
+            if (!countVisibleDownloadsOnly) {
+                return@map playlists.reversed(descending)
+            }
+            playlists
+                .filter { filter != PlaylistFilter.DOWNLOADED || it.visibleDownloadCount(hidePlaylistVideos = true) > 0 }
+                .reversed(descending)
+        }
     }
 
     fun playlistInLibraryAsc() = playlists(PlaylistFilter.LIBRARY, PlaylistSortType.CREATE_DATE, false)
@@ -204,14 +241,15 @@ interface PlaylistsDao {
     @Update
     fun update(playlistEntity: PlaylistEntity, playlistItem: PlaylistItem) {
         update(playlistEntity.copy(
-            name = playlistItem.title,
+            name = playlistItem.title.ifBlank { playlistEntity.name },
             browseId = playlistItem.id,
             isEditable = playlistItem.isEditable,
-            thumbnailUrl = playlistItem.thumbnail,
+            thumbnailUrl = playlistItem.thumbnail?.takeIf { it.isNotBlank() } ?: playlistEntity.thumbnailUrl,
             remoteSongCount = playlistItem.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
             playEndpointParams = playlistItem.playEndpoint?.params,
             shuffleEndpointParams = playlistItem.shuffleEndpoint?.params,
-            radioEndpointParams = playlistItem.radioEndpoint?.params
+            radioEndpointParams = playlistItem.radioEndpoint?.params?.takeIf { it.isNotBlank() }
+                ?: playlistEntity.radioEndpointParams
         ))
     }
 

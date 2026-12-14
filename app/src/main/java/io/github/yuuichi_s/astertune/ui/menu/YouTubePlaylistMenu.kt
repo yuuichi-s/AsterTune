@@ -45,9 +45,10 @@ import com.zionhuang.innertube.utils.completed
 import io.github.yuuichi_s.astertune.LocalDatabase
 import io.github.yuuichi_s.astertune.LocalDownloadUtil
 import io.github.yuuichi_s.astertune.LocalPlayerConnection
+import io.github.yuuichi_s.astertune.LocalPlaylistSongCounts
+import io.github.yuuichi_s.astertune.LocalSyncUtils
 import io.github.yuuichi_s.astertune.R
-import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
-import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
+import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.extensions.isInternetConnected
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
@@ -58,6 +59,10 @@ import io.github.yuuichi_s.astertune.ui.dialog.AddToPlaylistDialog
 import io.github.yuuichi_s.astertune.ui.dialog.AddToQueueDialog
 import io.github.yuuichi_s.astertune.ui.dialog.DefaultDialog
 import io.github.yuuichi_s.astertune.utils.getDownloadState
+import io.github.yuuichi_s.astertune.utils.hidesVideos
+import io.github.yuuichi_s.astertune.utils.rememberPreference
+import io.github.yuuichi_s.astertune.utils.removeDownloadsConfirmText
+import io.github.yuuichi_s.astertune.utils.visibleSongItems
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -68,6 +73,7 @@ fun YouTubePlaylistMenu(
     navController: NavController,
     playlist: PlaylistItem,
     songs: List<SongItem>? = null,
+    hasMoreSongs: Boolean = false,
     coroutineScope: CoroutineScope,
     onDismiss: () -> Unit,
 ) {
@@ -90,15 +96,27 @@ fun YouTubePlaylistMenu(
         mutableStateOf(false)
     }
 
-    var downloadState by remember {
-        mutableIntStateOf(Download.STATE_STOPPED)
+    val syncUtils = LocalSyncUtils.current
+    val playlistSongCounts = LocalPlaylistSongCounts.current
+    val pendingBookmarks by syncUtils.pendingPlaylistBookmarks.collectAsState()
+    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
+    val visibleSongs = remember(playlist, songs, hidePlaylistVideos) {
+        songs?.visibleSongItems(playlist.hidesVideos(hidePlaylistVideos))
     }
 
+    val loadedSongs = visibleSongs?.takeUnless { it.isEmpty() && hasMoreSongs }
+    val songActionsEnabled = loadedSongs == null || loadedSongs.isNotEmpty()
+    var downloadState by remember(visibleSongs) { mutableIntStateOf(Download.STATE_STOPPED) }
+
     suspend fun loadSongs(): Result<List<SongItem>> {
-        if (songs != null) return Result.success(songs)
+        if (loadedSongs != null) {
+            return Result.success(loadedSongs)
+        }
 
         return withContext(Dispatchers.IO) {
-            YouTube.playlist(playlist.id).completed().map { it.songs }
+            YouTube.playlist(playlist.id).completed()
+                .onSuccess { playlistSongCounts.record(it.playlist, it.songs) }
+                .map { it.songs.visibleSongItems(it.playlist.hidesVideos(hidePlaylistVideos)) }
         }
     }
 
@@ -121,10 +139,10 @@ fun YouTubePlaylistMenu(
         )
     }
 
-    LaunchedEffect(songs) {
-        if (songs.isNullOrEmpty()) return@LaunchedEffect
+    LaunchedEffect(visibleSongs) {
+        if (visibleSongs.isNullOrEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(songs.map { downloads[it.id] })
+            downloadState = getDownloadState(visibleSongs.map { downloads[it.id] })
         }
     }
 
@@ -134,38 +152,13 @@ fun YouTubePlaylistMenu(
         trailingContent = {
             if (playlist.id != "LM" && !playlist.isEditable) {
                 IconButton(
+                    enabled = playlist.id !in pendingBookmarks,
                     onClick = {
-                        if (dbPlaylist?.playlist == null) {
-                            database.transaction {
-                                val playlistEntity = PlaylistEntity(
-                                    name = playlist.title,
-                                    browseId = playlist.id,
-                                    isEditable = false,
-                                    thumbnailUrl = playlist.thumbnail,
-                                    remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
-                                    playEndpointParams = playlist.playEndpoint?.params,
-                                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                    radioEndpointParams = playlist.radioEndpoint?.params
-                                ).toggleLike()
-
-                                insert(playlistEntity)
-                                coroutineScope.launch(Dispatchers.IO) {
-                                    loadSongs().getOrNull().orEmpty().map { it.toMediaMetadata() }
-                                        .onEach(::insert)
-                                        .mapIndexed { index, song ->
-                                            PlaylistSongMap(
-                                                songId = song.id,
-                                                playlistId = playlistEntity.id,
-                                                position = index
-                                            )
-                                        }
-                                        .forEach(::insert)
-                                }
-                            }
+                        val existing = dbPlaylist?.playlist
+                        if (existing != null) {
+                            database.transaction { update(existing.toggleLike()) }
                         } else {
-                            database.transaction {
-                                update(dbPlaylist!!.playlist.toggleLike())
-                            }
+                            syncUtils.bookmarkPlaylist(playlist, songs)
                         }
                     }
                 ) {
@@ -189,7 +182,7 @@ fun YouTubePlaylistMenu(
             bottom = 8.dp + WindowInsets.systemBars.asPaddingValues().calculateBottomPadding()
         )
     ) {
-        if (songs == null || songs.isNotEmpty()) {
+        if (songActionsEnabled) {
             GridMenuItem(
                 icon = Icons.Rounded.PlayArrow,
                 title = R.string.play
@@ -213,10 +206,11 @@ fun YouTubePlaylistMenu(
 
         GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.PlaylistPlay,
-            title = R.string.play_next
+            title = R.string.play_next,
+            enabled = songActionsEnabled
         ) {
             coroutineScope.launch {
-                loadSongs().getOrNull()?.let { songs ->
+                loadSongs().getOrNull()?.takeIf { it.isNotEmpty() }?.let { songs ->
                     playerConnection.enqueueNext(songs.map { it.toMediaItem() })
                 }
             }
@@ -225,23 +219,25 @@ fun YouTubePlaylistMenu(
 
         GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.QueueMusic,
-            title = R.string.add_to_queue
+            title = R.string.add_to_queue,
+            enabled = songActionsEnabled
         ) {
             showChooseQueueDialog = true
         }
 
         GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.PlaylistAdd,
-            title = R.string.add_to_playlist
+            title = R.string.add_to_playlist,
+            enabled = songActionsEnabled
         ) {
             showChoosePlaylistDialog = true
         }
 
-        if (!songs.isNullOrEmpty()) {
+        if (!visibleSongs.isNullOrEmpty()) {
             DownloadGridMenu(
                 state = downloadState,
                 onDownload = {
-                    val _songs = songs.map { it.toMediaMetadata() }
+                    val _songs = visibleSongs.map { it.toMediaMetadata() }
                     downloadUtil.download(_songs)
                 },
                 onRemoveDownload = {
@@ -265,7 +261,8 @@ fun YouTubePlaylistMenu(
 
         GridMenuItem(
             icon = Icons.Rounded.PlaylistRemove,
-            title = R.string.delete
+            title = R.string.delete,
+            enabled = playlist.id !in pendingBookmarks,
         ) {
             showDeletePlaylistDialog = true
         }
@@ -281,7 +278,7 @@ fun YouTubePlaylistMenu(
         AddToQueueDialog(
             onAdd = { queueName ->
                 coroutineScope.launch {
-                    loadSongs().getOrNull()?.let { songs ->
+                    loadSongs().getOrNull()?.takeIf { it.isNotEmpty() }?.let { songs ->
                         playerConnection.service.addToQueueByName(
                             queueName, songs.map { it.toMediaMetadata() }
                         )
@@ -307,7 +304,10 @@ fun YouTubePlaylistMenu(
             onDismiss = { showRemoveDownloadDialog = false },
             content = {
                 Text(
-                    text = stringResource(R.string.remove_download_playlist_confirm, playlist.title),
+                    text = stringResource(
+                        removeDownloadsConfirmText(playlist.hidesVideos(hidePlaylistVideos)),
+                        playlist.title
+                    ),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp)
                 )
@@ -324,7 +324,7 @@ fun YouTubePlaylistMenu(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        songs.orEmpty().forEach { song ->
+                        visibleSongs.orEmpty().forEach { song ->
                             downloadUtil.removeDownload(song.id)
                         }
                     }

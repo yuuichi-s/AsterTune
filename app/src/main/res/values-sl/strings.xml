@@ -59,4 +59,11 @@
     <string name="playlist_edit_failed">Seznama predvajanja ni bilo mogoče urediti</string>
     <string name="playlist_edit_partial">Seznam predvajanja je posodobljen v tej napravi. Posodobitve na YouTubu ni bilo mogoče dokončati.</string>
     <string name="playlist_synced_duplicates_note">YouTube lahko izpusti podvojene skladbe.</string>
+
+    <string name="content">Vsebina</string>
+    <string name="filters">Filtri</string>
+    <string name="hide_playlist_videos">Na seznamih predvajanja prikaži samo skladbe</string>
+    <string name="hide_playlist_videos_description">Na seznamih predvajanja drugih uporabnikov in na uradnih seznamih predvajanja prikaži samo skladbe</string>
+    <string name="playlist_hidden_count">Skrito: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Želite iz prenosov odstraniti samo vidne skladbe s seznama »%1$s«?</string>
 </resources>

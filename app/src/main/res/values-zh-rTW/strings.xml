@@ -290,4 +290,10 @@
     <string name="minimize_player">最小化播放器</string>
     <string name="enable_betterlyrics">使用 BetterLyrics</string>
     <string name="enable_lyricsplus">使用 Lyrics+</string>
+
+    <string name="filters">篩選器</string>
+    <string name="hide_playlist_videos">播放清單中只顯示歌曲</string>
+    <string name="hide_playlist_videos_description">在其他使用者建立的播放清單和官方播放清單中只顯示歌曲</string>
+    <string name="playlist_hidden_count">已隱藏 %1$d 個項目</string>
+    <string name="remove_visible_downloads_confirm">只從下載項目中移除「%1$s」中顯示的歌曲嗎？</string>
 </resources>

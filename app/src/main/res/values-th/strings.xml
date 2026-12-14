@@ -290,4 +290,10 @@
     <string name="app_version">เวอร์ชันแอป</string>
     <string name="translation_models">โมเดลแปลภาษา</string>
     <string name="clear_translation_models">ล้างโมเดลแปลภาษา</string>
+
+    <string name="filters">ตัวกรอง</string>
+    <string name="hide_playlist_videos">แสดงเฉพาะเพลงในเพลย์ลิสต์</string>
+    <string name="hide_playlist_videos_description">แสดงเฉพาะเพลงในเพลย์ลิสต์ที่ผู้ใช้คนอื่นสร้างและเพลย์ลิสต์อย่างเป็นทางการ</string>
+    <string name="playlist_hidden_count">ซ่อนแล้ว %1$d รายการ</string>
+    <string name="remove_visible_downloads_confirm">นำเฉพาะเพลงที่แสดงใน “%1$s” ออกจากรายการดาวน์โหลดไหม</string>
 </resources>

@@ -295,4 +295,10 @@
     <string name="translation_models">Modeli prevođenja</string>
     <string name="use_login_for_browse_desc">Ovo može utjecati na sadržaj koji vidite i, na primjer, prikazivati albume koji su dostupni samo za Premium korisnike ako ste prijavljeni sa Premium računom ili nalogom</string>
     <string name="use_login_for_browse">Koristite prijavu za pregledavanje sadržaja</string>
+
+    <string name="filters">Filteri</string>
+    <string name="hide_playlist_videos">Prikazuj samo pjesme na plejlistama</string>
+    <string name="hide_playlist_videos_description">Na plejlistama drugih korisnika i službenim plejlistama prikazuj samo pjesme</string>
+    <string name="playlist_hidden_count">Sakriveno: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Ukloniti iz preuzimanja samo vidljive pjesme s plejliste „%1$s“?</string>
 </resources>

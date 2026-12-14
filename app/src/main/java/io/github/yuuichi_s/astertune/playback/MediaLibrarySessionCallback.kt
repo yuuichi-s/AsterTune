@@ -19,7 +19,12 @@ import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionError
 import androidx.media3.session.SessionResult
+import com.google.common.collect.ImmutableList
+import com.google.common.util.concurrent.Futures
+import com.google.common.util.concurrent.ListenableFuture
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.yuuichi_s.astertune.R
+import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.MediaSessionConstants
 import io.github.yuuichi_s.astertune.constants.SongSortType
 import io.github.yuuichi_s.astertune.db.MusicDatabase
@@ -30,17 +35,18 @@ import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.extensions.toggleRepeatMode
 import io.github.yuuichi_s.astertune.extensions.toggleShuffleMode
 import io.github.yuuichi_s.astertune.models.QueueSnapshot
+import io.github.yuuichi_s.astertune.utils.PlaylistSongCounts
+import io.github.yuuichi_s.astertune.utils.dataStore
+import io.github.yuuichi_s.astertune.utils.hidesVideos
 import io.github.yuuichi_s.astertune.utils.reportException
-import com.google.common.collect.ImmutableList
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
-import dagger.hilt.android.qualifiers.ApplicationContext
+import io.github.yuuichi_s.astertune.utils.shownSongCount
+import io.github.yuuichi_s.astertune.utils.visiblePlaylistSongs
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.plus
 import javax.inject.Inject
@@ -49,6 +55,7 @@ class MediaLibrarySessionCallback @Inject constructor(
     @ApplicationContext val context: Context,
     val database: MusicDatabase,
     val downloadUtil: DownloadUtil,
+    private val playlistSongCounts: PlaylistSongCounts,
 ) : MediaLibrarySession.Callback {
     private val TAG = MediaLibrarySessionCallback::class.simpleName.toString()
     private val scope = CoroutineScope(Dispatchers.Main) + Job()
@@ -207,6 +214,7 @@ class MediaLibrarySessionCallback @Inject constructor(
                 MusicService.PLAYLIST -> {
                     val likedSongCount = database.likedSongsCount().first()
                     val downloadedSongCount = downloadUtil.downloads.value.size
+                    val hidePlaylistVideos = readHidePlaylistVideos()
                     listOf(
                         browsableMediaItem(
                             "${MusicService.PLAYLIST}/${PlaylistEntity.LIKED_PLAYLIST_ID}",
@@ -227,14 +235,12 @@ class MediaLibrarySessionCallback @Inject constructor(
                             MediaMetadata.MEDIA_TYPE_PLAYLIST
                         )
                     ) + database.playlistInLibraryAsc().first().map { playlist ->
+                        val fetchedCount = playlist.playlist.browseId?.let { playlistSongCounts.counts.value[it] }
+                        val songCount = playlist.shownSongCount(hidePlaylistVideos, fetchedCount)
                         browsableMediaItem(
                             "${MusicService.PLAYLIST}/${playlist.id}",
                             playlist.playlist.name,
-                            context.resources.getQuantityString(
-                                R.plurals.n_song,
-                                playlist.songCount,
-                                playlist.songCount
-                            ),
+                            songCount?.let { context.resources.getQuantityString(R.plurals.n_song, it, it) },
                             drawableUri(R.drawable.queue_music),
                             MediaMetadata.MEDIA_TYPE_PLAYLIST
                         )
@@ -254,13 +260,7 @@ class MediaLibrarySessionCallback @Inject constructor(
                         }
 
                     parentId.startsWith("${MusicService.PLAYLIST}/") ->
-                        when (val playlistId = parentId.removePrefix("${MusicService.PLAYLIST}/")) {
-                            PlaylistEntity.LIKED_PLAYLIST_ID -> database.likedSongs(SongSortType.CREATE_DATE, true)
-                            PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> database.downloadNoLocalSongs()
-                            else -> database.playlistSongs(playlistId).map { list ->
-                                list.map { it.song }
-                            }
-                        }.first().map {
+                        playlistSongs(parentId.removePrefix("${MusicService.PLAYLIST}/")).map {
                             it.toMediaItem(parentId)
                         }
 
@@ -269,6 +269,19 @@ class MediaLibrarySessionCallback @Inject constructor(
             },
             params
         )
+    }
+
+    private suspend fun readHidePlaylistVideos(): Boolean =
+        context.dataStore.data.first()[HidePlaylistVideosKey] == true
+
+    private suspend fun playlistSongs(playlistId: String): List<Song> = when (playlistId) {
+        PlaylistEntity.LIKED_PLAYLIST_ID -> database.likedSongs(SongSortType.CREATE_DATE, true).first()
+        PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> database.downloadNoLocalSongs().first()
+        else -> {
+            val hidePlaylistVideos = readHidePlaylistVideos()
+            val hideVideos = database.playlist(playlistId).first()?.playlist?.hidesVideos(hidePlaylistVideos) == true
+            database.playlistSongs(playlistId).first().visiblePlaylistSongs(hideVideos).map { it.song }
+        }
     }
 
     override fun onGetItem(
@@ -358,18 +371,12 @@ class MediaLibrarySessionCallback @Inject constructor(
             MusicService.PLAYLIST -> {
                 val songId = path.getOrNull(2) ?: return@future defaultResult
                 val playlistId = path.getOrNull(1) ?: return@future defaultResult
-                val songs = when (playlistId) {
-                    PlaylistEntity.LIKED_PLAYLIST_ID -> database.likedSongs(SongSortType.CREATE_DATE, descending = true)
-                    PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> database.downloadNoLocalSongs()
-                    else -> database.playlistSongs(playlistId).map { list ->
-                        list.map { it.song }
-                    }
-                }.first()
-                Triple(
-                    songs.map { it.toMediaItem() },
-                    songs.indexOfFirst { it.id == songId }.takeIf { it != -1 } ?: 0,
-                    startPositionMs
-                )
+                val songs = playlistSongs(playlistId)
+                val index = songs.indexOfFirst { it.id == songId }
+                if (index < 0) {
+                    throw CancellationException("Playlist item is no longer visible")
+                }
+                Triple(songs.map { it.toMediaItem() }, index, startPositionMs)
             }
 
             MusicService.SEARCH -> {

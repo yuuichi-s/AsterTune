@@ -91,7 +91,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
-import com.zionhuang.innertube.models.SongItem
 import io.github.yuuichi_s.astertune.LocalDatabase
 import io.github.yuuichi_s.astertune.LocalDownloadUtil
 import io.github.yuuichi_s.astertune.LocalMenuState
@@ -101,11 +100,10 @@ import io.github.yuuichi_s.astertune.LocalSnackbarHostState
 import io.github.yuuichi_s.astertune.LocalSyncUtils
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.constants.AlbumThumbnailSize
+import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.SwipeToQueueKey
 import io.github.yuuichi_s.astertune.constants.ThumbnailCornerRadius
 import io.github.yuuichi_s.astertune.constants.TopBarInsets
-import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
-import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.extensions.togglePlayPause
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
@@ -125,13 +123,23 @@ import io.github.yuuichi_s.astertune.ui.component.shimmer.TextPlaceholder
 import io.github.yuuichi_s.astertune.ui.dialog.DefaultDialog
 import io.github.yuuichi_s.astertune.ui.menu.YouTubePlaylistMenu
 import io.github.yuuichi_s.astertune.ui.menu.YouTubeSongMenu
+import io.github.yuuichi_s.astertune.ui.utils.getNSongsString
 import io.github.yuuichi_s.astertune.utils.getDownloadState
+import io.github.yuuichi_s.astertune.utils.hidesVideos
+import io.github.yuuichi_s.astertune.utils.isPlaylistVideo
+import io.github.yuuichi_s.astertune.utils.joinByBullet
 import io.github.yuuichi_s.astertune.utils.rememberPreference
+import io.github.yuuichi_s.astertune.utils.removeDownloadsConfirmText
+import io.github.yuuichi_s.astertune.utils.visibleRows
 import io.github.yuuichi_s.astertune.viewmodels.OnlinePlaylistViewModel
 import io.github.yuuichi_s.astertune.viewmodels.onlinePlaylistErrorMessage
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.debounce
+
+/** The next page is loaded once one of the last [LOAD_MORE_THRESHOLD] loaded rows is shown. */
+private const val LOAD_MORE_THRESHOLD = 5
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class, FlowPreview::class)
 @Composable
@@ -152,8 +160,12 @@ fun OnlinePlaylistScreen(
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
 
     val playlist by viewModel.playlist.collectAsState()
-    val songs by viewModel.playlistSongs.collectAsState()
-    val mutableSongs = remember { mutableStateListOf<SongItem>() }
+    val allSongs by viewModel.playlistSongs.collectAsState()
+    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
+    val hideVideos = playlist?.hidesVideos(hidePlaylistVideos) == true
+    val visibleRows = remember(allSongs, hideVideos) { allSongs.visibleRows(hideVideos) }
+    val visibleSongs = remember(visibleRows) { visibleRows.map { it.value } }
+    val hiddenCount = allSongs.size - visibleSongs.size
 
     val isLoading by viewModel.isLoading.collectAsState()
     val continuation by viewModel.continuation.collectAsState()
@@ -180,14 +192,12 @@ fun OnlinePlaylistScreen(
     var searchQuery by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
-    val filteredSongs = remember(songs, searchQuery) {
-        if (searchQuery.text.isEmpty()) songs.mapIndexed { index, song -> index to song }
-        else songs
-            .mapIndexed { index, song -> index to song }
-            .filter { (_, song) ->
-                song.title.contains(searchQuery.text, ignoreCase = true) ||
-                        song.artists.fastAny { it.name.contains(searchQuery.text, ignoreCase = true) }
-            }
+    val filteredSongs = remember(visibleRows, searchQuery, isSearching) {
+        if (!isSearching || searchQuery.text.isEmpty()) visibleRows
+        else visibleRows.filter { (_, song) ->
+            song.title.contains(searchQuery.text, ignoreCase = true) ||
+                song.artists.fastAny { it.name.contains(searchQuery.text, ignoreCase = true) }
+        }
     }
     val focusRequester = remember { FocusRequester() }
     LaunchedEffect(isSearching) {
@@ -197,9 +207,8 @@ fun OnlinePlaylistScreen(
     }
 
     LaunchedEffect(query) {
-        snapshotFlow { searchQuery }.debounce { 300L }.collectLatest {
-            searchQuery = query
-        }
+        delay(300L)
+        searchQuery = query
     }
 
     if (inSelectMode) {
@@ -224,20 +233,17 @@ fun OnlinePlaylistScreen(
     }
 
     val downloadUtil = LocalDownloadUtil.current
-    var downloadState by remember {
+    var downloadState by remember(visibleSongs) {
         mutableStateOf(Download.STATE_STOPPED)
     }
 
     val syncUtils = LocalSyncUtils.current
+    val pendingBookmarks by syncUtils.pendingPlaylistBookmarks.collectAsState()
 
-    LaunchedEffect(songs) {
-        mutableSongs.apply {
-            clear()
-            addAll(songs)
-        }
-        if (songs.isEmpty()) return@LaunchedEffect
+    LaunchedEffect(visibleSongs) {
+        if (visibleSongs.isEmpty()) return@LaunchedEffect
         downloadUtil.downloads.collect { downloads ->
-            downloadState = getDownloadState(songs.map { downloads[it.id] })
+            downloadState = getDownloadState(visibleSongs.map { downloads[it.id] })
         }
     }
 
@@ -250,7 +256,7 @@ fun OnlinePlaylistScreen(
             onDismiss = { showRemoveDownloadDialog = false },
             content = {
                 Text(
-                    text = stringResource(R.string.remove_download_playlist_confirm, playlist?.title!!),
+                    text = stringResource(removeDownloadsConfirmText(hideVideos), playlist?.title!!),
                     style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = 18.dp)
                 )
@@ -265,11 +271,11 @@ fun OnlinePlaylistScreen(
                 TextButton(
                     onClick = {
                         showRemoveDownloadDialog = false
-                        if (dbPlaylist?.playlist?.isEditable == false) {
+                        if (!hideVideos && dbPlaylist?.playlist?.isEditable == false) {
                             dbPlaylist?.id?.let(syncUtils::clearPlaylistSongs)
                         }
 
-                        songs.forEach { song ->
+                        visibleSongs.forEach { song ->
                             downloadUtil.removeDownload(song.id)
                         }
                     }
@@ -280,14 +286,41 @@ fun OnlinePlaylistScreen(
         )
     }
 
-    // dynamically load playlist
-    LaunchedEffect(lazyListState) {
-        snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }.debounce { 100L }
-            .collectLatest { lastVisibleIndex ->
-                if (lastVisibleIndex != null && lastVisibleIndex >= songs.size - 5) {
-                    viewModel.loadMoreSongs()
+    val hasSearchText = isSearching && searchQuery.text.isNotEmpty()
+    val searchListTooShortToScroll = hasSearchText && hiddenCount > 0 && filteredSongs.isNotEmpty() &&
+            !lazyListState.canScrollBackward && !lazyListState.canScrollForward
+    val loadWhenScrolledToEnd = hasSearchText && visibleSongs.isNotEmpty() && !searchListTooShortToScroll
+    fun cannotLoadMore() = continuation == null || isLoading || loadError != null
+
+    if (loadWhenScrolledToEnd) {
+        LaunchedEffect(continuation, isLoading, loadError, visibleSongs.size, hideVideos) {
+            if (cannotLoadMore()) return@LaunchedEffect
+            snapshotFlow { lazyListState.canScrollBackward && !lazyListState.canScrollForward }
+                .debounce(100L)
+                .collectLatest { atEnd ->
+                    if (atEnd) viewModel.loadMoreSongs(hideVideos)
                 }
-            }
+        }
+    } else {
+        LaunchedEffect(
+            continuation,
+            isLoading,
+            loadError,
+            visibleSongs.size,
+            isSearching,
+            hideVideos
+        ) {
+            if (cannotLoadMore()) return@LaunchedEffect
+            val headerCount = if (isSearching) 0 else 1
+
+            snapshotFlow { lazyListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
+                .debounce(100L)
+                .collectLatest { lastIndex ->
+                    val nearEnd = lastIndex != null &&
+                            lastIndex - headerCount >= visibleSongs.size - LOAD_MORE_THRESHOLD
+                    if (visibleSongs.isEmpty() || nearEnd) viewModel.loadMoreSongs(hideVideos)
+                }
+        }
     }
 
     Box(
@@ -351,9 +384,13 @@ fun OnlinePlaylistScreen(
                                             Text(annotatedString)
                                         }
 
-                                        playlist.songCountText?.let { songCountText ->
+                                        val counts = joinByBullet(
+                                            if (hideVideos) getNSongsString(visibleSongs.size) else playlist.songCountText,
+                                            if (hiddenCount > 0) stringResource(R.string.playlist_hidden_count, hiddenCount) else null
+                                        )
+                                        if (counts.isNotEmpty()) {
                                             Text(
-                                                text = songCountText,
+                                                text = counts,
                                                 style = MaterialTheme.typography.titleMedium,
                                                 fontWeight = FontWeight.Normal
                                             )
@@ -362,33 +399,14 @@ fun OnlinePlaylistScreen(
                                         Row {
                                             if (playlist.id != "LM") {
                                                 IconButton(
+                                                    enabled = playlist.id !in pendingBookmarks,
                                                     onClick = {
-                                                        if (dbPlaylist?.playlist == null) {
-                                                            database.transaction {
-                                                                val playlistEntity = PlaylistEntity(
-                                                                    name = playlist.title,
-                                                                    browseId = playlist.id,
-                                                                    isEditable = playlist.isEditable,
-                                                                    playEndpointParams = playlist.playEndpoint?.params,
-                                                                    shuffleEndpointParams = playlist.shuffleEndpoint?.params,
-                                                                    radioEndpointParams = playlist.radioEndpoint?.params
-                                                                ).toggleLike()
-
-                                                                insert(playlistEntity)
-                                                                songs.map(SongItem::toMediaMetadata)
-                                                                    .onEach(::insert)
-                                                                    .mapIndexed { index, song ->
-                                                                        PlaylistSongMap(
-                                                                            songId = song.id,
-                                                                            playlistId = playlistEntity.id,
-                                                                            position = index
-                                                                        )
-                                                                    }
-                                                                    .forEach(::insert)
-                                                            }
+                                                        val existing = dbPlaylist?.playlist
+                                                        if (existing == null) {
+                                                            syncUtils.bookmarkPlaylist(playlist, allSongs)
                                                         } else {
                                                             database.transaction {
-                                                                update(dbPlaylist!!.playlist.toggleLike())
+                                                                update(existing.toggleLike())
                                                             }
                                                         }
                                                     }
@@ -403,7 +421,7 @@ fun OnlinePlaylistScreen(
                                                 }
                                             }
 
-                                            if (dbPlaylist != null) {
+                                            if (dbPlaylist != null && visibleSongs.isNotEmpty()) {
                                                 when (downloadState) {
                                                     Download.STATE_COMPLETED -> {
                                                         IconButton(
@@ -437,7 +455,7 @@ fun OnlinePlaylistScreen(
                                                                 dbPlaylist?.id?.let { playlistId ->
                                                                     syncUtils.requestPlaylistSync(playlistId, notifySuccess = false)
                                                                 }
-                                                                val _songs = songs.map { it.toMediaMetadata() }
+                                                                val _songs = visibleSongs.map { it.toMediaMetadata() }
                                                                 downloadUtil.download(_songs)
                                                             }
                                                         ) {
@@ -478,7 +496,8 @@ fun OnlinePlaylistScreen(
                                                         YouTubePlaylistMenu(
                                                             navController = navController,
                                                             playlist = playlist,
-                                                            songs = songs.takeUnless { it.isEmpty() && continuation != null },
+                                                            songs = allSongs.takeUnless { it.isEmpty() && continuation != null },
+                                                            hasMoreSongs = continuation != null,
                                                             coroutineScope = coroutineScope,
                                                             onDismiss = menuState::dismiss
                                                         )
@@ -500,15 +519,15 @@ fun OnlinePlaylistScreen(
                                     playlist.playEndpoint?.let { playEndpoint ->
                                         Button(
                                             onClick = {
-                                                if (songs.isEmpty()) return@Button
                                                 playerConnection.playQueue(
                                                     ListQueue(
-                                                        playlistId = playlist.playEndpoint!!.playlistId,
+                                                        playlistId = playEndpoint.playlistId,
                                                         title = playlist.title,
-                                                        items = songs.map { it.toMediaMetadata() },
+                                                        items = visibleSongs.map { it.toMediaMetadata() },
                                                     )
                                                 )
                                             },
+                                            enabled = visibleSongs.isNotEmpty(),
                                             contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                                             modifier = Modifier.weight(1f)
                                         ) {
@@ -525,16 +544,16 @@ fun OnlinePlaylistScreen(
                                     playlist.shuffleEndpoint?.let {
                                         OutlinedButton(
                                             onClick = {
-                                                if (songs.isEmpty()) return@OutlinedButton
                                                 playerConnection.playQueue(
                                                     ListQueue(
-                                                        playlistId = playlist.playEndpoint!!.playlistId,
+                                                        playlistId = playlist.playEndpoint?.playlistId ?: playlist.id,
                                                         title = playlist.title,
-                                                        items = songs.map { it.toMediaMetadata() },
+                                                        items = visibleSongs.map { it.toMediaMetadata() },
                                                         startShuffled = true,
                                                     )
                                                 )
                                             },
+                                            enabled = visibleSongs.isNotEmpty(),
                                             contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
                                             modifier = Modifier.weight(1f)
                                         ) {
@@ -612,7 +631,7 @@ fun OnlinePlaylistScreen(
                                                     ListQueue(
                                                         playlistId = playlist.id,
                                                         title = playlist.title,
-                                                        items = filteredSongs.map { it.second.toMediaMetadata() },
+                                                        items = filteredSongs.map { it.value.toMediaMetadata() },
                                                         startIndex = displayIndex
                                                     )
                                                 )
@@ -631,7 +650,7 @@ fun OnlinePlaylistScreen(
                         }
                     }
 
-                    if (continuation != null && songs.isNotEmpty() && !isSearching) {
+                    if (continuation != null && (!isSearching || loadError != null)) {
                         item {
                             if (loadError != null) {
                                 LoadFailure(message = null, onRetry = viewModel::retry)
@@ -765,13 +784,14 @@ fun OnlinePlaylistScreen(
         FloatingFooter(inSelectMode) {
             SelectHeader(
                 navController = navController,
-                selectedItems = selection.map {
-                    songs[it]
-                }.map { it.toMediaMetadata() },
-                totalItemCount = songs.size,
+                selectedItems = selection.mapNotNull { index ->
+                    allSongs.getOrNull(index)?.takeUnless { hideVideos && it.isPlaylistVideo }
+                        ?.toMediaMetadata()
+                },
+                totalItemCount = visibleRows.size,
                 onSelectAll = {
                     selection.clear()
-                    selection.addAll(songs.indices)
+                    selection.addAll(visibleRows.map { it.index })
                 },
                 onDeselectAll = { selection.clear() },
                 menuState = menuState,

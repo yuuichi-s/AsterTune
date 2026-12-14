@@ -18,4 +18,11 @@
     <string name="playlist_edit_failed">Pleylisti redaktə etmək mümkün olmadı</string>
     <string name="playlist_edit_partial">Pleylist bu cihazda yeniləndi. YouTube-da yeniləməni tamamlamaq mümkün olmadı.</string>
     <string name="playlist_synced_duplicates_note">YouTube təkrarlanan mahnıları əlavə etməyə bilər.</string>
+
+    <string name="content">Məzmun</string>
+    <string name="filters">Filtrlər</string>
+    <string name="hide_playlist_videos">Pleylistlərdə yalnız mahnıları göstər</string>
+    <string name="hide_playlist_videos_description">Digər istifadəçilərin yaratdığı pleylistlərdə və rəsmi pleylistlərdə yalnız mahnıları göstər</string>
+    <string name="playlist_hidden_count">Gizlədilən: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Yalnız “%1$s” siyahısında görünən mahnılar endirmələrdən silinsin?</string>
 </resources>

@@ -330,4 +330,10 @@
     <string name="translation_models">Modèles de traduction</string>
     <string name="clear_translation_models">Effacer les modèles de traduction</string>
     <string name="remove_all_from_library">Tout supprimer de la bibliothèque</string>
+
+    <string name="filters">Filtres</string>
+    <string name="hide_playlist_videos">Afficher uniquement les titres dans les playlists</string>
+    <string name="hide_playlist_videos_description">Afficher uniquement les titres dans les playlists créées par d’autres utilisateurs et dans les playlists officielles</string>
+    <string name="playlist_hidden_count">Éléments masqués : %1$d</string>
+    <string name="remove_visible_downloads_confirm">Supprimer des téléchargements uniquement les titres visibles de « %1$s » ?</string>
 </resources>

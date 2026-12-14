@@ -317,4 +317,10 @@
     <string name="local_image_cache">Кеш локальних зображень</string>
     <string name="clear_local_image_cache_confirm">Очистити весь кеш локальних зображень?</string>
     <string name="clear_listen_history_failed">Не вдалося очистити історію прослуховувань</string>
+
+    <string name="filters">Фільтри</string>
+    <string name="hide_playlist_videos">Показувати в списках відтворення лише пісні</string>
+    <string name="hide_playlist_videos_description">У списках відтворення інших користувачів і в офіційних списках відтворення показувати лише пісні</string>
+    <string name="playlist_hidden_count">Приховано: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Видалити із завантажених лише видимі пісні зі списку «%1$s»?</string>
 </resources>

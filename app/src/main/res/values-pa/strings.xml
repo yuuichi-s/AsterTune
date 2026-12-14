@@ -240,4 +240,10 @@
     <string name="library_album_empty">ਲਾਇਬ੍ਰੇਰੀ ਟੇਪਾਂ ਇੱਥੇ ਦਿਖਣ ਗੀਆਂ</string>
     <string name="library_playlist_empty">ਤੁਹਾਡੀਆਂ ਚਾਲ ਸੂਚੀਆਂ ਇੱਥੇ ਦਿਖਣ ਗਿਆਂ</string>
     <string name="other_versions">ਟੇਪ ਦ੍ਰਿਸ਼</string>
+
+    <string name="filters">ਫਿਲਟਰ</string>
+    <string name="hide_playlist_videos">ਪਲੇਲਿਸਟਾਂ ਵਿੱਚ ਸਿਰਫ਼ ਗੀਤ ਦਿਖਾਓ</string>
+    <string name="hide_playlist_videos_description">ਹੋਰ ਵਰਤੋਂਕਾਰਾਂ ਵੱਲੋਂ ਬਣਾਈਆਂ ਪਲੇਲਿਸਟਾਂ ਅਤੇ ਅਧਿਕਾਰਤ ਪਲੇਲਿਸਟਾਂ ਵਿੱਚ ਸਿਰਫ਼ ਗੀਤ ਦਿਖਾਓ</string>
+    <string name="playlist_hidden_count">ਲੁਕਾਈਆਂ ਆਈਟਮਾਂ: %1$d</string>
+    <string name="remove_visible_downloads_confirm">ਕੀ ਡਾਊਨਲੋਡਾਂ ਵਿੱਚੋਂ ਸਿਰਫ਼ “%1$s” ਵਿੱਚ ਦਿਖਾਈ ਦੇ ਰਹੇ ਗੀਤ ਹਟਾਉਣੇ ਹਨ?</string>
 </resources>

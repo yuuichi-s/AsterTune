@@ -100,6 +100,7 @@ You can transfer your data using the app's built-in backup feature.
 - Added audio normalization for local songs, which evens out volume between songs based on loudness measured during playback (off by default)
 
 ### Display and Settings
+- Added a setting under Settings > Content to show only songs in other users’ and official playlists
 - Improved the tablet UI
 - Added support for small devices with a landscape screen, such as an Echo Show 5 running LineageOS, by moving the navigation bar to the left edge of the screen and showing the player in the landscape layout
 - Automatically detects the system contrast setting on Android 14 and later

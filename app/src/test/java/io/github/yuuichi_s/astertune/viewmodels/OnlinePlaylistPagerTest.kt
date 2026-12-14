@@ -4,6 +4,8 @@ import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.pages.PlaylistContinuationPage
 import com.zionhuang.innertube.pages.PlaylistPage
+import io.github.yuuichi_s.astertune.utils.testSongItem
+import io.github.yuuichi_s.astertune.utils.visibleRows
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -55,13 +57,65 @@ class OnlinePlaylistPagerTest {
         fetcher: Fetcher,
         first: Result<PlaylistPage> = firstPage(listOf("a"), "c1"),
         errors: MutableList<Throwable> = mutableListOf(),
+        completed: MutableList<List<String>> = mutableListOf(),
     ) = OnlinePlaylistPager(
         fetchFirstPage = { first },
         fetchContinuation = fetcher::fetch,
         onError = { errors += it },
+        onComplete = { songs -> completed += songs.map { it.id } },
     )
 
     private fun OnlinePlaylistPager.songIds() = songs.value.map { it.id }
+
+    private val video = testSongItem("video", "MUSIC_VIDEO_TYPE_OMV")
+
+    @Test
+    fun loadingNextPageSkipsPagesWithOnlyHiddenRows() = runBlocking {
+        val fetcher = Fetcher(
+            mapOf(
+                "c1" to { Result.success(PlaylistContinuationPage(listOf(video), "c2")) },
+                "c2" to { Result.success(PlaylistContinuationPage(listOf(video, song("track")), "c3")) },
+                "c3" to { page(listOf("later"), null) },
+            )
+        )
+        val pager = pager(fetcher, Result.success(PlaylistPage(playlistItem, listOf(video), "c1", null)))
+        pager.loadFirstPage()
+
+        pager.loadNextPage(hideVideos = true)
+
+        assertEquals(listOf("c1", "c2"), fetcher.requested)
+        assertEquals(listOf("video", "video", "video", "track"), pager.songIds())
+        assertEquals(3, pager.songs.value.visibleRows(hideVideos = true).single().index)
+        assertEquals("c3", pager.continuation.value)
+    }
+
+    @Test
+    fun afterAFailedPageOnlyRetryLoadsItAgain() = runBlocking {
+        var online = false
+        val fetcher = Fetcher(
+            mapOf(
+                "c1" to { Result.success(PlaylistContinuationPage(listOf(video), "c2")) },
+                "c2" to {
+                    if (online) Result.success(PlaylistContinuationPage(listOf(video, song("track")), "c3"))
+                    else Result.failure(IOException("offline"))
+                },
+                "c3" to { page(listOf("later"), null) },
+            )
+        )
+        val pager = pager(fetcher, Result.success(PlaylistPage(playlistItem, listOf(video), "c1", null)))
+        pager.loadFirstPage()
+        pager.loadNextPage(hideVideos = true)
+        assertTrue(pager.loadError.value is IOException)
+
+        online = true
+        pager.loadNextPage(hideVideos = true)
+        assertEquals(listOf("c1", "c2"), fetcher.requested)
+
+        pager.retry()
+        assertEquals(listOf("c1", "c2", "c2"), fetcher.requested)
+        assertEquals(listOf("video", "video", "video", "track"), pager.songIds())
+        assertEquals("c3", pager.continuation.value)
+    }
 
     @Test
     fun loadNextPage_whileLoading_doesNotAddTheSamePageTwice() = runBlocking {
@@ -269,5 +323,29 @@ class OnlinePlaylistPagerTest {
         job.join()
 
         assertNull(pager.loadError.value)
+    }
+
+    @Test
+    fun everySongIsReportedOnceTheLastPageIsLoaded() = runBlocking {
+        var online = false
+        val fetcher = Fetcher(
+            mapOf(
+                "c1" to { page(listOf("b"), "c2") },
+                "c2" to { if (online) page(listOf("c"), null) else Result.failure(IOException("offline")) },
+            )
+        )
+        val completed = mutableListOf<List<String>>()
+        val pager = pager(fetcher, completed = completed)
+        pager.loadFirstPage()
+        pager.loadRemainingPages()
+        assertEquals(emptyList<List<String>>(), completed)
+
+        online = true
+        pager.loadRemainingPages()
+        assertEquals(listOf(listOf("a", "b", "c")), completed)
+
+        val single = mutableListOf<List<String>>()
+        pager(Fetcher(emptyMap()), firstPage(listOf("x", "y"), null), completed = single).loadFirstPage()
+        assertEquals(listOf(listOf("x", "y")), single)
     }
 }

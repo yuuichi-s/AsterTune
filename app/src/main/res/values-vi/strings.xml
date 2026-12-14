@@ -278,4 +278,10 @@
     <string name="use_login_for_browse">Đăng nhập để xem nội dung</string>
     <string name="use_login_for_browse_desc">Điều này có thể ảnh hưởng đến nội dung bạn nhìn thấy, ví dụ như hiện những album dành riêng cho premium nếu bạn đăng nhập với tài khoản Premium</string>
     <string name="action_login">Đăng nhập</string>
+
+    <string name="filters">Bộ lọc</string>
+    <string name="hide_playlist_videos">Chỉ hiện bài hát trong danh sách phát</string>
+    <string name="hide_playlist_videos_description">Chỉ hiện bài hát trong danh sách phát do người dùng khác tạo và danh sách phát chính thức</string>
+    <string name="playlist_hidden_count">Đã ẩn %1$d mục</string>
+    <string name="remove_visible_downloads_confirm">Chỉ xóa những bài hát đang hiển thị trong “%1$s” khỏi nội dung đã tải xuống?</string>
 </resources>

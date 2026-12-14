@@ -12,8 +12,13 @@ suspend fun Result<PlaylistPage>.completed(
 ): Result<PlaylistPage> = runCatching {
     val page = getOrThrow()
     val songs = page.songs.toMutableList()
+    val requested = mutableSetOf<String>()
     var continuation = page.songsContinuation
     while (continuation != null) {
+        check(requested.add(continuation)) {
+            "Playlist continuation points to a page already loaded"
+        }
+
         val continuationPage = fetchContinuation(continuation).getOrThrow()
         songs += continuationPage.songs
         continuation = continuationPage.continuation
