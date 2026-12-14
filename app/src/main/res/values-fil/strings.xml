@@ -299,4 +299,10 @@
     <string name="app_version">Bersyon ng app</string>
     <string name="translation_models">Mga modelo ng pagsasalin</string>
     <string name="clear_translation_models">I-clear ang mga modelo ng pagsasalin</string>
+
+    <string name="filters">Mga filter</string>
+    <string name="hide_playlist_videos">Mga kanta lang ang ipakita sa mga playlist</string>
+    <string name="hide_playlist_videos_description">Mga kanta lang ang ipakita sa mga playlist na ginawa ng ibang user at sa mga opisyal na playlist</string>
+    <string name="playlist_hidden_count">Nakatago: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Alisin lang sa mga download ang mga kantang nakikita sa “%1$s”?</string>
 </resources>

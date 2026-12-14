@@ -287,4 +287,10 @@
     <string name="restore_failed">Varmuuskopion palauttaminen epäonnistui</string>
     <string name="translation_models">Käännösmallit</string>
     <string name="clear_translation_models">Tyhjennä käännösmallit</string>
+
+    <string name="filters">Suodattimet</string>
+    <string name="hide_playlist_videos">Näytä soittolistoilla vain kappaleet</string>
+    <string name="hide_playlist_videos_description">Näytä muiden käyttäjien soittolistoilla ja virallisilla soittolistoilla vain kappaleet</string>
+    <string name="playlist_hidden_count">Piilotettu: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Poistetaanko latauksista vain soittolistalla ”%1$s” näkyvät kappaleet?</string>
 </resources>

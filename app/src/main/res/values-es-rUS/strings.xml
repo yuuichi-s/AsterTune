@@ -301,4 +301,10 @@
     <string name="ignore_audio_focus_desc">Continuar la reproducción cuando otra aplicación tome el foco de audio. La música no se pausará por otras fuentes de audio, incluidas las llamadas telefónicas.</string>
     <string name="enable_betterlyrics">Usar BetterLyrics</string>
     <string name="enable_lyricsplus">Usar Lyrics+</string>
+
+    <string name="filters">Filtros</string>
+    <string name="hide_playlist_videos">Mostrar solo canciones en las listas de reproducción</string>
+    <string name="hide_playlist_videos_description">Mostrar solo canciones en las listas de reproducción de otros usuarios y en las oficiales</string>
+    <string name="playlist_hidden_count">Elementos ocultos: %1$d</string>
+    <string name="remove_visible_downloads_confirm">¿Quitar de las descargas solo las canciones visibles de «%1$s»?</string>
 </resources>

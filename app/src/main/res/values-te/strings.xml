@@ -287,4 +287,10 @@
     <string name="app_version">యాప్ వెర్షన్</string>
     <string name="translation_models">అనువాద మోడల్స్</string>
     <string name="clear_translation_models">అనువాద నమూనాలను క్లియర్ చెయ్యండి</string>
+
+    <string name="filters">ఫిల్టర్‌లు</string>
+    <string name="hide_playlist_videos">ప్లేలిస్ట్‌లలో పాటలను మాత్రమే చూపండి</string>
+    <string name="hide_playlist_videos_description">ఇతర వినియోగదారులు రూపొందించిన ప్లేలిస్ట్‌లలో, అధికారిక ప్లేలిస్ట్‌లలో పాటలను మాత్రమే చూపండి</string>
+    <string name="playlist_hidden_count">దాచినవి: %1$d</string>
+    <string name="remove_visible_downloads_confirm">“%1$s”లో కనిపించే పాటలను మాత్రమే డౌన్‌లోడ్‌ల నుండి తీసివేయాలా?</string>
 </resources>

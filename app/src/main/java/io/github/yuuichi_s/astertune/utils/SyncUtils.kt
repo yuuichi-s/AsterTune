@@ -14,8 +14,14 @@ import android.util.Log
 import android.widget.Toast
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import com.zionhuang.innertube.YouTube
+import com.zionhuang.innertube.models.AlbumItem
+import com.zionhuang.innertube.models.ArtistItem
+import com.zionhuang.innertube.models.PlaylistItem
+import com.zionhuang.innertube.models.SongItem
+import com.zionhuang.innertube.utils.completed
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.yuuichi_s.astertune.R
-import io.github.yuuichi_s.astertune.constants.SYNC_DEBUG
 import io.github.yuuichi_s.astertune.constants.LastAlbumSyncKey
 import io.github.yuuichi_s.astertune.constants.LastArtistSyncKey
 import io.github.yuuichi_s.astertune.constants.LastFullSyncKey
@@ -24,6 +30,7 @@ import io.github.yuuichi_s.astertune.constants.LastLikeSongSyncKey
 import io.github.yuuichi_s.astertune.constants.LastPlaylistSyncKey
 import io.github.yuuichi_s.astertune.constants.LastRecentActivitySyncKey
 import io.github.yuuichi_s.astertune.constants.SYNC_CD_SECONDS
+import io.github.yuuichi_s.astertune.constants.SYNC_DEBUG
 import io.github.yuuichi_s.astertune.constants.SyncConflictResolution
 import io.github.yuuichi_s.astertune.constants.SyncContent
 import io.github.yuuichi_s.astertune.constants.YtmSyncConflictKey
@@ -31,9 +38,10 @@ import io.github.yuuichi_s.astertune.constants.YtmSyncContentKey
 import io.github.yuuichi_s.astertune.constants.decodeSyncString
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.entities.ArtistEntity
-import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
+import io.github.yuuichi_s.astertune.db.entities.Playlist
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
 import io.github.yuuichi_s.astertune.db.entities.SongEntity
+import io.github.yuuichi_s.astertune.db.savePlaylistBookmark
 import io.github.yuuichi_s.astertune.extensions.isAutoSyncEnabled
 import io.github.yuuichi_s.astertune.extensions.isInternetConnected
 import io.github.yuuichi_s.astertune.extensions.isUserLoggedIn
@@ -41,13 +49,6 @@ import io.github.yuuichi_s.astertune.extensions.toEnum
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.playback.DownloadUtil
-import com.zionhuang.innertube.YouTube
-import com.zionhuang.innertube.models.AlbumItem
-import com.zionhuang.innertube.models.ArtistItem
-import com.zionhuang.innertube.models.PlaylistItem
-import com.zionhuang.innertube.models.SongItem
-import com.zionhuang.innertube.utils.completed
-import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +62,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -78,12 +81,16 @@ class SyncUtils @Inject constructor(
     val database: MusicDatabase,
     private val downloadUtil: DownloadUtil,
     private val playlistEditor: PlaylistEditor,
+    private val playlistSongCounts: PlaylistSongCounts,
     @ApplicationContext private val context: Context
 ) {
     private val TAG = "SyncUtils"
 
     private val scope =  CoroutineScope(syncCoroutine)
     private val playlistEditScope = CoroutineScope(SupervisorJob() + syncCoroutine)
+
+    private val _pendingPlaylistBookmarks = MutableStateFlow<Set<String>>(emptySet())
+    val pendingPlaylistBookmarks = _pendingPlaylistBookmarks.asStateFlow()
 
     private val _isSyncingRemoteLikedSongs = MutableStateFlow(false)
     private val _isSyncingRemoteSongs = MutableStateFlow(false)
@@ -519,7 +526,8 @@ class SyncUtils @Inject constructor(
         try {
             if (SYNC_DEBUG) Log.i(TAG, "Library playlist synchronization started")
 
-            // Get remote and local playlists
+            val syncStartedAt = LocalDateTime.now()
+            val pendingBookmarks = pendingPlaylistBookmarks.value
             YouTube.library("FEmusic_liked_playlists").completed().onSuccess { page ->
                 if (!context.isInternetConnected()) {
                     return
@@ -530,13 +538,10 @@ class SyncUtils @Inject constructor(
                     .reversed()
 
                 val localPlaylists = database.playlistInLibraryAsc().first()
-
                 if (checkOverwrite(SyncConflictResolution.OVERWRITE_WITH_REMOTE)) {
                     // Identify playlists to remove
-                    val playlistsToRemove = localPlaylists
-                        .filterNot { it.playlist.isLocal }
-                        .filterNot { it.playlist.browseId == null }
-                        .filterNot { localPlaylist -> remotePlaylists.any { it.id == localPlaylist.playlist.browseId } }
+                    val playlistsToRemove =
+                        playlistsRemovedBySync(localPlaylists, remotePlaylists, pendingBookmarks, syncStartedAt)
 
                     // Remove playlists from the database
                     runBlocking {
@@ -552,27 +557,13 @@ class SyncUtils @Inject constructor(
                 runBlocking {
                     remotePlaylists.forEach { remotePlaylist ->
                         launch(Dispatchers.IO) {
-                            // forcefully assign isEditable. These playlists are at mercy of YouTube
-                            var localPlaylist =
-                                localPlaylists.find { remotePlaylist.id == it.playlist.browseId }?.playlist
-                                    ?.copy(isEditable = remotePlaylist.isEditable)
+                            val localPlaylist = localPlaylists.find { it.playlist.browseId == remotePlaylist.id }?.playlist
                             if (localPlaylist == null) {
-                                localPlaylist = PlaylistEntity(
-                                    name = remotePlaylist.title,
-                                    browseId = remotePlaylist.id,
-                                    isEditable = remotePlaylist.isEditable,
-                                    bookmarkedAt = LocalDateTime.now(),
-                                    thumbnailUrl = remotePlaylist.thumbnail,
-                                    remoteSongCount = remotePlaylist.songCountText?.let {
-                                        Regex("""\d+""").find(it)?.value?.toIntOrNull()
-                                    },
-                                    playEndpointParams = remotePlaylist.playEndpoint?.params,
-                                    shuffleEndpointParams = remotePlaylist.shuffleEndpoint?.params,
-                                    radioEndpointParams = remotePlaylist.radioEndpoint?.params
-                                )
-                                database.insert(localPlaylist)
+                                database.savePlaylistBookmark(remotePlaylist, emptyList())
                             } else {
-                                database.update(localPlaylist, remotePlaylist)
+                                database.awaitTransaction {
+                                    playlistEntityById(localPlaylist.id)?.let { update(it, remotePlaylist) }
+                                }
                             }
 
                             // Fetch the playlist again after potential insertion/update
@@ -584,6 +575,7 @@ class SyncUtils @Inject constructor(
                         }
                     }
                 }
+                playlistSongCounts.refresh()
                 synced = true
             }
         } finally {
@@ -594,6 +586,21 @@ class SyncUtils @Inject constructor(
                 }
             }
             if (SYNC_DEBUG) Log.i(TAG, "Library playlist synchronization ended")
+        }
+    }
+
+    fun bookmarkPlaylist(playlist: PlaylistItem, songs: List<SongItem>?) {
+        val id = playlist.id
+        if (id in _pendingPlaylistBookmarks.getAndUpdate { it + id }) {
+            return
+        }
+
+        launchPlaylistEdit(PlaylistEditMessages()) {
+            try {
+                playlistEditor.bookmark(playlist, songs)
+            } finally {
+                _pendingPlaylistBookmarks.update { it - id }
+            }
         }
     }
 
@@ -725,3 +732,18 @@ class SyncUtils @Inject constructor(
         return if (fetched.all { it }) remote else null
     }
 }
+
+/**
+ * Saved YouTube playlists that the library sync removes because YouTube no longer lists them.
+ * Bookmarks still being sent in [pendingBookmarks] and bookmarks added after [syncStartedAt] are kept.
+ */
+internal fun playlistsRemovedBySync(
+    localPlaylists: List<Playlist>,
+    remotePlaylists: List<PlaylistItem>,
+    pendingBookmarks: Set<String>,
+    syncStartedAt: LocalDateTime,
+): List<Playlist> = localPlaylists
+    .filterNot { it.playlist.isLocal }
+    .filterNot { it.playlist.browseId == null || it.playlist.browseId in pendingBookmarks }
+    .filter { it.playlist.bookmarkedAt?.isBefore(syncStartedAt) == true }
+    .filterNot { localPlaylist -> remotePlaylists.any { it.id == localPlaylist.playlist.browseId } }

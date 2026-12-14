@@ -308,4 +308,10 @@
     <string name="local_image_cache">Кеш локалних слика</string>
     <string name="clear_local_image_cache_confirm">Обрисати цео кеш локалних слика?</string>
     <string name="clear_listen_history_failed">Брисање историје слушања није успело</string>
+
+    <string name="filters">Филтери</string>
+    <string name="hide_playlist_videos">Приказуј само песме на плејлистама</string>
+    <string name="hide_playlist_videos_description">На плејлистама других корисника и званичним плејлистама приказуј само песме</string>
+    <string name="playlist_hidden_count">Сакривено: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Желите ли да из преузимања уклоните само видљиве песме са плејлисте „%1$s“?</string>
 </resources>

@@ -12,6 +12,8 @@ import com.zionhuang.innertube.pages.PlaylistPage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.db.MusicDatabase
+import io.github.yuuichi_s.astertune.utils.PlaylistSongCounts
+import io.github.yuuichi_s.astertune.utils.isPlaylistVideo
 import io.github.yuuichi_s.astertune.utils.reportException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +30,8 @@ import javax.inject.Inject
 @HiltViewModel
 class OnlinePlaylistViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
-    database: MusicDatabase
+    database: MusicDatabase,
+    playlistSongCounts: PlaylistSongCounts,
 ) : ViewModel() {
     private val playlistId = savedStateHandle.get<String>("playlistId")!!
 
@@ -36,6 +39,7 @@ class OnlinePlaylistViewModel @Inject constructor(
         fetchFirstPage = { YouTube.playlist(playlistId) },
         fetchContinuation = { YouTube.playlistContinuation(it) },
         onError = ::reportException,
+        onComplete = { songs -> pager.playlist.value?.let { playlistSongCounts.record(it, songs) } },
     )
 
     val playlist: StateFlow<PlaylistItem?> = pager.playlist
@@ -51,8 +55,8 @@ class OnlinePlaylistViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) { pager.loadFirstPage() }
     }
 
-    fun loadMoreSongs() {
-        viewModelScope.launch(Dispatchers.IO) { pager.loadNextPage() }
+    fun loadMoreSongs(hideVideos: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) { pager.loadNextPage(hideVideos) }
     }
 
     fun loadRemainingSongs() {
@@ -75,6 +79,7 @@ internal class OnlinePlaylistPager(
     private val fetchFirstPage: suspend () -> Result<PlaylistPage>,
     private val fetchContinuation: suspend (String) -> Result<PlaylistContinuationPage>,
     private val onError: (Throwable) -> Unit,
+    private val onComplete: (List<SongItem>) -> Unit = {},
 ) {
     private val _playlist = MutableStateFlow<PlaylistItem?>(null)
     val playlist: StateFlow<PlaylistItem?> = _playlist.asStateFlow()
@@ -104,23 +109,31 @@ internal class OnlinePlaylistPager(
         _playlist.value = page.playlist
         _continuation.value = page.songsContinuation
         _songs.value = page.songs
+        if (page.songsContinuation == null) onComplete(page.songs)
     }
 
-    suspend fun loadNextPage() = load {
-        _continuation.value?.let { fetchNextPage(it) }
+    /** Scrolling cannot advance across pages containing only hidden rows. */
+    suspend fun loadNextPage(hideVideos: Boolean = false) = load {
+        if (_loadError.value != null) return@load
+
+        do {
+            val page = fetchNextPage() ?: break
+        } while (hideVideos && page.songs.all { it.isPlaylistVideo })
     }
 
-    /** Loads the first page if it is missing, otherwise the next page. */
+    /** Retry only the failed page. Scrolling can request further pages after it succeeds. */
     suspend fun retry() {
-        if (_playlist.value == null) loadFirstPage() else loadNextPage()
+        if (_playlist.value == null) {
+            loadFirstPage()
+        } else {
+            load { fetchNextPage() }
+        }
     }
 
     /** Fetches pages until none remain or a fetch fails. */
     suspend fun loadRemainingPages() = load {
-        while (true) {
-            val continuation = _continuation.value ?: break
-
-            if (!fetchNextPage(continuation)) break
+        while (_continuation.value != null) {
+            if (fetchNextPage() == null) break
         }
     }
 
@@ -134,11 +147,12 @@ internal class OnlinePlaylistPager(
         }
     }
 
-    private suspend fun fetchNextPage(continuation: String): Boolean {
+    private suspend fun fetchNextPage(): PlaylistContinuationPage? {
+        val continuation = _continuation.value ?: return null
         _loadError.value = null
         val page = fetchContinuation(continuation).getOrElse { e ->
             handleFailure(e)
-            return false
+            return null
         }
 
         fetchedContinuations += continuation
@@ -151,8 +165,9 @@ internal class OnlinePlaylistPager(
         }
 
         _songs.value += page.songs
+        if (next == null) onComplete(_songs.value)
 
-        return true
+        return page
     }
 
     private fun handleFailure(e: Throwable) {

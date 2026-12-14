@@ -317,4 +317,10 @@
     <string name="ignore_audio_focus_desc">Продолжать воспроизведение, когда другое приложение получает аудиофокус. Музыка не будет приостанавливаться из-за других источников звука, включая телефонные звонки.</string>
     <string name="enable_betterlyrics">Использовать BetterLyrics</string>
     <string name="enable_lyricsplus">Использовать Lyrics+</string>
+
+    <string name="filters">Фильтры</string>
+    <string name="hide_playlist_videos">Показывать в плейлистах только песни</string>
+    <string name="hide_playlist_videos_description">Показывать только песни в плейлистах других пользователей и в официальных плейлистах</string>
+    <string name="playlist_hidden_count">Скрыто: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Удалить из скачанных только видимые песни из плейлиста «%1$s»?</string>
 </resources>

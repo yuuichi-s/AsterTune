@@ -287,4 +287,10 @@
     <string name="options">Opciók</string>
     <string name="preview">Előnézet</string>
     <string name="enable_discord_rpc">Rich Presence engedélyezése</string>
+
+    <string name="filters">Szűrők</string>
+    <string name="hide_playlist_videos">Csak dalok megjelenítése a lejátszási listákon</string>
+    <string name="hide_playlist_videos_description">Más felhasználók lejátszási listáin és a hivatalos lejátszási listákon csak dalok jelenjenek meg</string>
+    <string name="playlist_hidden_count">Elrejtve: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Csak a(z) „%1$s” lejátszási listán látható dalokat távolítod el a letöltések közül?</string>
 </resources>

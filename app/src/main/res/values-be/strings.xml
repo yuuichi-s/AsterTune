@@ -242,4 +242,10 @@
     <string name="app_version">Версія праграмы</string>
     <string name="translation_models">Мадэлі перакладу</string>
     <string name="clear_translation_models">Ачысціць мадэлі перакладу</string>
+
+    <string name="filters">Фільтры</string>
+    <string name="hide_playlist_videos">Паказваць у плэйлістах толькі песні</string>
+    <string name="hide_playlist_videos_description">У плэйлістах іншых карыстальнікаў і афіцыйных плэйлістах паказваць толькі песні</string>
+    <string name="playlist_hidden_count">Схавана: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Выдаліць са спампаваных толькі бачныя песні з плэйліста «%1$s»?</string>
 </resources>

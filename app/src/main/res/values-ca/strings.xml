@@ -308,4 +308,10 @@
     <string name="local_image_cache">Memòria cau d\'imatges locals</string>
     <string name="clear_local_image_cache_confirm">Vols esborrar tota la memòria cau d\'imatges locals?</string>
     <string name="clear_listen_history_failed">No s\'ha pogut esborrar l\'historial de reproducció</string>
+
+    <string name="filters">Filtres</string>
+    <string name="hide_playlist_videos">Mostra només cançons a les llistes de reproducció</string>
+    <string name="hide_playlist_videos_description">Mostra només cançons a les llistes de reproducció d’altres usuaris i a les oficials</string>
+    <string name="playlist_hidden_count">Elements amagats: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Vols suprimir de les baixades només les cançons visibles de «%1$s»?</string>
 </resources>

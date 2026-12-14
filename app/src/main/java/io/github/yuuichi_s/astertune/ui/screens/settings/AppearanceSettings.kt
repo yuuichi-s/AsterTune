@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.FolderCopy
-import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.UnfoldMore
 import androidx.compose.material3.ElevatedCard
@@ -38,11 +37,9 @@ import io.github.yuuichi_s.astertune.constants.SettingsGroupSpacing
 import io.github.yuuichi_s.astertune.constants.ShowLikedAndDownloadedPlaylist
 import io.github.yuuichi_s.astertune.constants.ShowScrollbarKey
 import io.github.yuuichi_s.astertune.constants.SlimNavBarKey
-import io.github.yuuichi_s.astertune.ui.component.PreferenceEntry
 import io.github.yuuichi_s.astertune.ui.component.PreferenceGroupTitle
 import io.github.yuuichi_s.astertune.ui.component.SwitchPreference
 import io.github.yuuichi_s.astertune.ui.screens.settings.fragments.GestureSettingsFrag
-import io.github.yuuichi_s.astertune.ui.screens.settings.fragments.LocalizationFrag
 import io.github.yuuichi_s.astertune.ui.screens.settings.fragments.TabArrangementFrag
 import io.github.yuuichi_s.astertune.ui.screens.settings.fragments.TabExtrasFrag
 import io.github.yuuichi_s.astertune.ui.screens.settings.fragments.ThemeAppFrag
@@ -94,12 +91,6 @@ fun AppearanceSettings(
             modifier = Modifier.fillMaxWidth()
         ) {
             TabExtrasFrag()
-            PreferenceEntry(
-                title = { Text(stringResource(R.string.home_sections_title)) },
-                description = stringResource(R.string.home_sections_description),
-                icon = { Icon(Icons.Rounded.Home, null) },
-                onClick = { navController.navigate("settings/home_sections") }
-            )
             SwitchPreference(
                 title = { Text(stringResource(R.string.slim_navbar_title)) },
                 description = stringResource(R.string.slim_navbar_description),
@@ -137,16 +128,6 @@ fun AppearanceSettings(
             modifier = Modifier.fillMaxWidth()
         ) {
             GestureSettingsFrag()
-        }
-        Spacer(modifier = Modifier.height(SettingsGroupSpacing))
-
-        PreferenceGroupTitle(
-            title = stringResource(R.string.grp_localization)
-        )
-        ElevatedCard(
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            LocalizationFrag()
         }
         Spacer(modifier = Modifier.height(SettingsGroupSpacing))
     }

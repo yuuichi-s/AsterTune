@@ -290,4 +290,10 @@
     <string name="duration_minutes">%d분</string>
     <string name="artist_image_auto">자동(최신 앨범)</string>
     <string name="minimize_player">플레이어 최소화</string>
+
+    <string name="filters">필터</string>
+    <string name="hide_playlist_videos">재생목록에 노래만 표시</string>
+    <string name="hide_playlist_videos_description">다른 사용자가 만든 재생목록과 공식 재생목록에는 노래만 표시합니다</string>
+    <string name="playlist_hidden_count">%1$d개 숨김</string>
+    <string name="remove_visible_downloads_confirm">‘%1$s’에 표시된 노래만 다운로드 목록에서 삭제하시겠습니까?</string>
 </resources>

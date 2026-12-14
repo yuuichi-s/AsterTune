@@ -299,4 +299,10 @@
     <string name="duration_minutes">%d मि.</string>
     <string name="artist_image_auto">स्वचालित (नवीनतम एलबम)</string>
     <string name="minimize_player">प्लेयर छोटा करें</string>
+
+    <string name="filters">फ़िल्टर</string>
+    <string name="hide_playlist_videos">प्लेलिस्ट में सिर्फ़ गाने दिखाएं</string>
+    <string name="hide_playlist_videos_description">दूसरे उपयोगकर्ताओं की बनाई गई प्लेलिस्ट और आधिकारिक प्लेलिस्ट में सिर्फ़ गाने दिखाएं</string>
+    <string name="playlist_hidden_count">छिपाए गए आइटम: %1$d</string>
+    <string name="remove_visible_downloads_confirm">क्या डाउनलोड से सिर्फ़ “%1$s” में दिख रहे गाने हटाएं?</string>
 </resources>

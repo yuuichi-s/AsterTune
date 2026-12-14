@@ -299,4 +299,10 @@
     <string name="app_version">Appversion</string>
     <string name="translation_models">Översättningsmodeller</string>
     <string name="clear_translation_models">Rensa översättningsmodeller</string>
+
+    <string name="filters">Filter</string>
+    <string name="hide_playlist_videos">Visa bara låtar i spellistor</string>
+    <string name="hide_playlist_videos_description">Visa bara låtar i spellistor som andra användare har skapat och i officiella spellistor</string>
+    <string name="playlist_hidden_count">Dolda objekt: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Vill du bara ta bort de synliga låtarna i ”%1$s” från dina nedladdningar?</string>
 </resources>

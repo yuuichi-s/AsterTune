@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.NavigateNext
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -59,19 +60,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.material.icons.automirrored.rounded.NavigateNext
-import io.github.yuuichi_s.astertune.db.entities.RecentActivityType
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -85,33 +84,38 @@ import androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING
 import androidx.media3.exoplayer.offline.Download.STATE_QUEUED
 import coil3.compose.AsyncImage
 import coil3.imageLoader
-import io.github.yuuichi_s.astertune.LocalDatabase
-import io.github.yuuichi_s.astertune.LocalDownloadUtil
-import io.github.yuuichi_s.astertune.LocalPlayerConnection
-import io.github.yuuichi_s.astertune.R
-import io.github.yuuichi_s.astertune.constants.GridThumbnailHeight
-import io.github.yuuichi_s.astertune.constants.ListItemHeight
-import io.github.yuuichi_s.astertune.constants.ListThumbnailSize
-import io.github.yuuichi_s.astertune.constants.ThumbnailCornerRadius
-import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
-import io.github.yuuichi_s.astertune.db.entities.RecentActivityEntity
-import io.github.yuuichi_s.astertune.models.MediaMetadata
-import io.github.yuuichi_s.astertune.models.QueueSnapshot
-import io.github.yuuichi_s.astertune.models.toMediaMetadata
-import io.github.yuuichi_s.astertune.playback.queues.ListQueue
-import io.github.yuuichi_s.astertune.ui.component.PlayingIndicator
-import io.github.yuuichi_s.astertune.ui.component.PlayingIndicatorBox
-import io.github.yuuichi_s.astertune.utils.LocalArtworkPath
-import io.github.yuuichi_s.astertune.utils.getDownloadState
-import io.github.yuuichi_s.astertune.utils.joinByBullet
-import io.github.yuuichi_s.astertune.utils.makeTimeString
-import io.github.yuuichi_s.astertune.utils.reportException
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.AlbumItem
 import com.zionhuang.innertube.models.ArtistItem
 import com.zionhuang.innertube.models.PlaylistItem
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
+import io.github.yuuichi_s.astertune.LocalDatabase
+import io.github.yuuichi_s.astertune.LocalDownloadUtil
+import io.github.yuuichi_s.astertune.LocalPlayerConnection
+import io.github.yuuichi_s.astertune.R
+import io.github.yuuichi_s.astertune.constants.GridThumbnailHeight
+import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
+import io.github.yuuichi_s.astertune.constants.ListItemHeight
+import io.github.yuuichi_s.astertune.constants.ListThumbnailSize
+import io.github.yuuichi_s.astertune.constants.ThumbnailCornerRadius
+import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
+import io.github.yuuichi_s.astertune.db.entities.RecentActivityEntity
+import io.github.yuuichi_s.astertune.db.entities.RecentActivityType
+import io.github.yuuichi_s.astertune.models.MediaMetadata
+import io.github.yuuichi_s.astertune.models.QueueSnapshot
+import io.github.yuuichi_s.astertune.models.toMediaMetadata
+import io.github.yuuichi_s.astertune.playback.queues.ListQueue
+import io.github.yuuichi_s.astertune.ui.component.PlayingIndicator
+import io.github.yuuichi_s.astertune.ui.component.PlayingIndicatorBox
+import io.github.yuuichi_s.astertune.ui.utils.rememberHiddenVideosSongCount
+import io.github.yuuichi_s.astertune.utils.LocalArtworkPath
+import io.github.yuuichi_s.astertune.utils.getDownloadState
+import io.github.yuuichi_s.astertune.utils.hidesVideos
+import io.github.yuuichi_s.astertune.utils.joinByBullet
+import io.github.yuuichi_s.astertune.utils.makeTimeString
+import io.github.yuuichi_s.astertune.utils.rememberPreference
+import io.github.yuuichi_s.astertune.utils.reportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -425,7 +429,7 @@ fun YouTubeListItem(
             )
 
             is ArtistItem -> null
-            is PlaylistItem -> joinByBullet(item.author?.name, item.songCountText)
+            is PlaylistItem -> youTubePlaylistSubtitle(item)
         },
         badges = badges,
         thumbnailContent = {
@@ -445,6 +449,18 @@ fun YouTubeListItem(
         isSelected = isSelected,
         isActive = isActive,
     )
+}
+
+/** Shows the count of rows shown in place of YouTube's text when videos are hidden. */
+@Composable
+private fun youTubePlaylistSubtitle(item: PlaylistItem): String? {
+    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
+    if (!item.hidesVideos(hidePlaylistVideos)) {
+        return joinByBullet(item.author?.name, item.songCountText)
+    }
+    val count = rememberHiddenVideosSongCount(item.id)
+
+    return joinByBullet(item.author?.name, count?.let { pluralStringResource(R.plurals.n_song, it, it) })
 }
 
 /** Default badges of [YouTubeListItem] and [YouTubeGridItem]. */
@@ -521,7 +537,7 @@ fun YouTubeGridItem(
 
             is AlbumItem -> joinByBullet(item.artists?.joinToString { it.name }, item.year?.toString())
             is ArtistItem -> null
-            is PlaylistItem -> joinByBullet(item.author?.name, item.songCountText)
+            is PlaylistItem -> youTubePlaylistSubtitle(item)
         }
 
         if (subtitle != null) {

@@ -308,4 +308,10 @@
     <string name="duration_minutes">%d דק׳</string>
     <string name="artist_image_auto">אוטומטי (האלבום החדש ביותר)</string>
     <string name="minimize_player">מזעור הנגן</string>
+
+    <string name="filters">מסננים</string>
+    <string name="hide_playlist_videos">הצגת שירים בלבד בפלייליסטים</string>
+    <string name="hide_playlist_videos_description">בפלייליסטים של משתמשים אחרים ובפלייליסטים רשמיים יוצגו רק שירים</string>
+    <string name="playlist_hidden_count">פריטים מוסתרים: %1$d</string>
+    <string name="remove_visible_downloads_confirm">להסיר מההורדות רק את השירים שמוצגים בפלייליסט ״%1$s״?</string>
 </resources>

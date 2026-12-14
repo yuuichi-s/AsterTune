@@ -287,4 +287,10 @@
     <string name="use_login_for_browse_desc">Dit kan invloed hebben op welke inhoud u ziet en laat bijvoorbeeld alleen premium albums zien als u bent ingelogd met een Premium account</string>
     <string name="use_login_for_browse">Gebruik login om inhoud te bekijken</string>
     <string name="action_login">Inloggen</string>
+
+    <string name="filters">Filters</string>
+    <string name="hide_playlist_videos">Alleen nummers in afspeellijsten tonen</string>
+    <string name="hide_playlist_videos_description">Toon alleen nummers in afspeellijsten van andere gebruikers en in officiële afspeellijsten</string>
+    <string name="playlist_hidden_count">%1$d verborgen</string>
+    <string name="remove_visible_downloads_confirm">Alleen de zichtbare nummers in ‘%1$s’ uit je downloads verwijderen?</string>
 </resources>

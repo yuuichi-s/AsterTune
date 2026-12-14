@@ -290,4 +290,10 @@
     <string name="enable_lyricsplus">Gunakan Lyrics+</string>
     <string name="ignore_audio_focus">Pertahankan fokus audio</string>
     <string name="ignore_audio_focus_desc">Tetap putar saat aplikasi lain mengambil fokus audio. Musik tidak akan dijeda untuk sumber audio lain, termasuk panggilan telepon.</string>
+
+    <string name="filters">Filter</string>
+    <string name="hide_playlist_videos">Tampilkan hanya lagu di playlist</string>
+    <string name="hide_playlist_videos_description">Tampilkan hanya lagu di playlist buatan pengguna lain dan playlist resmi</string>
+    <string name="playlist_hidden_count">%1$d disembunyikan</string>
+    <string name="remove_visible_downloads_confirm">Hapus hanya lagu yang terlihat di “%1$s” dari hasil download?</string>
 </resources>

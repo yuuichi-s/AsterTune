@@ -308,4 +308,10 @@
     <string name="duration_minutes">%dmin</string>
     <string name="artist_image_auto">Automática (álbum mais recente)</string>
     <string name="minimize_player">Minimizar reprodutor</string>
+
+    <string name="filters">Filtros</string>
+    <string name="hide_playlist_videos">Mostrar apenas músicas nas playlists</string>
+    <string name="hide_playlist_videos_description">Mostrar apenas músicas nas playlists criadas por outros usuários e nas playlists oficiais</string>
+    <string name="playlist_hidden_count">Itens ocultos: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Remover dos downloads apenas as músicas visíveis em “%1$s”?</string>
 </resources>

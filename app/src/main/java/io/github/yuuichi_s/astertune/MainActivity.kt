@@ -175,6 +175,7 @@ import io.github.yuuichi_s.astertune.ui.screens.settings.AccountSyncSettings
 import io.github.yuuichi_s.astertune.ui.screens.settings.AppearanceSettings
 import io.github.yuuichi_s.astertune.ui.screens.settings.AttributionScreen
 import io.github.yuuichi_s.astertune.ui.screens.settings.BackupAndRestore
+import io.github.yuuichi_s.astertune.ui.screens.settings.ContentSettings
 import io.github.yuuichi_s.astertune.ui.screens.settings.ExperimentalSettings
 import io.github.yuuichi_s.astertune.ui.screens.settings.HomeSectionsSettings
 import io.github.yuuichi_s.astertune.ui.screens.settings.LibrariesScreen
@@ -192,6 +193,7 @@ import io.github.yuuichi_s.astertune.utils.AccountImageFetcher
 import io.github.yuuichi_s.astertune.utils.ActivityLauncherHelper
 import io.github.yuuichi_s.astertune.utils.NetworkConnectivityObserver
 import io.github.yuuichi_s.astertune.utils.ObserveImageLoadNavigation
+import io.github.yuuichi_s.astertune.utils.PlaylistSongCounts
 import io.github.yuuichi_s.astertune.utils.SyncUtils
 import io.github.yuuichi_s.astertune.utils.dataStore
 import io.github.yuuichi_s.astertune.utils.rememberEnumPreference
@@ -216,6 +218,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var syncUtils: SyncUtils
+
+    @Inject
+    lateinit var playlistSongCounts: PlaylistSongCounts
 
     @Inject
     lateinit var accountImageFetcher: AccountImageFetcher
@@ -464,6 +469,7 @@ class MainActivity : ComponentActivity() {
                         LocalDownloadUtil provides downloadUtil,
                         LocalShimmerTheme provides ShimmerTheme,
                         LocalSyncUtils provides syncUtils,
+                        LocalPlaylistSongCounts provides playlistSongCounts,
                         LocalAccountImageFetcher provides accountImageFetcher,
                         LocalNetworkConnected provides isNetworkConnected,
                         LocalSnackbarHostState provides snackbarHostState,
@@ -723,6 +729,9 @@ class MainActivity : ComponentActivity() {
                                     }
                                     composable("settings/appearance") {
                                         AppearanceSettings(navController, scrollBehavior)
+                                    }
+                                    composable("settings/content") {
+                                        ContentSettings(navController, scrollBehavior)
                                     }
                                     composable("settings/home_sections") {
                                         HomeSectionsSettings(navController, scrollBehavior)
@@ -1110,6 +1119,7 @@ val LocalPlayerAwareWindowInsets = compositionLocalOf<WindowInsets> { error("No 
 val LocalTabMode = compositionLocalOf { false }
 val LocalDownloadUtil = staticCompositionLocalOf<DownloadUtil> { error("No DownloadUtil provided") }
 val LocalSyncUtils = staticCompositionLocalOf<SyncUtils> { error("No SyncUtils provided") }
+val LocalPlaylistSongCounts = staticCompositionLocalOf<PlaylistSongCounts> { error("No PlaylistSongCounts provided") }
 val LocalAccountImageFetcher = staticCompositionLocalOf<AccountImageFetcher> { error("No AccountImageFetcher provided") }
 val LocalNetworkConnected = staticCompositionLocalOf<Boolean> { error("No Network Status provided") }
 val LocalSnackbarHostState = staticCompositionLocalOf<SnackbarHostState> { error("No SnackbarHostState provided") }

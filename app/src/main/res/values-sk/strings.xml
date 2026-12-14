@@ -305,4 +305,10 @@
     <string name="app_version">Verzia aplikácie</string>
     <string name="translation_models">Prekladové modely</string>
     <string name="clear_translation_models">Jasné modely prekladu</string>
+
+    <string name="filters">Filtre</string>
+    <string name="hide_playlist_videos">V zoznamoch skladieb zobrazovať iba skladby</string>
+    <string name="hide_playlist_videos_description">V zoznamoch skladieb ostatných používateľov a v oficiálnych zoznamoch skladieb zobrazovať iba skladby</string>
+    <string name="playlist_hidden_count">Skryté: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Odstrániť zo stiahnutých súborov iba viditeľné skladby zo zoznamu „%1$s“?</string>
 </resources>

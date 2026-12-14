@@ -317,4 +317,10 @@
     <string name="local_image_cache">Pamięć podręczna lokalnych obrazów</string>
     <string name="clear_local_image_cache_confirm">Wyczyścić całą pamięć podręczną lokalnych obrazów?</string>
     <string name="clear_listen_history_failed">Nie udało się wyczyścić historii odtwarzania</string>
+
+    <string name="filters">Filtry</string>
+    <string name="hide_playlist_videos">Pokazuj tylko utwory na playlistach</string>
+    <string name="hide_playlist_videos_description">Na playlistach innych użytkowników i na oficjalnych playlistach pokazuj tylko utwory</string>
+    <string name="playlist_hidden_count">Ukryto: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Usunąć z pobranych tylko widoczne utwory z playlisty „%1$s”?</string>
 </resources>

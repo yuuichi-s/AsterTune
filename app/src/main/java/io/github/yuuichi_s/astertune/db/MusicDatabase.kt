@@ -83,7 +83,7 @@ class MusicDatabase(
     fun close() = delegate.close()
 
     companion object {
-        const val MUSIC_DATABASE_VERSION = 22
+        const val MUSIC_DATABASE_VERSION = 23
     }
 }
 
@@ -135,6 +135,7 @@ class MusicDatabase(
         AutoMigration(from = 19, to = 20, spec = Migration19To20::class), // Db optimization, remove totalplaytime, local media fields
         AutoMigration(from = 20, to = 21), // Lyrics provider column
         AutoMigration(from = 21, to = 22), // Current queue
+        AutoMigration(from = 22, to = 23), // Playlist item video type
     ]
 )
 @TypeConverters(Converters::class)

@@ -296,4 +296,10 @@
     <string name="squiggly">Ondulat</string>
     <string name="refetch">Reîncarcă</string>
     <string name="remove_download_playlist_confirm">Sigur vrei să ștergi toate cele %s (de) melodii din playlist din Melodii descărcate?</string>
+
+    <string name="filters">Filtre</string>
+    <string name="hide_playlist_videos">Afișează doar melodii în playlisturi</string>
+    <string name="hide_playlist_videos_description">Afișează doar melodii în playlisturile create de alți utilizatori și în cele oficiale</string>
+    <string name="playlist_hidden_count">Elemente ascunse: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Elimini din descărcări doar melodiile vizibile din „%1$s”?</string>
 </resources>

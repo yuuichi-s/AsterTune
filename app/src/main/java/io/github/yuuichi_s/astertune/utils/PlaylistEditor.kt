@@ -11,6 +11,8 @@ package io.github.yuuichi_s.astertune.utils
 import android.content.Context
 import com.zionhuang.innertube.YouTube
 import com.zionhuang.innertube.models.PlaylistAddResult
+import com.zionhuang.innertube.models.PlaylistItem
+import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.utils.completed
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.yuuichi_s.astertune.R
@@ -19,11 +21,13 @@ import io.github.yuuichi_s.astertune.constants.YtmSyncModeKey
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
+import io.github.yuuichi_s.astertune.db.fillEmptyBookmarkedPlaylist
+import io.github.yuuichi_s.astertune.db.insertPlaylistSongs
+import io.github.yuuichi_s.astertune.db.savePlaylistBookmark
 import io.github.yuuichi_s.astertune.extensions.isInternetConnected
 import io.github.yuuichi_s.astertune.extensions.isUserLoggedIn
 import io.github.yuuichi_s.astertune.extensions.toEnum
 import io.github.yuuichi_s.astertune.models.MediaMetadata
-import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -34,6 +38,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -81,6 +86,24 @@ class PlaylistEditor @Inject constructor(
     private val lastSends = ConcurrentHashMap<String, Job>()
     private val additions = ConcurrentHashMap<String, Additions>()
     private val sendScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    suspend fun bookmark(
+        playlist: PlaylistItem,
+        songs: List<SongItem>?,
+    ): PlaylistEditResult = withContext(Dispatchers.IO) {
+        perform {
+            val bookmark = database.savePlaylistBookmark(playlist, songs.orEmpty())
+            if (bookmark.added) launch { YouTube.likePlaylist(playlist.id, true) }
+            if (songs == null) {
+                requireNetwork()
+                attempt(R.string.playlist_sync_failed) {
+                    val page = YouTube.playlist(playlist.id).completed().getOrThrow()
+                    database.fillEmptyBookmarkedPlaylist(bookmark.id, page)
+                }
+            }
+            if (bookmark.added) completed() else unchanged()
+        }
+    }
 
     suspend fun add(
         playlistId: String,
@@ -321,25 +344,15 @@ class PlaylistEditor @Inject constructor(
         }
     }
 
-    private fun MusicDatabase.replacePlaylistSongs(playlistId: String, songs: List<MediaMetadata>) {
+    private fun MusicDatabase.replacePlaylistSongs(playlistId: String, songs: List<SongItem>) {
         check(playlistExists(playlistId))
         clearPlaylist(playlistId)
-        songs.forEachIndexed { position, song ->
-            insert(song)
-            insert(
-                PlaylistSongMap(
-                    playlistId = playlistId,
-                    songId = song.id,
-                    position = position,
-                    setVideoId = song.setVideoId,
-                )
-            )
-        }
+        insertPlaylistSongs(playlistId, songs)
     }
 
-    private suspend fun fetchSongs(browseId: String): List<MediaMetadata> = attempt {
+    private suspend fun fetchSongs(browseId: String): List<SongItem> = attempt {
         requireNetwork()
-        YouTube.playlist(browseId).completed().getOrThrow().songs.map { it.toMediaMetadata() }
+        YouTube.playlist(browseId).completed().getOrThrow().songs
     }
 
     private fun List<PlaylistSongMap>.currentRow(playlist: PlaylistEntity, row: PlaylistSongMap): PlaylistSongMap {

@@ -299,4 +299,10 @@
     <string name="enable_lyricsplus">Lyrics+ kullan</string>
     <string name="ignore_audio_focus">Ses odağını koru</string>
     <string name="ignore_audio_focus_desc">Başka bir uygulama ses odağını aldığında çalmaya devam et. Telefon aramaları dahil diğer ses kaynakları için müzik duraklatılmaz.</string>
+
+    <string name="filters">Filtreler</string>
+    <string name="hide_playlist_videos">Oynatma listelerinde yalnızca şarkıları göster</string>
+    <string name="hide_playlist_videos_description">Diğer kullanıcıların oluşturduğu oynatma listelerinde ve resmî oynatma listelerinde yalnızca şarkıları göster</string>
+    <string name="playlist_hidden_count">Gizlenen öğe sayısı: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Yalnızca “%1$s” listesinde görünen şarkılar indirilenlerden kaldırılsın mı?</string>
 </resources>

@@ -63,6 +63,13 @@ class PlaylistResponseTest {
     }
 
     @Test
+    fun greyedOutItemsAreMarkedUnplayable() {
+        val page = YouTube.parsePlaylistContinuationPage(response("unplayableItems"))
+
+        assertEquals(listOf("v4" to false, "v5" to true), page.songs.map { it.id to it.isUnplayable })
+    }
+
+    @Test
     fun unknownContinuationIsAnError() {
         assertTrue(runCatching { YouTube.parsePlaylistContinuationPage(response("unknownContinuation")) }.isFailure)
     }

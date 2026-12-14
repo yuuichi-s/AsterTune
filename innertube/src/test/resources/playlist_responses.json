@@ -194,5 +194,85 @@
   },
   "unknownContinuation": {
     "responseContext": {}
+  },
+  "unplayableItems": {
+    "responseContext": {},
+    "onResponseReceivedActions": [
+      {
+        "appendContinuationItemsAction": {
+          "continuationItems": [
+            {
+              "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "Song Four"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "thumbnail": {
+                  "musicThumbnailRenderer": {
+                    "thumbnail": {
+                      "thumbnails": [
+                        {
+                          "url": "https://example.com/v4.jpg",
+                          "width": 60,
+                          "height": 60
+                        }
+                      ]
+                    }
+                  }
+                },
+                "playlistItemData": {
+                  "videoId": "v4",
+                  "playlistSetVideoId": "set-v4"
+                }
+              }
+            },
+            {
+              "musicResponsiveListItemRenderer": {
+                "flexColumns": [
+                  {
+                    "musicResponsiveListItemFlexColumnRenderer": {
+                      "text": {
+                        "runs": [
+                          {
+                            "text": "Song Five"
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ],
+                "thumbnail": {
+                  "musicThumbnailRenderer": {
+                    "thumbnail": {
+                      "thumbnails": [
+                        {
+                          "url": "https://example.com/v5.jpg",
+                          "width": 60,
+                          "height": 60
+                        }
+                      ]
+                    }
+                  }
+                },
+                "playlistItemData": {
+                  "videoId": "v5",
+                  "playlistSetVideoId": "set-v5"
+                },
+                "musicItemRendererDisplayPolicy": "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
+              }
+            }
+          ]
+        }
+      }
+    ]
   }
 }

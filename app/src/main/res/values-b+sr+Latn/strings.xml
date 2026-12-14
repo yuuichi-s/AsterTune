@@ -308,4 +308,10 @@
     <string name="local_image_cache">Keš lokalnih slika</string>
     <string name="clear_local_image_cache_confirm">Obrisati ceo keš lokalnih slika?</string>
     <string name="clear_listen_history_failed">Brisanje istorije slušanja nije uspelo</string>
+
+    <string name="filters">Filteri</string>
+    <string name="hide_playlist_videos">Prikazuj samo pesme na plejlistama</string>
+    <string name="hide_playlist_videos_description">Na plejlistama drugih korisnika i zvaničnim plejlistama prikazuj samo pesme</string>
+    <string name="playlist_hidden_count">Sakriveno: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Da li želite da iz preuzimanja uklonite samo vidljive pesme sa plejliste „%1$s“?</string>
 </resources>

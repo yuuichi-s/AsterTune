@@ -287,4 +287,10 @@
     <string name="use_login_for_browse">Sisu sirvimiseks logi sisse</string>
     <string name="use_login_for_browse_desc">See võib mõjutada mis sisu sa näed, sealhulgas kui kasutad YouTube Premium-kontot, siis YouTube Premiumi jaoks mõeldud albumeid</string>
     <string name="action_login">Logi sisse</string>
+
+    <string name="filters">Filtrid</string>
+    <string name="hide_playlist_videos">Kuva esitusloendites ainult lugusid</string>
+    <string name="hide_playlist_videos_description">Kuva teiste kasutajate esitusloendites ja ametlikes esitusloendites ainult lugusid</string>
+    <string name="playlist_hidden_count">Peidetud: %1$d</string>
+    <string name="remove_visible_downloads_confirm">Kas eemaldada allalaaditud failide hulgast ainult loendis „%1$s“ nähtavad lood?</string>
 </resources>
