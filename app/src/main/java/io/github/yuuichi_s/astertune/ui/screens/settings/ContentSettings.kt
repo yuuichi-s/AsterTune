@@ -45,19 +45,20 @@ fun ContentSettings(
         navController = navController,
         scrollBehavior = scrollBehavior,
     ) {
+        PreferenceGroupTitle(title = stringResource(R.string.grp_localization))
         ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             LocalizationFrag()
+        }
+        Spacer(modifier = Modifier.height(SettingsGroupSpacing))
+
+        PreferenceGroupTitle(title = stringResource(R.string.filters))
+        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             PreferenceEntry(
                 title = { Text(stringResource(R.string.home_sections_title)) },
                 description = stringResource(R.string.home_sections_description),
                 icon = { Icon(Icons.Rounded.Home, null) },
                 onClick = { navController.navigate("settings/home_sections") }
             )
-        }
-        Spacer(modifier = Modifier.height(SettingsGroupSpacing))
-
-        PreferenceGroupTitle(title = stringResource(R.string.filters))
-        ElevatedCard(modifier = Modifier.fillMaxWidth()) {
             SwitchPreference(
                 title = { Text(stringResource(R.string.hide_playlist_videos)) },
                 description = stringResource(R.string.hide_playlist_videos_description),

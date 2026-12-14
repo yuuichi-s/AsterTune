@@ -412,17 +412,17 @@ internal fun MusicDatabase.libraryPlaylists(
     val playlists = playlists(filter, sortType, descending, countVisibleDownloadsOnly = hidePlaylistVideos)
     if (sortType != PlaylistSortType.SONG_COUNT) return playlists
 
-    return combine(
-        playlists,
-        playlistSongCounts.counts,
-        playlistSongCounts.refreshes
-    ) { list, counts, _ ->
+    val requested = combine(playlists, playlistSongCounts.refreshes) { list, _ ->
         list.forEach { playlist ->
             val browseId = playlist.playlist.browseId
             if (browseId != null && playlist.needsFetchedSongCount(hidePlaylistVideos)) {
                 playlistSongCounts.request(browseId)
             }
         }
+        list
+    }
+
+    return combine(requested, playlistSongCounts.counts) { list, counts ->
         list.sortedByShownSongCount(hidePlaylistVideos, counts, descending)
     }
 }

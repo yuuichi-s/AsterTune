@@ -27,9 +27,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Whole playlists fetched at the same time. */
+private const val MAX_CONCURRENT_FETCHES = 2
 
 /**
  * Number of rows shown for YouTube playlists whose songs are not saved,
@@ -59,6 +64,7 @@ class PlaylistSongCounts(
 
     private val mutex = Mutex()
     private val loading = mutableMapOf<String, Deferred<Int?>>()
+    private val fetchPermits = Semaphore(MAX_CONCURRENT_FETCHES)
 
     /** Whether the count of [id] is unknown or due to be fetched again. */
     fun needsFetch(id: String): Flow<Boolean> =
@@ -91,7 +97,7 @@ class PlaylistSongCounts(
         loading.getOrPut(id) {
             scope.async {
                 try {
-                    fetchPlaylist(id).getOrNull()?.let { page ->
+                    fetchPermits.withPermit { fetchPlaylist(id) }.getOrNull()?.let { page ->
                         record(page.playlist, page.songs)
                         _counts.value[id]
                     }
