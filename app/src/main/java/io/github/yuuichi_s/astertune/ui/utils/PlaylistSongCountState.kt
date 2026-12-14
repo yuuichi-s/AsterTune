@@ -27,8 +27,8 @@ fun rememberFetchedSongCount(id: String): Int? {
     LaunchedEffect(counts, id, needsFetch, refreshes) {
         if (needsFetch) counts.request(id)
     }
-    val count by remember(counts, id) { counts.count(id) }.collectAsState(initial = counts.counts.value[id])
-    return count
+    val fetchedCounts by counts.counts.collectAsState()
+    return fetchedCounts[id]
 }
 
 /** Count of rows shown for the YouTube playlist [id] when videos are hidden. Null while unknown. */

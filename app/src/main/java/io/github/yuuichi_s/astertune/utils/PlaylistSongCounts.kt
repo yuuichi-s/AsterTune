@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -64,8 +63,6 @@ class PlaylistSongCounts(
     /** Whether the count of [id] is unknown or due to be fetched again. */
     fun needsFetch(id: String): Flow<Boolean> =
         combine(_counts, stale) { counts, stale -> id !in counts || id in stale }.distinctUntilChanged()
-
-    fun count(id: String): Flow<Int?> = _counts.map { it[id] }.distinctUntilChanged()
 
     /** The count of [id], fetching the whole playlist when needed. Null if the fetch fails. */
     suspend fun get(id: String): Int? {
