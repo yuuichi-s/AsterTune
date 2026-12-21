@@ -10,4 +10,8 @@
     <string name="home_sections_mood">Estado de ánimo y géneros</string>
     <string name="home_sections_mood_description">Muestra botones en la parte inferior de Inicio para explorar música por estado de ánimo o género</string>
     <string name="home_sections_keep_one">Mantén al menos un elemento activado.</string>
+    <string name="android_auto_tab_arrangement">Organizar pestañas de Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Elige qué pestañas se muestran en Android Auto y en qué orden</string>
+    <string name="android_auto_tab_arrangement_limit">Elige de 1 a %1$d pestañas.</string>
+    <string name="android_auto_queue_playing">%1$s · Está sonando</string>
 </resources>

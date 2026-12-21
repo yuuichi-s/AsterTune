@@ -23,6 +23,7 @@ val TabletUiKey = booleanPreferencesKey("tabletUi")
 
 val EnabledTabsKey = stringPreferencesKey("enabledTabs")
 val EnabledFiltersKey = stringPreferencesKey("enabledFilters")
+val AndroidAutoTabsKey = stringPreferencesKey("androidAutoTabs")
 val DefaultOpenTabKey = stringPreferencesKey("defaultOpenTab")
 val SlimNavBarKey = booleanPreferencesKey("slimNavBar")
 val ShowScrollbarKey = booleanPreferencesKey("showScrollbar")

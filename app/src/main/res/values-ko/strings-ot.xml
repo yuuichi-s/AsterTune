@@ -88,7 +88,6 @@
     <string name="oobe_use_backup">백업에서 데이터 복구</string>
     <string name="oobe_skip_setup">설정 건너뛰기</string>
     <string name="action_next">다음</string>
-    <string name="android_auto">Android Auto</string>
     <string name="queue_local_history">최근 감상 기록(로컬)</string>
     <string name="create_sync_playlist">동기화된 재생목록</string>
     <string name="sync_progress_success">동기화 완료</string>
@@ -338,4 +337,8 @@
     <string name="lastfm_scrobble">Last.fm에 재생 내역 기록</string>
     <string name="lastfm_disconnect">연결 해제</string>
     <string name="lastfm_disconnect_desc">연결을 해제하면 아직 전송하지 않은 청취 기록이 삭제됩니다. Last.fm 설정에서 AsterTune의 접근 권한을 취소할 때까지 해당 권한은 유지됩니다.</string>
+    <string name="android_auto_tab_arrangement">Android Auto 탭 정렬</string>
+    <string name="android_auto_tab_arrangement_description">Android Auto에 표시할 탭과 순서를 선택합니다</string>
+    <string name="android_auto_tab_arrangement_limit">탭은 1~%1$d개 선택할 수 있습니다.</string>
+    <string name="android_auto_queue_playing">%1$s · 지금 재생 중</string>
 </resources>

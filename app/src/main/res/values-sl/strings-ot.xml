@@ -50,4 +50,8 @@
     <string name="dl_select_folder">Izberi mapo</string>
     <string name="tab_arrangement_description">Izberi, kateri zavihki se prikažejo na dnu aplikacije in v kakšnem vrstnem redu. Za uveljavitev sprememb znova zaženi aplikacijo</string>
     <string name="filter_arrangement_description">Izberi, kateri filtri se prikažejo na zaslonu knjižnice</string>
+    <string name="android_auto_tab_arrangement">Razvrsti zavihke za Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Izberi, kateri zavihki se prikažejo v Android Auto in v kakšnem vrstnem redu</string>
+    <string name="android_auto_tab_arrangement_limit">Izberi od 1 do %1$d zavihkov.</string>
+    <string name="android_auto_queue_playing">%1$s · Zdaj se predvaja</string>
 </resources>

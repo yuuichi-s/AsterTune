@@ -66,7 +66,6 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.ShuffleOrder
 import androidx.media3.session.CommandButton
 import androidx.media3.session.CommandButton.ICON_UNDEFINED
-import androidx.media3.session.DefaultMediaNotificationProvider
 import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
@@ -80,6 +79,8 @@ import io.github.anilbeesetti.nextlib.media3ext.ffdecoder.NextRenderersFactory
 import io.github.yuuichi_s.astertune.BuildConfig
 import io.github.yuuichi_s.astertune.MainActivity
 import io.github.yuuichi_s.astertune.R
+import io.github.yuuichi_s.astertune.constants.AndroidAutoTab
+import io.github.yuuichi_s.astertune.constants.AndroidAutoTabsKey
 import io.github.yuuichi_s.astertune.constants.AudioDecoderKey
 import io.github.yuuichi_s.astertune.constants.AudioGaplessOffloadKey
 import io.github.yuuichi_s.astertune.constants.AudioNormalizationKey
@@ -201,7 +202,8 @@ import kotlin.math.pow
 @AndroidEntryPoint
 class MusicService : MediaLibraryService(),
     Player.Listener,
-    PlaybackStatsListener.Callback {
+    PlaybackStatsListener.Callback,
+    SessionQueues {
     val TAG = MusicService::class.simpleName.toString()
 
     @Inject
@@ -484,6 +486,7 @@ class MusicService : MediaLibraryService(),
 
         mediaLibrarySessionCallback.apply {
             service = this@MusicService
+            queues = this@MusicService
             toggleLike = ::toggleLike
             toggleStartRadio = ::toggleStartRadio
             toggleLibrary = ::toggleLibrary
@@ -521,8 +524,23 @@ class MusicService : MediaLibraryService(),
             updateNotification()
         }
 
+        queueState.map { androidAutoQueueRows(it) }.distinctUntilChanged()
+            .collect(scope) { rows -> mediaSession.notifyChildrenChanged(QUEUE, rows.size, null) }
+
+        dataStore.data.map { AndroidAutoTab.decode(it[AndroidAutoTabsKey]) }.distinctUntilChanged()
+            .collect(scope) { tabs -> mediaSession.notifyChildrenChanged(ROOT, tabs.size, null) }
+
+        mediaLibrarySessionCallback.tabListChanges(AndroidAutoConnection(this, scope))
+            .collect(scope) { (parentId, count) ->
+                mediaSession.notifyChildrenChanged(
+                    parentId,
+                    count,
+                    null
+                )
+            }
+
         setMediaNotificationProvider(
-            DefaultMediaNotificationProvider(
+            MusicNotificationProvider(
                 this@MusicService,
                 { NOTIFICATION_ID },
                 CHANNEL_ID,
@@ -925,16 +943,11 @@ class MusicService : MediaLibraryService(),
     fun addToQueueByName(queueName: String, songs: List<MediaMetadata>) =
         queueController.execute(QueueCommand.AddToQueueByName(queueName, songs))
 
-    /**
-     * Adds songs that a media controller, such as Android Auto, is about to set on the player as
-     * the queue named [title], replacing the songs of a queue with that name, and moves that
-     * queue to the end of the queue list. The queue becomes current when the session sets its
-     * songs on the player. Main thread only.
-     *
-     * @param startIndex Index of the song to select
-     * @return The queue, or null if [songs] has no song
-     */
-    suspend fun addControllerQueue(title: String, songs: List<MediaMetadata?>, startIndex: Int): QueueSnapshot? =
+    override suspend fun addControllerQueue(
+        title: String,
+        songs: List<MediaMetadata?>,
+        startIndex: Int
+    ): QueueSnapshot? =
         whenQueuesLoaded {
             queueController.execute(QueueCommand.AddControllerQueue(title, songs, startIndex))
                 ?.let { openQueue(it.id) }
@@ -982,12 +995,7 @@ class MusicService : MediaLibraryService(),
     /** Queue to resume, with [open] indicating whether it is among the open queues. */
     data class QueueToResume(val queue: QueueSnapshot, val open: Boolean)
 
-    /**
-     * Returns the queue that resuming playback plays, or null if there is none.
-     *
-     * @param forPlayback Whether the player plays it. If so, the open queue is also repaired.
-     */
-    suspend fun queueToResume(forPlayback: Boolean): QueueToResume? {
+    override suspend fun queueToResume(forPlayback: Boolean): QueueToResume? {
         val stored = if (queuesPersisted(this)) {
             database.getResumptionQueue() ?: return null
         } else {
@@ -1007,19 +1015,40 @@ class MusicService : MediaLibraryService(),
             ?: stored?.let { QueueToResume(QueueReducer.repairPosition(it), open = false) }
     }
 
-    /**
-     * Plays the current queue from its selected song, loading it into an empty player first.
-     * Does nothing while the player is closed. Main thread only.
-     */
-    suspend fun playCurrentQueue(): Unit = whenQueuesLoaded {
-        if (queueDismissed) return@whenQueuesLoaded
-        loadCurrentQueueIfPlayerEmpty()
-        if (player.currentMediaItem == null) return@whenQueuesLoaded
-        when (player.playbackState) {
-            STATE_IDLE -> player.prepare()
-            Player.STATE_ENDED -> player.seekTo(0L)
+    override suspend fun loadedQueueState(): QueueState = withContext(Dispatchers.Main) {
+        whenQueuesLoaded { queueController.queueState }
+    }
+
+    override suspend fun loadOpenQueue(queueId: Long): MediaSession.MediaItemsWithStartPosition? =
+        whenQueuesLoaded {
+            if (queueController.execute(
+                    QueueCommand.LoadQueue(
+                        queueId,
+                        QueueCommand.Start.SAVED_POSITION
+                    )
+                )
+            ) {
+                playerSongs()
+            } else {
+                null
+            }
         }
-        player.playWhenReady = true
+
+    override suspend fun loadCurrentQueue(): MediaSession.MediaItemsWithStartPosition? =
+        whenQueuesLoaded {
+            if (queueDismissed) return@whenQueuesLoaded null
+            loadCurrentQueueIfPlayerEmpty()
+            playerSongs()
+        }
+
+    /** Main thread only. */
+    private fun playerSongs(): MediaSession.MediaItemsWithStartPosition? {
+        if (player.mediaItemCount == 0) return null
+        return MediaSession.MediaItemsWithStartPosition(
+            List(player.mediaItemCount) { player.getMediaItemAt(it) },
+            player.currentMediaItemIndex,
+            C.TIME_UNSET,
+        )
     }
 
     /** Returns the open queue with [queueId], or null if none is open. Main thread only. */
@@ -1720,7 +1749,7 @@ class MusicService : MediaLibraryService(),
 
     fun updateNotification() {
         val shuffled = queueController.queueState.currentQueue?.shuffled == true
-        mediaSession.setCustomLayout(
+        mediaSession.setMediaButtonPreferences(
             listOf(
                 CommandButton.Builder(ICON_UNDEFINED)
                     .setDisplayName(getString(if (shuffled) R.string.action_shuffle_off else R.string.action_shuffle_on))
@@ -2335,6 +2364,7 @@ class MusicService : MediaLibraryService(),
         const val ALBUM = "album"
         const val PLAYLIST = "playlist"
         const val SEARCH = "search"
+        const val QUEUE = "queue"
 
         const val CHANNEL_ID = "music_channel_01"
         const val CHANNEL_NAME = "fgs_workaround"

@@ -50,4 +50,8 @@
     <string name="dl_select_folder">கோப்புறையைத் தேர்ந்தெடு</string>
     <string name="tab_arrangement_description">செயலியின் அடிப்பகுதியில் எந்தத் தாவல்கள் எந்த வரிசையில் காட்டப்பட வேண்டும் என்பதைத் தேர்வுசெய்யவும். மாற்றங்கள் நடைமுறைக்கு வர, செயலியை மறுதொடக்கம் செய்யவும்</string>
     <string name="filter_arrangement_description">நூலகத் திரையில் எந்த வடிப்பான்கள் காட்டப்பட வேண்டும் என்பதைத் தேர்வுசெய்யவும்</string>
+    <string name="android_auto_tab_arrangement">Android Auto தாவல்களை வரிசைப்படுத்து</string>
+    <string name="android_auto_tab_arrangement_description">Android Auto-வில் எந்தத் தாவல்கள் எந்த வரிசையில் காட்டப்பட வேண்டும் என்பதைத் தேர்வுசெய்யவும்</string>
+    <string name="android_auto_tab_arrangement_limit">1 முதல் %1$d தாவல்களைத் தேர்வுசெய்யவும்.</string>
+    <string name="android_auto_queue_playing">%1$s · இப்போது இயங்குகிறது</string>
 </resources>

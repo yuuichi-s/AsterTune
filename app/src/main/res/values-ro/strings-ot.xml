@@ -50,4 +50,8 @@
     <string name="dl_select_folder">Selectează dosarul</string>
     <string name="tab_arrangement_description">Alege ce file apar în partea de jos a aplicației și în ce ordine. Repornește aplicația pentru a aplica modificările</string>
     <string name="filter_arrangement_description">Alege ce filtre apar pe ecranul bibliotecii</string>
+    <string name="android_auto_tab_arrangement">Aranjează filele Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Alege ce file apar în Android Auto și în ce ordine</string>
+    <string name="android_auto_tab_arrangement_limit">Alege între 1 și %1$d file.</string>
+    <string name="android_auto_queue_playing">%1$s · Se redă acum</string>
 </resources>

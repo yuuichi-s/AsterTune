@@ -191,7 +191,6 @@
     <string name="swipe_to_skip_title">Плъзнете хоризонтално, за да промените песента</string>
     <string name="dl_main_path_title">Целева папка за изтеглените песни</string>
     <string name="missing_media_permission_warning">За локални медии са необходими разрешения за съхранение. Кликнете, за да предоставите разрешение.</string>
-    <string name="android_auto">Android Auto</string>
     <string name="playlist_missing_note">Липсват плейлисти? Кликнете тук, за да активирате режима за синхронизиране на четене и запис в настройките</string>
     <string name="check_for_update">Проверете за актуализации</string>
     <string name="checking_for_update">Проверка за актуализации</string>
@@ -340,4 +339,8 @@
     <string name="update_install_permission_title">Разрешаване на инсталирането на актуализации</string>
     <string name="update_install_permission_message">За да инсталирате актуализации, разрешете на AsterTune да инсталира неизвестни приложения в настройките на Android.</string>
     <string name="update_open_settings">Отваряне на настройките</string>
+    <string name="android_auto_tab_arrangement">Подреждане на разделите в Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Изберете кои раздели да се показват в Android Auto и в какъв ред</string>
+    <string name="android_auto_tab_arrangement_limit">Изберете от 1 до %1$d раздела.</string>
+    <string name="android_auto_queue_playing">%1$s · Възпроизвежда се</string>
 </resources>

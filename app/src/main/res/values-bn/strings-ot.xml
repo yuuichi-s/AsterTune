@@ -50,4 +50,8 @@
     <string name="dl_select_folder">ফোল্ডার বেছে নিন</string>
     <string name="tab_arrangement_description">অ্যাপের নিচে কোন ট্যাবগুলো কী ক্রমে দেখানো হবে তা বেছে নিন। পরিবর্তন কার্যকর করতে অ্যাপটি আবার চালু করুন</string>
     <string name="filter_arrangement_description">লাইব্রেরি স্ক্রিনে কোন ফিল্টারগুলো দেখানো হবে তা বেছে নিন</string>
+    <string name="android_auto_tab_arrangement">Android Auto-এর ট্যাবগুলো সাজান</string>
+    <string name="android_auto_tab_arrangement_description">Android Auto-তে কোন ট্যাবগুলো কী ক্রমে দেখানো হবে তা বেছে নিন</string>
+    <string name="android_auto_tab_arrangement_limit">1 থেকে %1$dটি ট্যাব বেছে নিন।</string>
+    <string name="android_auto_queue_playing">%1$s · এখন চলছে</string>
 </resources>

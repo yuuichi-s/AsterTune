@@ -69,7 +69,6 @@
     <string name="ytm_sync">סנכרן אוטומטית עם חשבון YouTube Music שלך</string>
     <string name="wifi_only">Wi-Fi בלבד</string>
     <string name="audio_offload">הפעלת עיבוד שמע בחומרה (Offload)</string>
-    <string name="android_auto">Android Auto</string>
     <string name="library">ספרייה</string>
     <string name="sort_by_date_modified">תאריך שינוי</string>
     <string name="local_history">מקומי</string>
@@ -344,4 +343,8 @@
     <string name="lastfm_scrobble">תיעוד האזנות ב-Last.fm</string>
     <string name="lastfm_disconnect">ניתוק</string>
     <string name="lastfm_disconnect_desc">הניתוק מוחק את היסטוריית ההאזנה שטרם נשלחה. הרשאת הגישה של AsterTune נשארת בתוקף עד לביטולה בהגדרות Last.fm.</string>
+    <string name="android_auto_tab_arrangement">סידור הטאבים ב-Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">אפשר לבחור אילו טאבים יופיעו ב-Android Auto ובאיזה סדר</string>
+    <string name="android_auto_tab_arrangement_limit">אפשר לבחור בין 1 ל-%1$d טאבים.</string>
+    <string name="android_auto_queue_playing">%1$s · מושמע עכשיו</string>
 </resources>

@@ -50,4 +50,8 @@
     <string name="dl_select_folder">ఫోల్డర్‌ను ఎంచుకో</string>
     <string name="tab_arrangement_description">యాప్ దిగువన ఏ ట్యాబ్‌లు ఏ క్రమంలో కనిపించాలో ఎంచుకోండి. మార్పులు అమలవడానికి యాప్‌ను పునఃప్రారంభించండి</string>
     <string name="filter_arrangement_description">లైబ్రరీ స్క్రీన్‌లో ఏ ఫిల్టర్‌లు కనిపించాలో ఎంచుకోండి</string>
+    <string name="android_auto_tab_arrangement">Android Auto ట్యాబ్‌లను అమర్చండి</string>
+    <string name="android_auto_tab_arrangement_description">Android Autoలో ఏ ట్యాబ్‌లు ఏ క్రమంలో కనిపించాలో ఎంచుకోండి</string>
+    <string name="android_auto_tab_arrangement_limit">1 నుండి %1$d ట్యాబ్‌లను ఎంచుకోండి.</string>
+    <string name="android_auto_queue_playing">%1$s · ప్రస్తుతం ప్లే అవుతోంది</string>
 </resources>

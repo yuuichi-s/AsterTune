@@ -47,7 +47,6 @@
     <string name="scan_paths_already_included">Tato složka je již zahrnuta do prohledávání. Odeberte ji z jednoho ze seznamů.</string>
     <string name="scan_paths_rejected_dir">Nelze vybrat složku pro stahování ani její podsložky</string>
     <string name="dl_select_folder">Vybrat složku</string>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">Složky</string>
     <string name="local_files">Lokální soubory</string>
     <string name="library">Knihovna</string>
@@ -345,4 +344,8 @@
     <string name="speed_medium">Středně</string>
     <string name="speed_fast">Rychle</string>
     <string name="speed_very_fast">Velmi rychle</string>
+    <string name="android_auto_tab_arrangement">Uspořádat karty Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Vyberte, které karty se mají zobrazovat v Android Auto a v jakém pořadí</string>
+    <string name="android_auto_tab_arrangement_limit">Vyberte 1 až %1$d karty.</string>
+    <string name="android_auto_queue_playing">%1$s · Právě hraje</string>
 </resources>

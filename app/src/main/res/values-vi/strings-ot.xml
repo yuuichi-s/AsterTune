@@ -96,7 +96,6 @@
     <string name="sync_mode_rw">Đọc và ghi (Cũng cho phép thay đổi nội dung từ xa)</string>
     <string name="token_adv_login_description">Đây là một phương thức đăng nhập NÂNG CAO. Thay vì sử dụng cổng web, bạn có thể nhập hoặc cập nhật mã đăng nhập (token) trực tiếp tại đây. Cách này giúp tăng tốc quá trình đăng nhập trên nhiều thiết bị. Lưu ý: mọi mã token không hợp lệ hoặc không thể phân tích sẽ không được chấp nhận</string>
     <string name="ytm_sync">Tự động đồng bộ với tài khoản YouTube Music của bạn</string>
-    <string name="android_auto">Android Auto</string>
     <string name="app_info_title">Thông tin ứng dụng</string>
     <string name="device_info_title">Thông tin thiết bị</string>
     <string name="help_bug_report_action">Báo cáo về một lỗi [ Thông qua GitHub ]</string>
@@ -166,4 +165,8 @@
     <string name="scan_paths_already_included">Thư mục này đã được đưa vào quá trình quét. Hãy xóa thư mục khỏi một trong hai danh sách.</string>
     <string name="scan_paths_rejected_dir">Không thể chọn thư mục tải xuống và các thư mục con của nó</string>
     <string name="dl_select_folder">Chọn thư mục</string>
+    <string name="android_auto_tab_arrangement">Sắp xếp các tab trên Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Chọn các tab sẽ hiển thị trên Android Auto và sắp xếp thứ tự của chúng</string>
+    <string name="android_auto_tab_arrangement_limit">Chọn từ 1 đến %1$d tab.</string>
+    <string name="android_auto_queue_playing">%1$s · Đang phát</string>
 </resources>

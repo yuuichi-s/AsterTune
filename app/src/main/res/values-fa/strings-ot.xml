@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">پوشه‌ها</string>
     <string name="library">کتابخانه</string>
     <string name="recent_activity">فعالیت‌های اخیر</string>
@@ -340,4 +339,8 @@
     <string name="max_queues_title">حداکثر تعداد صف‌ها</string>
     <string name="oobe_cache_title">حافظهٔ پنهان آهنگ‌ها</string>
     <string name="oobe_cache_subtitle">اندازهٔ حافظهٔ پنهان آهنگ‌ها را انتخاب کنید. این کار می‌تواند مشکلات پخش مربوط به اینترنت یا YouTube API را کاهش دهد</string>
+    <string name="android_auto_tab_arrangement">مرتب کردن زبانه‌های Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">انتخاب کنید کدام زبانه‌ها و به چه ترتیبی در Android Auto نمایش داده شوند</string>
+    <string name="android_auto_tab_arrangement_limit">۱ تا %1$d زبانه انتخاب کنید.</string>
+    <string name="android_auto_queue_playing">%1$s · در حال پخش</string>
 </resources>

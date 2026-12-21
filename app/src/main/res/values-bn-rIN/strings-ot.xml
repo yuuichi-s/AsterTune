@@ -10,4 +10,8 @@
     <string name="home_sections_mood">মেজাজ এবং শৈলী</string>
     <string name="home_sections_mood_description">মেজাজ বা শৈলী অনুযায়ী গান খোঁজার জন্য হোমের নিচে বোতাম দেখায়</string>
     <string name="home_sections_keep_one">অন্তত একটি আইটেম চালু রাখুন।</string>
+    <string name="android_auto_tab_arrangement">Android Auto-এর ট্যাবগুলো সাজান</string>
+    <string name="android_auto_tab_arrangement_description">Android Auto-তে কোন ট্যাবগুলো কী ক্রমে দেখানো হবে তা বেছে নিন</string>
+    <string name="android_auto_tab_arrangement_limit">1 থেকে %1$dটি ট্যাব বেছে নিন।</string>
+    <string name="android_auto_queue_playing">%1$s · এখন চলছে</string>
 </resources>

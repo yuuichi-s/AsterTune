@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">Carpetes</string>
     <string name="library">Biblioteca</string>
     <string name="recent_activity">Activitat recent</string>
@@ -232,4 +231,8 @@
     <string name="scan_paths_already_included">Aquesta carpeta ja està inclosa en l’escaneig. Elimina-la d’una de les dues llistes.</string>
     <string name="scan_paths_rejected_dir">No es pot seleccionar la carpeta de descàrregues ni les seues subcarpetes</string>
     <string name="dl_select_folder">Selecciona una carpeta</string>
+    <string name="android_auto_tab_arrangement">Organitza les pestanyes d’Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Tria quines pestanyes es mostren a Android Auto i en quin ordre</string>
+    <string name="android_auto_tab_arrangement_limit">Tria d’1 a %1$d pestanyes.</string>
+    <string name="android_auto_queue_playing">%1$s · Està sonant</string>
 </resources>

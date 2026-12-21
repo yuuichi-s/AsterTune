@@ -67,7 +67,6 @@
     <string name="tab_arrangement_description">Επιλέξτε ποιες καρτέλες εμφανίζονται στο κάτω μέρος της εφαρμογής και με ποια σειρά. Επανεκκινήστε την εφαρμογή για να εφαρμοστούν οι αλλαγές</string>
     <string name="tab_arrangement_disable_tip">--– Σύρε προς τα κάτω για απενεργοποίηση ---</string>
     <string name="tab_arrangement_home_required">Η καρτέλα Αρχική απαιτείται.</string>
-    <string name="android_auto">Android Auto</string>
     <string name="library_empty">Τα περιεχόμενα της βιβλιοθήκης σας θα εμφανιστούν εδώ</string>
     <string name="missing_media_permission_warning">Απαιτούνται δικαιώματα αποθήκευσης για τα τοπικά μέσα. Κάντε κλικ για να παραχωρήσετε την άδεια σας.</string>
     <string name="more_settings">Περισσότερες ρυθμίσεις</string>
@@ -141,4 +140,8 @@
     <string name="scan_paths_rejected_dir">Δεν είναι δυνατή η επιλογή του φακέλου λήψεων και των υποφακέλων του</string>
     <string name="dl_select_folder">Επιλογή φακέλου</string>
     <string name="filter_arrangement_description">Επιλέξτε ποια φίλτρα θα εμφανίζονται στην οθόνη της βιβλιοθήκης</string>
+    <string name="android_auto_tab_arrangement">Αναδιάταξη καρτελών Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Επιλέξτε ποιες καρτέλες εμφανίζονται στο Android Auto και με ποια σειρά</string>
+    <string name="android_auto_tab_arrangement_limit">Επιλέξτε από 1 έως %1$d καρτέλες.</string>
+    <string name="android_auto_queue_playing">%1$s · Ακούγεται τώρα</string>
 </resources>

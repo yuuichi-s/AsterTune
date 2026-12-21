@@ -50,4 +50,8 @@
     <string name="dl_select_folder">ਫੋਲਡਰ ਚੁਣੋ</string>
     <string name="tab_arrangement_description">ਚੁਣੋ ਕਿ ਐਪ ਦੇ ਹੇਠਾਂ ਕਿਹੜੀਆਂ ਟੈਬਾਂ ਦਿਖਾਈ ਦੇਣ ਅਤੇ ਕਿਸ ਕ੍ਰਮ ਵਿੱਚ। ਤਬਦੀਲੀਆਂ ਲਾਗੂ ਕਰਨ ਲਈ ਐਪ ਮੁੜ ਚਾਲੂ ਕਰੋ</string>
     <string name="filter_arrangement_description">ਚੁਣੋ ਕਿ ਲਾਇਬ੍ਰੇਰੀ ਸਕ੍ਰੀਨ ’ਤੇ ਕਿਹੜੇ ਫ਼ਿਲਟਰ ਦਿਖਾਈ ਦੇਣ</string>
+    <string name="android_auto_tab_arrangement">Android Auto ਦੀਆਂ ਟੈਬਾਂ ਵਿਵਸਥਿਤ ਕਰੋ</string>
+    <string name="android_auto_tab_arrangement_description">ਚੁਣੋ ਕਿ Android Auto ਵਿੱਚ ਕਿਹੜੀਆਂ ਟੈਬਾਂ ਦਿਖਾਈ ਦੇਣ ਅਤੇ ਕਿਸ ਕ੍ਰਮ ਵਿੱਚ</string>
+    <string name="android_auto_tab_arrangement_limit">1 ਤੋਂ %1$d ਟੈਬਾਂ ਚੁਣੋ।</string>
+    <string name="android_auto_queue_playing">%1$s · ਹੁਣੇ ਚੱਲ ਰਿਹਾ ਹੈ</string>
 </resources>

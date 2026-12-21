@@ -16,10 +16,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/**
- * Verifies which stored queues [DatabaseDao.updateAllQueues] keeps and which ones
- * [DatabaseDao.readQueue] reads.
- */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36])
 class QueueDaoTest {
@@ -127,6 +123,25 @@ class QueueDaoTest {
         assertEquals(1, queue.queuePos)
         assertEquals("song_b", queue.currentSong()?.id)
         assertEquals(123_456L, queue.lastSongPos)
+    }
+
+    @Test
+    fun resumptionPlaysSavedCurrentQueueFromItsSongAndPositionWhereverItIsInTheList() = runBlocking {
+        storeQueue(
+            QueueEntity(id = 1, title = "current", queuePos = 1, lastSongPos = 42_000, index = 0),
+            listOf(
+                QueueSongMap(queueId = 1, songId = "song_a", index = 0, shuffledIndex = 0),
+                QueueSongMap(queueId = 1, songId = "song_b", index = 1, shuffledIndex = 1),
+            ),
+        )
+        storeQueue(id = 2, index = 1)
+        database.saveCurrentQueue(1)
+
+        val queue = database.getResumptionQueue()
+
+        assertEquals(1L, queue?.id)
+        assertEquals("song_b", queue?.currentSong()?.id)
+        assertEquals(42_000L, queue?.lastSongPos)
     }
 
     private fun storeQueue(id: Long, index: Int): QueueEntity = storeQueue(

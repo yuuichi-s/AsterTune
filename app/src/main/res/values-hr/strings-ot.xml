@@ -50,4 +50,8 @@
     <string name="dl_select_folder">Odaberi mapu</string>
     <string name="tab_arrangement_description">Odaberi koje će se kartice prikazivati pri dnu aplikacije i kojim redoslijedom. Ponovno pokreni aplikaciju kako bi se promjene primijenile</string>
     <string name="filter_arrangement_description">Odaberi koji će se filtri prikazivati na zaslonu zbirke</string>
+    <string name="android_auto_tab_arrangement">Rasporedi kartice za Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Odaberi koje će se kartice prikazivati u Android Autu i kojim redoslijedom</string>
+    <string name="android_auto_tab_arrangement_limit">Odaberi od 1 do %1$d kartica.</string>
+    <string name="android_auto_queue_playing">%1$s · Upravo svira</string>
 </resources>

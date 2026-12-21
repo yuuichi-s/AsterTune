@@ -158,7 +158,6 @@
     <string name="home_sections_mood">Настроение и жанры</string>
     <string name="home_sections_mood_description">Показывает внизу главной кнопки для поиска музыки по настроению или жанру</string>
     <string name="home_sections_keep_one">Оставьте включённым хотя бы один элемент.</string>
-    <string name="android_auto">Android Auto</string>
     <string name="grp_account_sync">Аккаунт и синхронизация</string>
     <string name="more_settings">Больше настроек</string>
     <string name="sync_mode">Режим синхронизации</string>
@@ -347,4 +346,8 @@
     <string name="lastfm_scrobble">Записывать прослушивания в Last.fm</string>
     <string name="lastfm_disconnect">Отключиться</string>
     <string name="lastfm_disconnect_desc">При отключении неотправленная история прослушиваний удаляется. Доступ AsterTune сохраняется, пока вы не отзовёте его в настройках Last.fm.</string>
+    <string name="android_auto_tab_arrangement">Расположение вкладок Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Выберите, какие вкладки отображаются в Android Auto и в каком порядке</string>
+    <string name="android_auto_tab_arrangement_limit">Выберите от 1 до %1$d вкладок.</string>
+    <string name="android_auto_queue_playing">%1$s · Сейчас играет</string>
 </resources>

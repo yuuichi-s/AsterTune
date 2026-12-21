@@ -50,4 +50,8 @@
     <string name="dl_select_folder">Mappa kiválasztása</string>
     <string name="tab_arrangement_description">Válaszd ki, hogy mely lapok jelenjenek meg az alkalmazás alján, és milyen sorrendben. A módosítások alkalmazásához indítsd újra az alkalmazást</string>
     <string name="filter_arrangement_description">Válaszd ki, hogy mely szűrők jelenjenek meg a Könyvtár képernyőn</string>
+    <string name="android_auto_tab_arrangement">Android Auto-lapok elrendezése</string>
+    <string name="android_auto_tab_arrangement_description">Válaszd ki, hogy mely lapok jelenjenek meg az Android Auto felületén, és milyen sorrendben</string>
+    <string name="android_auto_tab_arrangement_limit">Válassz 1–%1$d lapot.</string>
+    <string name="android_auto_queue_playing">%1$s · Most szól</string>
 </resources>

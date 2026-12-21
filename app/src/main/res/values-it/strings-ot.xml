@@ -156,7 +156,6 @@
     <string name="restart_to_apply_changes">Riavvia l’app per applicare le modifiche.</string>
     <string name="swipe_to_skip_title">Scorri orizzontalmente per cambiare canzone</string>
     <string name="swipe_to_skip_description">Abilita lo scorrimento orizzontale nel lettore per cambiare canzone</string>
-    <string name="android_auto">Android Auto</string>
     <string name="sync_conflict_add_only">Mantieni tutti i contenuti locali, aggiungi nuovi contenuti remoti</string>
     <string name="missing_media_permission_warning">Le autorizzazioni di archiviazione sono necessarie per i media locali. Fai clic per concedere l\'autorizzazione.</string>
     <string name="sync_mode_ro">Solo lettura (Visualizza contenuto remoto)</string>
@@ -344,4 +343,8 @@
     <string name="lastfm_scrobble">Registra gli ascolti su Last.fm</string>
     <string name="lastfm_disconnect">Disconnetti</string>
     <string name="lastfm_disconnect_desc">La disconnessione elimina la cronologia di ascolto non inviata. L\'autorizzazione di accesso di AsterTune rimane attiva finché non la revochi nelle impostazioni di Last.fm.</string>
+    <string name="android_auto_tab_arrangement">Organizzare le schede di Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Scegli quali schede mostrare in Android Auto e in quale ordine</string>
+    <string name="android_auto_tab_arrangement_limit">Scegli da 1 a %1$d schede.</string>
+    <string name="android_auto_queue_playing">%1$s · In riproduzione</string>
 </resources>

@@ -52,7 +52,6 @@
     <string name="grp_lyrics_source">Lirik mənbələr</string>
     <string name="grp_manual_scanner">Əl ilə yoxlama</string>
     <string name="new_interface">Yeni görünüş tərtibatı</string>
-    <string name="android_auto">Android Auto</string>
     <string name="more_settings">Daha çox ayarlar</string>
     <string name="tap_show_more">Daha çox məlumat üçün klikləyin</string>
     <string name="err_invalid_ytm_song">Musiqini oxutmaq mümkün olmadı. Yalnız YouTube Music-də əlçatan olan məzmun oxuna bilər</string>
@@ -115,4 +114,8 @@
     <string name="dl_select_folder">Qovluq seç</string>
     <string name="tab_arrangement_description">Tətbiqin aşağı hissəsində hansı tabların hansı ardıcıllıqla göstəriləcəyini seçin. Dəyişiklikləri tətbiq etmək üçün tətbiqi yenidən başladın</string>
     <string name="filter_arrangement_description">Kitabxana ekranında hansı filtrlərin göstəriləcəyini seçin</string>
+    <string name="android_auto_tab_arrangement">Android Auto tablarını düzənlə</string>
+    <string name="android_auto_tab_arrangement_description">Android Auto-da hansı tabların hansı ardıcıllıqla göstəriləcəyini seçin</string>
+    <string name="android_auto_tab_arrangement_limit">1–%1$d tab seçin.</string>
+    <string name="android_auto_queue_playing">%1$s · İndi oxudulur</string>
 </resources>

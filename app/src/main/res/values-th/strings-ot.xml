@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">โฟลเดอร์</string>
     <string name="library">คลังเพลง</string>
     <string name="recent_activity">กิจกรรมล่าสุด</string>
@@ -336,4 +335,8 @@
     <string name="speed_medium">ปานกลาง</string>
     <string name="speed_fast">เร็ว</string>
     <string name="speed_very_fast">เร็วมาก</string>
+    <string name="android_auto_tab_arrangement">จัดเรียงแท็บของ Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">เลือกว่าจะแสดงแท็บใดใน Android Auto และจัดลำดับอย่างไร</string>
+    <string name="android_auto_tab_arrangement_limit">เลือกแท็บได้ 1-%1$d แท็บ</string>
+    <string name="android_auto_queue_playing">%1$s · กำลังเล่น</string>
 </resources>

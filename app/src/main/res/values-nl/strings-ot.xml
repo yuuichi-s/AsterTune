@@ -50,4 +50,8 @@
     <string name="dl_select_folder">Map selecteren</string>
     <string name="tab_arrangement_description">Kies welke tabbladen onderaan de app worden weergegeven en in welke volgorde. Start de app opnieuw om de wijzigingen toe te passen</string>
     <string name="filter_arrangement_description">Kies welke filters in de bibliotheek worden weergegeven</string>
+    <string name="android_auto_tab_arrangement">Tabbladen van Android Auto ordenen</string>
+    <string name="android_auto_tab_arrangement_description">Kies welke tabbladen in Android Auto worden weergegeven en in welke volgorde</string>
+    <string name="android_auto_tab_arrangement_limit">Kies 1 tot %1$d tabbladen.</string>
+    <string name="android_auto_queue_playing">%1$s · Wordt afgespeeld</string>
 </resources>

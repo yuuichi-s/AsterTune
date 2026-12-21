@@ -5,7 +5,6 @@ while also allowing users to translate our app as well. New, specific strings to
 
 <resources>
 <!-- General -->
-    <string name="android_auto">Android Auto</string>
 
 <!-- Bottom navigation -->
     <string name="folders">Folders</string>
@@ -172,6 +171,10 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="tab_arrangement_description">Choose which tabs appear at the bottom of the app and in what order. Restart the app to apply changes</string>
     <string name="tab_arrangement_disable_tip">--- Drag below here to disable ---</string>
     <string name="tab_arrangement_home_required">The Home tab is required.</string>
+    <string name="android_auto_tab_arrangement">Arrange Android Auto tabs</string>
+    <string name="android_auto_tab_arrangement_description">Choose which tabs appear in Android Auto and in what order</string>
+    <string name="android_auto_tab_arrangement_limit">Choose 1 to %1$d tabs.</string>
+    <string name="android_auto_queue_playing">%1$s · Now playing</string>
     <string name="tablet_ui_title">Force tablet UI</string>
     <string name="tablet_ui_title_description">Force a split interface optimized for large screens. This setting has no effect if minimum width requirements are not met</string>
     <string name="filter_arrangement">Arrange filters</string>

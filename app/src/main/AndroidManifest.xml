@@ -20,6 +20,7 @@
         <intent>
             <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />
         </intent>
+        <provider android:authorities="androidx.car.app.connection" />
     </queries>
     <application
         android:name=".App"

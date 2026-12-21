@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">資料夾</string>
     <string name="library">媒體庫</string>
     <string name="recent_activity">最近的活動</string>
@@ -104,8 +103,8 @@
     <string name="slim_navbar_description">移除文字標籤以降低導覽列高度</string>
     <string name="show_scrollbar_title">捲動軸</string>
     <string name="show_scrollbar_description">顯示捲動軸</string>
-    <string name="tab_arrangement">排列選項卡</string>
-    <string name="tab_arrangement_description">選擇應用程式底部要顯示的選項卡，並調整排列順序。請重新啟動應用程式以套用變更</string>
+    <string name="tab_arrangement">排列分頁</string>
+    <string name="tab_arrangement_description">選擇應用程式底部要顯示的分頁，並調整排列順序。請重新啟動應用程式以套用變更</string>
     <string name="tab_arrangement_disable_tip">--- 拖曳到此線下方以停用 ---</string>
     <string name="tab_arrangement_home_required">必須保留主頁。</string>
     <string name="tablet_ui_title">強制使用平板佈局</string>
@@ -338,4 +337,8 @@
     <string name="lastfm_scrobble">在 Last.fm 記錄播放</string>
     <string name="lastfm_disconnect">中斷連線</string>
     <string name="lastfm_disconnect_desc">中斷連線會刪除尚未傳送的聆聽記錄。AsterTune 的存取權限仍會保留，直到你在 Last.fm 設定中將其撤銷。</string>
+    <string name="android_auto_tab_arrangement">排列 Android Auto 分頁</string>
+    <string name="android_auto_tab_arrangement_description">選擇要在 Android Auto 中顯示的分頁及其順序</string>
+    <string name="android_auto_tab_arrangement_limit">可選擇 1 至 %1$d 個分頁。</string>
+    <string name="android_auto_queue_playing">%1$s · 正在播放</string>
 </resources>

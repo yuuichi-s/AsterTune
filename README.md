@@ -115,6 +115,8 @@ You can transfer your data using the app's built-in backup feature.
 - Added a sleep timer that fades out and stops playback completely
 - Added a toggle to download only when connected to Wi-Fi
 - Changed to save downloaded songs to the specified folder
+- Added a Queues tab to Android Auto for resuming any open queue
+- Added a setting to choose which tabs Android Auto shows
 
 </details>
 

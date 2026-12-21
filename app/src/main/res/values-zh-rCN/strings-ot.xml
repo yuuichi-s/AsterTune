@@ -136,7 +136,6 @@
     <string name="queues_empty">无播放队列</string>
     <string name="speed_fast">快速</string>
     <string name="speed_very_fast">非常快速</string>
-    <string name="android_auto">Android Auto</string>
     <string name="err_restore_incompatible_database">无法恢复不兼容的数据库</string>
     <string name="grp_account_sync">账号和同步</string>
     <string name="grp_behavior">行为</string>
@@ -338,4 +337,8 @@
     <string name="lastfm_scrobble">在 Last.fm 记录播放</string>
     <string name="lastfm_disconnect">断开连接</string>
     <string name="lastfm_disconnect_desc">断开连接会删除未发送的收听记录。AsterTune 的访问权限仍会保留，直到你在 Last.fm 设置中将其撤销。</string>
+    <string name="android_auto_tab_arrangement">排列 Android Auto 选项卡</string>
+    <string name="android_auto_tab_arrangement_description">选择 Android Auto 中要显示的选项卡及其顺序</string>
+    <string name="android_auto_tab_arrangement_limit">可选择 1 至 %1$d 个选项卡。</string>
+    <string name="android_auto_queue_playing">%1$s · 正在播放</string>
 </resources>

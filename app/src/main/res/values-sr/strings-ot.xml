@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">Фасцикле</string>
     <string name="library">Библиотека</string>
     <string name="recent_activity">Недавна активност</string>
@@ -343,4 +342,8 @@
         <item quantity="few">%d секунде</item>
         <item quantity="other">%d секунди</item>
     </plurals>
+    <string name="android_auto_tab_arrangement">Распореди картице за Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Изабери које се картице приказују у Android Auto-у и којим редоследом</string>
+    <string name="android_auto_tab_arrangement_limit">Изабери од 1 до %1$d картица.</string>
+    <string name="android_auto_queue_playing">%1$s · Тренутно свира</string>
 </resources>

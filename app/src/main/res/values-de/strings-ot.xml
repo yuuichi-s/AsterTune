@@ -18,7 +18,6 @@
     <string name="like_all">Allen „Mag ich“ geben</string>
     <string name="delete_lyric_confirm">Möchtest du wirklich den gespeicherten Songtext für \"%s\" löschen?</string>
     <string name="err_play_next_on_error">Ein Fehler ist aufgetreten. Der nächste Song wird wiedergegeben</string>
-    <string name="android_auto">Android Auto</string>
     <string name="select">Auswahlmodus</string>
     <string name="show_liked_and_downloaded_playlist">Zeige die Wiedergabelisten für Favoriten und heruntergeladene Titel in der Bibliothek</string>
     <string name="playlist_missing_note">Fehlen Playlists? Tippe hier, um in den Einstellungen den Lese- und Schreibzugriff für die Synchronisierung zu aktivieren</string>
@@ -341,4 +340,8 @@
     <string name="lastfm_scrobble">Wiedergaben auf Last.fm erfassen</string>
     <string name="lastfm_disconnect">Verbindung trennen</string>
     <string name="lastfm_disconnect_desc">Beim Trennen der Verbindung werden noch nicht gesendete Einträge im Hörverlauf gelöscht. Die Zugriffsberechtigung für AsterTune bleibt bestehen, bis du sie in deinen Last.fm-Einstellungen widerrufst.</string>
+    <string name="android_auto_tab_arrangement">Android Auto-Tabs anordnen</string>
+    <string name="android_auto_tab_arrangement_description">Wähle, welche Tabs in Android Auto erscheinen und in welcher Reihenfolge</string>
+    <string name="android_auto_tab_arrangement_limit">Wähle 1 bis %1$d Tabs aus.</string>
+    <string name="android_auto_queue_playing">%1$s · Aktuelle Wiedergabe</string>
 </resources>

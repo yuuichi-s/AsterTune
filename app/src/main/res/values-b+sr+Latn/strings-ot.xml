@@ -49,7 +49,6 @@
     <string name="dl_select_folder">Izaberi fasciklu</string>
     <string name="tab_arrangement_description">Izaberi koje se kartice prikazuju na dnu aplikacije i kojim redosledom. Ponovo pokreni aplikaciju da bi se promene primenile</string>
     <string name="filter_arrangement_description">Izaberi koji se filteri prikazuju na ekranu biblioteke</string>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">Fascikle</string>
     <string name="library">Biblioteka</string>
     <string name="recent_activity">Nedavna aktivnost</string>
@@ -342,4 +341,8 @@
         <item quantity="few">%d sekunde</item>
         <item quantity="other">%d sekundi</item>
     </plurals>
+    <string name="android_auto_tab_arrangement">Rasporedi kartice za Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Izaberi koje se kartice prikazuju u Android Auto-u i kojim redosledom</string>
+    <string name="android_auto_tab_arrangement_limit">Izaberi od 1 do %1$d kartica.</string>
+    <string name="android_auto_queue_playing">%1$s · Trenutno svira</string>
 </resources>

@@ -5,7 +5,6 @@ while also allowing users to translate our app as well. New, specific strings to
 
 <resources>
 <!-- General -->
-    <string name="android_auto">Android Auto</string>
 
 <!-- Bottom navigation -->
     <string name="folders">Klasörler</string>
@@ -430,4 +429,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="lastfm_scrobble">Dinlemeleri Last.fm\'e kaydet</string>
     <string name="lastfm_disconnect">Bağlantıyı kes</string>
     <string name="lastfm_disconnect_desc">Bağlantı kesildiğinde gönderilmemiş dinleme geçmişi silinir. AsterTune\'un erişim izni, siz Last.fm ayarlarından kaldırana kadar geçerli kalır.</string>
+    <string name="android_auto_tab_arrangement">Android Auto sekmelerini düzenle</string>
+    <string name="android_auto_tab_arrangement_description">Android Auto\'da hangi sekmelerin hangi sırada görüneceğini seçin</string>
+    <string name="android_auto_tab_arrangement_limit">1 ile %1$d arasında sekme seçin.</string>
+    <string name="android_auto_queue_playing">%1$s · Şimdi çalınıyor</string>
 </resources>
