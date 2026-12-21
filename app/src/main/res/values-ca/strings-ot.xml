@@ -6,7 +6,6 @@
     <string name="local_history">Local</string>
     <string name="queue_local_history">Història (local)</string>
     <string name="queue_remote_history">Història (remota)</string>
-    <string name="android_auto">Android Auto</string>
     <string name="library_empty">El contingut de la teva biblioteca sortirà aquí</string>
     <string name="delete_lyric_confirm">De debò vol eliminar la lletra guardada per \"%s\"?</string>
     <string name="song_added_to_queue">\"%s\" agregat a la cua</string>
@@ -343,4 +342,8 @@
     <string name="update_open_settings">Obre la configuració</string>
     <string name="show_scrollbar_title">Barra de desplaçament</string>
     <string name="show_scrollbar_description">Mostra la barra de desplaçament</string>
+    <string name="android_auto_tab_arrangement">Organitza les pestanyes d’Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Tria quines pestanyes es mostren a Android Auto i en quin ordre</string>
+    <string name="android_auto_tab_arrangement_limit">Tria d’1 a %1$d pestanyes.</string>
+    <string name="android_auto_queue_playing">%1$s · Està sonant</string>
 </resources>

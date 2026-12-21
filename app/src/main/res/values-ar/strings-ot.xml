@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">المجلدات</string>
     <string name="library">المكتبة</string>
     <string name="recent_activity">النشاط الأخير</string>
@@ -353,4 +352,8 @@
     <string name="lastfm_scrobble">تسجيل مرات الاستماع على Last.fm</string>
     <string name="lastfm_disconnect">قطع الاتصال</string>
     <string name="lastfm_disconnect_desc">يؤدي قطع الاتصال إلى حذف سجل الاستماع غير المرسل. يظل إذن وصول AsterTune ساريًا حتى تلغيه من إعدادات Last.fm.</string>
+    <string name="android_auto_tab_arrangement">ترتيب علامات التبويب في Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">اختر علامات التبويب التي تظهر في Android Auto وحدد ترتيبها</string>
+    <string name="android_auto_tab_arrangement_limit">اختر من 1 إلى %1$d من علامات التبويب.</string>
+    <string name="android_auto_queue_playing">%1$s · قيد التشغيل</string>
 </resources>

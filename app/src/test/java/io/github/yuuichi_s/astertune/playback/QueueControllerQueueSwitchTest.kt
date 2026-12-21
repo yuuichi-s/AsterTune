@@ -118,6 +118,18 @@ class QueueControllerQueueSwitchTest {
     }
 
     @Test
+    fun controllerQueueReplacesSongsOfQueueWithSameTitleAndMovesItToEnd() {
+        controller.play("A", songs("a", "b"))
+        controller.play("B", songs("c"))
+
+        val added = controller.execute(QueueCommand.AddControllerQueue("A", songs("x", "y", "z"), startIndex = 1))!!
+
+        assertEquals(listOf("B", "A"), controller.titles())
+        assertEquals(listOf("x", "y", "z"), added.playbackEntries().map { it.song.id })
+        assertEquals(1, added.currentPlaybackPos)
+    }
+
+    @Test
     fun deletingOnlyQueueClearsPlayer() {
         val a = controller.play("A", songs("a", "b"))!!
 

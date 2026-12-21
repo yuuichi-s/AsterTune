@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="library_empty">यहाँ आपकी संग्रह की सामग्री दिखाई देगी</string>
-    <string name="android_auto">एंड्रॉइड ऑटो</string>
     <string name="folders">फ़ोल्डर</string>
     <string name="library">संग्रह</string>
     <string name="recent_activity">हाल की गतिविधि</string>
@@ -341,4 +340,8 @@
     <string name="lastfm_scrobble">Last.fm पर सुने गए गानों का रिकॉर्ड रखें</string>
     <string name="lastfm_disconnect">कनेक्शन हटाएँ</string>
     <string name="lastfm_disconnect_desc">कनेक्शन हटाने पर, सुनने के इतिहास का वह हिस्सा मिट जाएगा जो अभी तक भेजा नहीं गया है। AsterTune की पहुँच तब तक बनी रहेगी जब तक आप उसे Last.fm की सेटिंग्स में हटा नहीं देते।</string>
+    <string name="android_auto_tab_arrangement">Android Auto के टैब व्यवस्थित करें</string>
+    <string name="android_auto_tab_arrangement_description">चुनें कि Android Auto में कौन-से टैब किस क्रम में दिखें</string>
+    <string name="android_auto_tab_arrangement_limit">1 से %1$d टैब चुनें।</string>
+    <string name="android_auto_queue_playing">%1$s · अभी चल रहा है</string>
 </resources>

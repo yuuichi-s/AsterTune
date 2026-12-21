@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">Pastas</string>
     <string name="library">Biblioteca</string>
     <string name="recent_activity">Atividade recente</string>
@@ -344,4 +343,8 @@
     <string name="lastfm_scrobble">Registar reproduções no Last.fm</string>
     <string name="lastfm_disconnect">Desligar</string>
     <string name="lastfm_disconnect_desc">Ao desligar, o histórico de audição não enviado é eliminado. A permissão de acesso do AsterTune mantém-se até a revogar nas definições do Last.fm.</string>
+    <string name="android_auto_tab_arrangement">Organizar separadores do Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Escolha os separadores a mostrar no Android Auto e a ordem em que aparecem</string>
+    <string name="android_auto_tab_arrangement_limit">Escolha entre 1 e %1$d separadores.</string>
+    <string name="android_auto_queue_playing">%1$s · A tocar</string>
 </resources>

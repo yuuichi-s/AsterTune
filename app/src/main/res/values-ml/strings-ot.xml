@@ -50,4 +50,8 @@
     <string name="dl_select_folder">ഫോൾഡർ തിരഞ്ഞെടുക്കുക</string>
     <string name="tab_arrangement_description">ആപ്പിന്റെ താഴെ ഏതൊക്കെ ടാബുകൾ ഏത് ക്രമത്തിൽ കാണിക്കണമെന്ന് തിരഞ്ഞെടുക്കുക. മാറ്റങ്ങൾ പ്രാബല്യത്തിൽ വരാൻ ആപ്പ് പുനരാരംഭിക്കുക</string>
     <string name="filter_arrangement_description">ലൈബ്രറി സ്ക്രീനിൽ ഏതൊക്കെ ഫിൽട്ടറുകൾ കാണിക്കണമെന്ന് തിരഞ്ഞെടുക്കുക</string>
+    <string name="android_auto_tab_arrangement">Android Auto ടാബുകൾ ക്രമീകരിക്കുക</string>
+    <string name="android_auto_tab_arrangement_description">Android Auto-യിൽ ഏതൊക്കെ ടാബുകൾ ഏത് ക്രമത്തിൽ കാണിക്കണമെന്ന് തിരഞ്ഞെടുക്കുക</string>
+    <string name="android_auto_tab_arrangement_limit">1 മുതൽ %1$d വരെ ടാബുകൾ തിരഞ്ഞെടുക്കുക.</string>
+    <string name="android_auto_queue_playing">%1$s · ഇപ്പോൾ കേൾക്കുന്നത്</string>
 </resources>

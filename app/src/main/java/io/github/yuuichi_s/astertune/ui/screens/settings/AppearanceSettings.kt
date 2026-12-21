@@ -39,6 +39,7 @@ import io.github.yuuichi_s.astertune.constants.ShowScrollbarKey
 import io.github.yuuichi_s.astertune.constants.SlimNavBarKey
 import io.github.yuuichi_s.astertune.ui.component.PreferenceGroupTitle
 import io.github.yuuichi_s.astertune.ui.component.SwitchPreference
+import io.github.yuuichi_s.astertune.ui.screens.settings.fragments.AndroidAutoTabArrangementFrag
 import io.github.yuuichi_s.astertune.ui.screens.settings.fragments.GestureSettingsFrag
 import io.github.yuuichi_s.astertune.ui.screens.settings.fragments.TabArrangementFrag
 import io.github.yuuichi_s.astertune.ui.screens.settings.fragments.TabExtrasFrag
@@ -81,6 +82,7 @@ fun AppearanceSettings(
             modifier = Modifier.fillMaxWidth()
         ) {
             TabArrangementFrag()
+            AndroidAutoTabArrangementFrag()
         }
         Spacer(modifier = Modifier.height(SettingsGroupSpacing))
 

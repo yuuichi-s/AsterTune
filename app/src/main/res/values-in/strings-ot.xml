@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">Folder</string>
     <string name="library">Koleksi</string>
     <string name="recent_activity">Aktivitas terbaru</string>
@@ -338,4 +337,8 @@
     <string name="lastfm_scrobble">Catat pemutaran di Last.fm</string>
     <string name="lastfm_disconnect">Putuskan koneksi</string>
     <string name="lastfm_disconnect_desc">Memutuskan koneksi akan menghapus riwayat mendengarkan yang belum terkirim. Izin akses AsterTune tetap berlaku hingga Anda mencabutnya di pengaturan Last.fm.</string>
+    <string name="android_auto_tab_arrangement">Pengaturan tab Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Pilih tab yang tampil di Android Auto dan atur urutannya</string>
+    <string name="android_auto_tab_arrangement_limit">Pilih 1 hingga %1$d tab.</string>
+    <string name="android_auto_queue_playing">%1$s · Sedang diputar</string>
 </resources>

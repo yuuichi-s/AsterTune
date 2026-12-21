@@ -2,7 +2,6 @@
 <resources>
     <string name="local_history">Kohalik</string>
     <string name="folders">Kaustad</string>
-    <string name="android_auto">Android Auto</string>
     <string name="library">Muusikakogu</string>
     <string name="queue_local_history">Ajalugu (kohalik)</string>
     <string name="remote_history">Serveris</string>
@@ -213,4 +212,8 @@
     <string name="scan_paths_already_included">See kaust on juba skaneerimisse kaasatud. Eemalda see ühest loendist.</string>
     <string name="scan_paths_rejected_dir">Allalaadimiskausta ja selle alamkaustu ei saa valida</string>
     <string name="dl_select_folder">Vali kaust</string>
+    <string name="android_auto_tab_arrangement">Muuda Android Auto vahelehtede järjekorda</string>
+    <string name="android_auto_tab_arrangement_description">Vali, milliseid vahelehti Android Autos kuvatakse ja mis järjekorras</string>
+    <string name="android_auto_tab_arrangement_limit">Vali 1 kuni %1$d vahelehte.</string>
+    <string name="android_auto_queue_playing">%1$s · Hetkel mängimas</string>
 </resources>

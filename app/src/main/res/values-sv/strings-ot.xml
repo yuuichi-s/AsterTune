@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">Mappar</string>
     <string name="library">Bibliotek</string>
     <string name="recent_activity">Senaste aktivitet</string>
@@ -340,4 +339,8 @@
     <string name="speed_fast">Snabb</string>
     <string name="speed_very_fast">Mycket snabb</string>
     <string name="oobe_skip_setup">Hoppa över konfigurationen</string>
+    <string name="android_auto_tab_arrangement">Ordna flikar i Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Välj vilka flikar som visas i Android Auto och i vilken ordning</string>
+    <string name="android_auto_tab_arrangement_limit">Välj 1 till %1$d flikar.</string>
+    <string name="android_auto_queue_playing">%1$s · Nu spelas</string>
 </resources>

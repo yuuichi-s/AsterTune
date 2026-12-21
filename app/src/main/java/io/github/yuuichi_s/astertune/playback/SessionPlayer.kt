@@ -8,6 +8,7 @@
 
 package io.github.yuuichi_s.astertune.playback
 
+import androidx.media3.common.C
 import androidx.media3.common.ForwardingSimpleBasePlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
@@ -77,6 +78,13 @@ class SessionPlayer(
     ): ListenableFuture<*> {
         val entryIds = mediaItems.mapNotNull { it.queueEntry?.entryId }
         if (entryIds.isNotEmpty() && entryIds.size == mediaItems.size) {
+            // Setting the same media items again would restart the current song.
+            if (startPositionMs == C.TIME_UNSET &&
+                startIndex == player.currentMediaItemIndex &&
+                entryIds == entryIdsBetween(0, player.mediaItemCount)
+            ) {
+                return Futures.immediateVoidFuture()
+            }
             selectingQueue = true
             try {
                 queue.selectQueueOfEntries(entryIds)

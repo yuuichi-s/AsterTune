@@ -5,7 +5,6 @@ while also allowing users to translate our app as well. New, specific strings to
 
 <resources>
 <!-- General -->
-    <string name="android_auto">Android Auto</string>
 
 <!-- Bottom navigation -->
     <string name="folders">Dossiers</string>
@@ -436,4 +435,8 @@ while also allowing users to translate our app as well. New, specific strings to
     <string name="speed_very_fast">Très rapide</string>
     <string name="dl_saved_files_title">Charger les fichiers enregistrés</string>
 
+    <string name="android_auto_tab_arrangement">Organiser les onglets d\'Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Choisissez les onglets affichés dans Android Auto et leur ordre</string>
+    <string name="android_auto_tab_arrangement_limit">Choisissez entre 1 et %1$d onglets.</string>
+    <string name="android_auto_queue_playing">%1$s · En écoute</string>
 </resources>

@@ -50,4 +50,8 @@
     <string name="dl_select_folder">Vybrať priečinok</string>
     <string name="tab_arrangement_description">Vyberte, ktoré karty sa zobrazia v dolnej časti aplikácie a v akom poradí. Zmeny sa prejavia po reštartovaní aplikácie</string>
     <string name="filter_arrangement_description">Vyberte, ktoré filtre sa zobrazia na obrazovke knižnice</string>
+    <string name="android_auto_tab_arrangement">Usporiadať karty Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Vyberte, ktoré karty sa zobrazia v Android Auto a v akom poradí</string>
+    <string name="android_auto_tab_arrangement_limit">Vyberte 1 až %1$d karty.</string>
+    <string name="android_auto_queue_playing">%1$s · Práve hrá</string>
 </resources>

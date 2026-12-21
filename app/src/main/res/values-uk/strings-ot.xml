@@ -157,7 +157,6 @@
     <string name="home_sections_mood">Настрій та жанри</string>
     <string name="home_sections_mood_description">Показує внизу головної кнопки для перегляду музики за настроєм або жанром</string>
     <string name="home_sections_keep_one">Залиште ввімкненим принаймні один елемент.</string>
-    <string name="android_auto">Android Auto</string>
     <string name="more_settings">Більше налаштувань</string>
     <string name="sync_mode_rw">Читати, записувати (також дозволити змінювати віддалений вміст)</string>
     <string name="sync_conflict_add_only">Зберігати весь локальний вміст, додавати новий віддалений вміст</string>
@@ -346,4 +345,8 @@
     <string name="update_install_permission_title">Дозволити встановлення оновлень</string>
     <string name="update_install_permission_message">Щоб установлювати оновлення, дозвольте AsterTune встановлювати невідомі застосунки в налаштуваннях Android.</string>
     <string name="update_open_settings">Відкрити налаштування</string>
+    <string name="android_auto_tab_arrangement">Упорядкувати вкладки Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Виберіть, які вкладки відображатимуться в Android Auto та в якому порядку</string>
+    <string name="android_auto_tab_arrangement_limit">Виберіть від 1 до %1$d вкладок.</string>
+    <string name="android_auto_queue_playing">%1$s · Зараз грає</string>
 </resources>

@@ -50,4 +50,8 @@
     <string name="dl_select_folder">Velg mappe</string>
     <string name="tab_arrangement_description">Velg hvilke faner som vises nederst i appen og i hvilken rekkefølge. Start appen på nytt for å ta i bruk endringene</string>
     <string name="filter_arrangement_description">Velg hvilke filtre som vises i biblioteket</string>
+    <string name="android_auto_tab_arrangement">Ordne faner i Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Velg hvilke faner som vises i Android Auto og i hvilken rekkefølge</string>
+    <string name="android_auto_tab_arrangement_limit">Velg 1 til %1$d faner.</string>
+    <string name="android_auto_queue_playing">%1$s · Spilles nå</string>
 </resources>

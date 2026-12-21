@@ -9,7 +9,6 @@
     <string name="queue_remote_history">Historia (zdalne)</string>
     <string name="remote_history">Zdalne</string>
     <string name="prefs_advanced">Zaawansowane</string>
-    <string name="android_auto">Android Auto</string>
     <string name="queues_empty">Brak kolejek</string>
     <string name="create_sync_playlist">Synchronizuj playlistę</string>
     <string name="play_count">Liczba odtworzeń</string>
@@ -346,4 +345,8 @@
     <string name="update_install_permission_title">Zezwól na instalowanie aktualizacji</string>
     <string name="update_install_permission_message">Aby instalować aktualizacje, zezwól AsterTune na instalowanie nieznanych aplikacji w ustawieniach Androida.</string>
     <string name="update_open_settings">Otwórz ustawienia</string>
+    <string name="android_auto_tab_arrangement">Ułóż karty Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Wybierz, które karty mają się pojawiać w Android Auto i w jakiej kolejności</string>
+    <string name="android_auto_tab_arrangement_limit">Wybierz od 1 do %1$d kart.</string>
+    <string name="android_auto_queue_playing">%1$s · Teraz odtwarzane</string>
 </resources>

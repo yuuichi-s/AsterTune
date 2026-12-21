@@ -156,7 +156,6 @@
     <string name="home_sections_mood_description">Mostra botões na parte inferior do Início para explorar músicas por momento ou gênero</string>
     <string name="home_sections_keep_one">Mantenha pelo menos um item ativado.</string>
     <string name="restart_to_apply_changes">Reinicie o app para aplicar as alterações.</string>
-    <string name="android_auto">Android Auto</string>
     <string name="sync_conflict_overwrite">Sobrescrever conteúdo local com o conteúdo remoto</string>
     <string name="sync_mode">Modo de sincronização</string>
     <string name="sync_mode_ro">Somente leitura (ver o conteúdo remoto)</string>
@@ -344,4 +343,8 @@
     <string name="lastfm_scrobble">Registrar reproduções no Last.fm</string>
     <string name="lastfm_disconnect">Desconectar</string>
     <string name="lastfm_disconnect_desc">Ao desconectar, o histórico de reprodução não enviado é excluído. A permissão de acesso do AsterTune permanece ativa até você revogá-la nas configurações do Last.fm.</string>
+    <string name="android_auto_tab_arrangement">Organizar abas do Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Escolha quais abas aparecem no Android Auto e em que ordem</string>
+    <string name="android_auto_tab_arrangement_limit">Escolha de 1 a %1$d abas.</string>
+    <string name="android_auto_queue_playing">%1$s · Tocando agora</string>
 </resources>

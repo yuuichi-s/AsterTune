@@ -2,7 +2,7 @@ package io.github.yuuichi_s.astertune.ui.screens.settings.fragments
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LocationOn
@@ -38,8 +39,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import io.github.yuuichi_s.astertune.R
+import io.github.yuuichi_s.astertune.constants.AndroidAutoTab
+import io.github.yuuichi_s.astertune.constants.AndroidAutoTabsKey
 import io.github.yuuichi_s.astertune.constants.ContentCountryKey
 import io.github.yuuichi_s.astertune.constants.ContentLanguageKey
 import io.github.yuuichi_s.astertune.constants.CountryCodeToName
@@ -248,17 +252,17 @@ fun ColumnScope.TabArrangementFrag() {
                         state = reorderableState,
                         key = tab.hashCode()
                     ) {
-                        fun onChecked() {
-                            mutableTabs[mutableTabs.indexOf(tab)] = tab.copy(second = !tab.second)
-                        }
-
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
                                 .fillMaxWidth()
-                                .clickable { onChecked() }
+                                .toggleable(
+                                    value = tab.second,
+                                    role = Role.Checkbox,
+                                    onValueChange = { mutableTabs[mutableTabs.indexOf(tab)] = tab.copy(second = it) },
+                                )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -326,17 +330,19 @@ fun ColumnScope.TabArrangementFrag() {
                         state = filtersReorderableState,
                         key = filter.hashCode()
                     ) {
-                        fun onChecked() {
-                            mutableFilters[mutableFilters.indexOf(filter)] = filter.copy(second = !filter.second)
-                        }
-
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
                                 .fillMaxWidth()
-                                .clickable { onChecked() }
+                                .toggleable(
+                                    value = filter.second,
+                                    role = Role.Checkbox,
+                                    onValueChange = {
+                                        mutableFilters[mutableFilters.indexOf(filter)] = filter.copy(second = it)
+                                    },
+                                )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -372,6 +378,134 @@ fun ColumnScope.TabArrangementFrag() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun ColumnScope.AndroidAutoTabArrangementFrag() {
+    val (encodedTabs, onEncodedTabsChange) = rememberPreference(
+        AndroidAutoTabsKey,
+        defaultValue = AndroidAutoTab.encode(AndroidAutoTab.DEFAULT)
+    )
+
+    var showDialog by rememberSaveable {
+        mutableStateOf(false)
+    }
+    val mutableTabs = remember { mutableStateListOf<Pair<AndroidAutoTab, Boolean>>() }
+    val lazyListState = rememberLazyListState()
+    val reorderableState = rememberReorderableLazyListState(
+        lazyListState = lazyListState,
+        scrollThresholdPadding = WindowInsets.systemBars.add(
+            WindowInsets(
+                top = ListItemHeight,
+                bottom = ListItemHeight
+            )
+        ).asPaddingValues()
+    ) { from, to ->
+        mutableTabs.move(from.index, to.index)
+    }
+
+    fun updateTabs(encoded: String) {
+        val enabled = AndroidAutoTab.decode(encoded)
+        mutableTabs.clear()
+        mutableTabs.addAll(enabled.map { it to true })
+        mutableTabs.addAll(AndroidAutoTab.entries.filterNot { it in enabled }.map { it to false })
+    }
+
+    LaunchedEffect(showDialog, encodedTabs) {
+        updateTabs(encodedTabs)
+    }
+
+    PreferenceEntry(
+        title = { Text(stringResource(R.string.android_auto_tab_arrangement)) },
+        description = stringResource(R.string.android_auto_tab_arrangement_description),
+        icon = { Icon(Icons.Rounded.DirectionsCar, null) },
+        onClick = {
+            showDialog = true
+        }
+    )
+
+    if (showDialog) {
+        ActionPromptDialog(
+            title = stringResource(R.string.android_auto_tab_arrangement),
+            onDismiss = { showDialog = false },
+            onConfirm = {
+                onEncodedTabsChange(AndroidAutoTab.encode(mutableTabs.filter { it.second }.map { it.first }))
+                showDialog = false
+            },
+            onReset = {
+                val encoded = AndroidAutoTab.encode(AndroidAutoTab.DEFAULT)
+                onEncodedTabsChange(encoded)
+                updateTabs(encoded)
+            },
+            onCancel = {
+                showDialog = false
+            }
+        ) {
+            LazyColumn(
+                state = lazyListState,
+                modifier = Modifier
+                    .padding(vertical = 12.dp)
+                    .border(
+                        2.dp,
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
+                        RoundedCornerShape(ThumbnailCornerRadius)
+                    )
+            ) {
+                itemsIndexed(
+                    items = mutableTabs,
+                    key = { _, item -> item.first }
+                ) { _, tab ->
+                    ReorderableItem(
+                        state = reorderableState,
+                        key = tab.first
+                    ) {
+                        val enabledCount = mutableTabs.count { it.second }
+                        val canToggle = if (tab.second) enabledCount > 1 else enabledCount < AndroidAutoTab.MAX_TABS
+
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .padding(start = 12.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)
+                                .fillMaxWidth()
+                                .toggleable(
+                                    value = tab.second,
+                                    enabled = canToggle,
+                                    role = Role.Checkbox,
+                                    onValueChange = { mutableTabs[mutableTabs.indexOf(tab)] = tab.copy(second = it) },
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .background(
+                                        if (tab.second) MaterialTheme.colorScheme.primary
+                                        else Color.Transparent
+                                    )
+                            ) {
+                                Row(
+                                    Modifier
+                                        .padding(start = 8.dp)
+                                        .background(MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Text(
+                                        text = stringResource(tab.first.titleId),
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.DragHandle,
+                                contentDescription = null,
+                                modifier = Modifier.draggableHandle()
+                            )
+                        }
+                    }
+                }
+            }
+
+            InfoLabel(stringResource(R.string.android_auto_tab_arrangement_limit, AndroidAutoTab.MAX_TABS))
         }
     }
 }

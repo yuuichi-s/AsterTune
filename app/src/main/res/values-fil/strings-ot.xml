@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="android_auto">Android Auto</string>
     <string name="folders">Mga folder</string>
     <string name="library">Library</string>
     <string name="recent_activity">Kamakailang aktibidad</string>
@@ -339,4 +338,8 @@
     <string name="speed_medium">Katamtaman</string>
     <string name="speed_fast">Mabilis</string>
     <string name="speed_very_fast">Napakabilis</string>
+    <string name="android_auto_tab_arrangement">Ayusin ang mga tab ng Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Piliin kung aling mga tab ang lalabas sa Android Auto at ayusin ang pagkakasunod-sunod ng mga ito</string>
+    <string name="android_auto_tab_arrangement_limit">Pumili ng 1 hanggang %1$d tab.</string>
+    <string name="android_auto_queue_playing">%1$s · Nagpi-play ngayon</string>
 </resources>

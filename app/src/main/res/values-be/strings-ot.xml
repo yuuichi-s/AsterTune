@@ -50,4 +50,8 @@
     <string name="dl_select_folder">Выбраць папку</string>
     <string name="tab_arrangement_description">Выберыце, якія ўкладкі будуць паказвацца ўнізе праграмы і ў якім парадку. Перазапусціце праграму, каб ужыць змены</string>
     <string name="filter_arrangement_description">Выберыце, якія фільтры будуць паказвацца на экране бібліятэкі</string>
+    <string name="android_auto_tab_arrangement">Упарадкаваць укладкі Android Auto</string>
+    <string name="android_auto_tab_arrangement_description">Выберыце, якія ўкладкі будуць паказвацца ў Android Auto і ў якім парадку</string>
+    <string name="android_auto_tab_arrangement_limit">Выберыце ад 1 да %1$d укладак.</string>
+    <string name="android_auto_queue_playing">%1$s · Зараз іграе</string>
 </resources>
