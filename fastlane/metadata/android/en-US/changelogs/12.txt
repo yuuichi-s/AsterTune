@@ -1,0 +1,10 @@
+AsterTune 1.0.11
+
+Features
+- Add a Queues tab to Android Auto, and choose which tabs it shows.
+- Add a setting to show only songs in other users' and official playlists.
+
+Fixes
+- Load empty YouTube Music playlists, and show Retry when one fails to load.
+- Make synced playlists match YouTube Music after you add, remove, or move songs.
+- Open the menu when you long-press an album, artist, or playlist in YouTube Music search results.
