@@ -14,6 +14,8 @@ import io.github.yuuichi_s.astertune.constants.ScanPathsKey
 import io.github.yuuichi_s.astertune.constants.ScannerMatchCriteria
 import io.github.yuuichi_s.astertune.db.InternalDatabase
 import io.github.yuuichi_s.astertune.db.MusicDatabase
+import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
+import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
 import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.utils.dataStore
 import io.github.yuuichi_s.astertune.utils.get
@@ -22,6 +24,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -37,6 +40,8 @@ class LocalMediaScannerTest {
     private lateinit var database: MusicDatabase
     private lateinit var scanner: LocalMediaScanner
     private var scanPathsWasSaved = true
+    private lateinit var archiveFile: File
+    private var archiveBackup: ByteArray? = null
 
     @Before
     fun setUp() = runBlocking {
@@ -46,6 +51,9 @@ class LocalMediaScannerTest {
         if (!scanPathsWasSaved) {
             context.dataStore.edit { it[ScanPathsKey] = "" }
         }
+
+        archiveFile = File(context.filesDir, MissingSongArchive.FILENAME)
+        archiveBackup = archiveFile.takeIf { it.exists() }?.readBytes()
 
         val external = requireNotNull(context.getExternalFilesDir(null))
         directory = File(external, "scanner-test-${java.util.UUID.randomUUID()}")
@@ -64,6 +72,9 @@ class LocalMediaScannerTest {
                 if (::database.isInitialized) database.close()
             } finally {
                 if (!scanPathsWasSaved) context.dataStore.edit { it.remove(ScanPathsKey) }
+                if (::archiveFile.isInitialized) {
+                    archiveBackup?.let(archiveFile::writeBytes) ?: archiveFile.delete()
+                }
                 if (::directory.isInitialized) check(directory.deleteRecursively())
             }
         }
@@ -106,7 +117,6 @@ class LocalMediaScannerTest {
         val file = copyAudio("a-before.flac", "a.flac")
         quick(file)
         val before = database.allLocalDbSongs().single()
-        // Keep the title: syncDB applies a title prefilter even when paths match.
         copyAudio("a-after.flac", "a.flac")
         full(file)
         val after = database.allLocalDbSongs().single()
@@ -115,6 +125,66 @@ class LocalMediaScannerTest {
         assertTags(after, "Scanner Song A", "Updated Artist", "Updated Album")
         assertAlbumArtists(after, "Updated Artist")
         assertNotNull(database.format(after.id).first())
+    }
+
+    @Test
+    fun fullScanRefreshesTitleThatDoesNotContainOldTitleMatchingTitle() =
+        assertFullScanRefreshesLongerTitle(ScannerMatchCriteria.LEVEL_1)
+
+    @Test
+    fun fullScanRefreshesTitleThatDoesNotContainOldTitleMatchingArtists() =
+        assertFullScanRefreshesLongerTitle(ScannerMatchCriteria.LEVEL_2)
+
+    @Test
+    fun fullScanRefreshesTitleThatDoesNotContainOldTitleMatchingAlbum() =
+        assertFullScanRefreshesLongerTitle(ScannerMatchCriteria.LEVEL_3)
+
+    @Test
+    fun songMissingDuringTitleChangeGetsItsLikeAndPlaylistBack() = runBlocking {
+        val a = copyAudio("a-before.flac", "a.flac")
+        val b = copyAudio("b.flac", "b.flac")
+        quick(a, b)
+        val song = database.allLocalDbSongs().single { it.song.localPath == a.absolutePath }
+        database.awaitTransaction {
+            update(song.song.copy(liked = true))
+            insert(PlaylistEntity(id = "playlist", name = "Playlist"))
+            insert(PlaylistSongMap(playlistId = "playlist", songId = song.id, position = 0))
+        }
+        check(a.delete())
+        full(b)
+        assertNull(database.allLocalDbSongs().singleOrNull { it.song.localPath == a.absolutePath })
+
+        copyAudio("a-renamed.flac", "a.flac")
+        full(a, b)
+        val restored = database.allLocalDbSongs().single { it.song.localPath == a.absolutePath }
+        assertEquals("Scanner Song A Renamed", restored.song.title)
+        assertTrue(restored.song.liked)
+        assertEquals(listOf("playlist"), database.songMapsToPlaylist(restored.id).map { it.playlistId })
+    }
+
+    @Test
+    fun fullScanLinksOnlyArtistsAlbumsAndGenresWithTheSameName() = runBlocking {
+        val c = copyAudio("c-jpop.flac", "c.flac")
+        val d = copyAudio("d-before.flac", "d.flac")
+        val e = copyAudio("e-before.flac", "e.flac")
+        // Register J-Pop first to check that a search for Pop does not select it.
+        quick(c)
+        quick(c, d, e)
+        copyAudio("d-after.flac", "d.flac")
+        copyAudio("e-after.flac", "e.flac")
+        full(c, d, e)
+
+        val songs = database.allLocalDbSongs().associateBy { it.song.localPath }
+        val songC = songs.getValue(c.absolutePath)
+        val songD = songs.getValue(d.absolutePath)
+        val songE = songs.getValue(e.absolutePath)
+        assertTags(songD, "Scanner Song D", "Ado", "Adorable")
+        assertEquals(listOf("Pop"), songD.genre?.map { it.title })
+        assertEquals(songC.artists.map { it.id }, songE.artists.map { it.id })
+        assertEquals(songC.song.albumId, songE.song.albumId)
+        assertEquals(songC.genre?.map { it.id }, songE.genre?.map { it.id })
+        assertTags(songC, "Scanner Song C", "Adorable", "Adorable Album")
+        assertEquals(listOf("J-Pop"), songC.genre?.map { it.title })
     }
 
     @Test
@@ -127,6 +197,17 @@ class LocalMediaScannerTest {
         val remainingId = before.single { it.song.localPath == b.absolutePath }.id
         full(b)
         assertEquals(listOf(remainingId), database.allLocalDbSongs().map { it.id })
+    }
+
+    private fun assertFullScanRefreshesLongerTitle(criteria: ScannerMatchCriteria) = runBlocking {
+        val file = copyAudio("a-before.flac", "a.flac")
+        quick(file)
+        val before = database.allLocalDbSongs().single()
+        copyAudio("a-renamed.flac", "a.flac")
+        full(file, criteria = criteria)
+        val after = database.allLocalDbSongs().single()
+        assertEquals(before.id, after.id)
+        assertEquals("Scanner Song A Renamed", after.song.title)
     }
 
     private fun copyAudio(asset: String, name: String): File = File(directory, name).also { file ->
@@ -152,9 +233,8 @@ class LocalMediaScannerTest {
         database, files.map(::uri), ScannerMatchCriteria.LEVEL_2, false, false,
     )
 
-    private suspend fun full(vararg files: File) = scanner.fullSync(
-        database, files.map(::uri), ScannerMatchCriteria.LEVEL_2, false, false,
-    )
+    private suspend fun full(vararg files: File, criteria: ScannerMatchCriteria = ScannerMatchCriteria.LEVEL_2) =
+        scanner.fullSync(database, files.map(::uri), criteria, false, false)
 
     private fun assertTags(song: Song, title: String, artist: String, album: String) {
         assertEquals(title, song.song.title)

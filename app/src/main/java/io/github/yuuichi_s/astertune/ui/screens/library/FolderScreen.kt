@@ -545,7 +545,7 @@ fun FolderScreen(
                         playerConnection.playQueue(
                             ListQueue(
                                 title = currDir.currentDir.substringAfterLast('/'),
-                                items = listedSongs.map { it.toMediaMetadata() },
+                                items = listedSongs.map { (latestSongs[it.id] ?: it).toMediaMetadata() },
                                 startIndex = listedSongs.indexOfFirst { it.id == song.id }
                             )
                         )

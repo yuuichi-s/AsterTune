@@ -232,6 +232,25 @@ object QueueReducer {
         state.copy(queues = state.queues.map { if (it.id == id) it.copy(title = name) else it })
 
     /**
+     * Updates the metadata of all queue entries with the same song ID as [song].
+     *
+     * Preserves entry IDs and reuses unchanged entries and queues.
+     * Returns [state] itself if nothing changes.
+     */
+    fun replaceSong(state: QueueState, song: MediaMetadata): QueueState {
+        fun QueueEntry.outdated() = this.song.id == song.id && !this.song.hasSameDetails(song)
+        if (state.queues.none { q -> q.entries.any { it.outdated() } }) return state
+
+        return state.copy(queues = state.queues.map { q ->
+            if (q.entries.none { it.outdated() }) {
+                q
+            } else {
+                q.copy(entries = q.entries.map { if (it.outdated()) it.copy(song = song) else it })
+            }
+        })
+    }
+
+    /**
      * Removes a song as [removeSong] on a queue does. Removing the last song removes the queue as
      * [deleteQueue] does.
      *

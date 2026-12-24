@@ -1130,6 +1130,19 @@ class MusicService : MediaLibraryService(),
     fun renameQueue(queueId: Long, name: String) =
         queueController.execute(QueueCommand.RenameQueue(queueId, name))
 
+    /** Updates the edited song in all open queues. Main thread only. */
+    fun replaceEditedSong(song: MediaMetadata) =
+        queueController.execute(QueueCommand.ReplaceEditedSong(song))
+
+    /** Reloads the edited file if [songId] is the current song. Main thread only. */
+    fun reloadEditedSongFile(songId: String) {
+        // Stopping the player clears queuePlaylistId.
+        val playlistId = queuePlaylistId
+        if (player.reloadIfCurrentSong(songId)) {
+            queuePlaylistId = playlistId
+        }
+    }
+
     /**
      * Shuffles or un-shuffles the current queue, keeping the player's current song, and loads
      * it into the player. Does nothing if there is no current queue. Main thread only.

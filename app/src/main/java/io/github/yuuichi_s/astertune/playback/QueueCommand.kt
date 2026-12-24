@@ -222,6 +222,8 @@ sealed interface QueueCommand<R> {
 
     data class RenameQueue(val queueId: Long, val name: String) : QueueCommand<Unit>
 
+    data class ReplaceEditedSong(val song: MediaMetadata) : QueueCommand<Unit>
+
     /**
      * If the position of the queue is outside the queue, selects the first song and turns
      * shuffle off. The result is the queue, or null if it is not open.

@@ -1,8 +1,6 @@
 package io.github.yuuichi_s.astertune.utils
 
 import android.net.Uri
-import io.github.yuuichi_s.astertune.db.entities.AlbumEntity
-import io.github.yuuichi_s.astertune.db.entities.ArtistEntity
 import java.math.BigInteger
 import java.security.MessageDigest
 import kotlin.math.absoluteValue
@@ -77,46 +75,6 @@ fun formatFileSize(sizeBytes: Long): String {
 /*
  * Whacko methods
  */
-
-/**
- * Find the matching string, if not found the closest super string
- */
-fun closestMatch(query: String, stringList: List<ArtistEntity>): ArtistEntity? {
-    // Check for exact match first
-
-    val exactMatch = stringList.find { query.equals(it.name.lowercase(), true) }
-    if (exactMatch != null) {
-        return exactMatch
-    }
-
-    // Check for query as substring in any of the strings
-    val substringMatches = stringList.filter { it.name.contains(query) }
-    if (substringMatches.isNotEmpty()) {
-        return substringMatches.minByOrNull { it.name.length }
-    }
-
-    return null
-}
-
-/**
- * Find the matching string, if not found the closest super string
- */
-fun closestAlbumMatch(query: String, stringList: List<AlbumEntity>): AlbumEntity? {
-    // Check for exact match first
-
-    val exactMatch = stringList.find { query.equals(it.title, true) }
-    if (exactMatch != null) {
-        return exactMatch
-    }
-
-    // Check for query as substring in any of the strings
-    val substringMatches = stringList.filter { it.title.contains(query) }
-    if (substringMatches.isNotEmpty()) {
-        return substringMatches.minByOrNull { it.title.length }
-    }
-
-    return null
-}
 
 /**
  * Convert a number to a string representation

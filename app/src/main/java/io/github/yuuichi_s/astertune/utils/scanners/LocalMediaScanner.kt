@@ -46,8 +46,7 @@ import io.github.yuuichi_s.astertune.models.DirectoryTree
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.SongTempData
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
-import io.github.yuuichi_s.astertune.utils.closestAlbumMatch
-import io.github.yuuichi_s.astertune.utils.closestMatch
+import io.github.yuuichi_s.astertune.tagedit.TagValues
 import io.github.yuuichi_s.astertune.utils.dataStore
 import io.github.yuuichi_s.astertune.utils.get
 import io.github.yuuichi_s.astertune.utils.lmScannerCoroutine
@@ -251,10 +250,10 @@ class LocalMediaScanner(context: Context) {
             }
 
             // check if this song is known to the library
-            val songMatch = allLocalSongs.candidates(song.song).firstOrNull {
-                it.song.title.contains(song.song.title, true) &&
-                        compareSong(it, song.song, matchStrength, strictFileNames, strictFilePaths)
-            }
+            // Match by path first so tag edits do not create a new library entry.
+            val candidates = allLocalSongs.candidates(song.song)
+            val songMatch = candidates.firstOrNull { isSamePath(it, song.song) }
+                ?: candidates.firstOrNull { compareSong(it, song.song, matchStrength, strictFileNames, strictFilePaths) }
 
             if (SCANNER_DEBUG && songMatch != null) {
                 Log.v(TAG, "FIRST Found songs ${songMatch.song.title}")
@@ -305,19 +304,18 @@ class LocalMediaScanner(context: Context) {
                 // update artists and genre
                 database.awaitTransaction {
                     // get any existing matches
-                    song.song.artists.forEachIndexed { index, it ->
-                        val dbQuery = localArtistsByNameFuzzy(it.name).sortedBy { item -> item.name.length }
-                        val dbArtist = closestMatch(it.name, dbQuery)
+                    song.song.artists.forEach {
+                        val dbArtist = localArtistsByNameFuzzy(it.name).firstOrNull { item -> isSameName(item.name, it.name) }
                         artistsToDo.add(Pair(dbArtist, it))
                     }
-                    song.song.genre?.forEachIndexed { index, it ->
-                        val dbGenre = localGenreByNameFuzzy(it.title).firstOrNull()
+                    song.song.genre?.forEach {
+                        val dbGenre = localGenreByNameFuzzy(it.title).firstOrNull { item -> isSameName(item.title, it.title) }
                         genreToDo.add(Pair(dbGenre, it))
                     }
 
                     song.song.album?.let {
-                        val dbQuery = localAlbumsByNameFuzzy(it.title).sortedBy { item -> item.title.length }
-                        albumToDo = Pair(closestAlbumMatch(it.title, dbQuery), it)
+                        val dbAlbum = localAlbumsByNameFuzzy(it.title).firstOrNull { item -> isSameName(item.title, it.title) }
+                        albumToDo = Pair(dbAlbum, it)
                     }
 
                     // update song
@@ -379,11 +377,10 @@ class LocalMediaScanner(context: Context) {
                 if (SCANNER_DEBUG)
                     Log.v(TAG, "NOT found in database, adding song: ${song.song.title}")
 
-                val archived = restoreCandidates.firstOrNull {
-                    val match = it.toMatchSong()
-                    match.song.title.contains(song.song.title, true) &&
-                            compareSong(match, song.song, matchStrength, strictFileNames, strictFilePaths)
-                }
+                val archived = restoreCandidates.firstOrNull { isSamePath(it.toMatchSong(), song.song) }
+                    ?: restoreCandidates.firstOrNull {
+                        compareSong(it.toMatchSong(), song.song, matchStrength, strictFileNames, strictFilePaths)
+                    }
                 if (archived != null) {
                     restoreCandidates.remove(archived)
                     songsToRestore.add(song to archived)
@@ -449,72 +446,74 @@ class LocalMediaScanner(context: Context) {
         scannerProgressCurrent.value = 0
         scannerProgressProbe.value = 0
 
-        Log.d(TAG, "Scanning for files...")
-        // get list of all songs in db, then get songs unknown to the database
-        // TODO: duplicate songs with different paths will cycle through paths, causing it to be synced instead of ignored...
-        val allSongs = database.allLocalSongs().fastMapNotNull { it.song.localPath }.toSet()
-        val converted = newSongs.map { uri ->
-            fileFromUri(context, uri)?.absolutePath
-                ?: throw IOException("Could not resolve local file path: $uri")
-        }
-        val delta = converted.minus(allSongs)
-        Log.d(TAG, "Songs found: ${delta.size}")
-        val mod = if (newSongs.size < 20) {
-            2
-        } else if (newSongs.size < 50) {
-            8
-        } else {
-            20
-        }
-
-        val abortMessage = "Scanner canceled during Quick (additive delta) Library Sync"
-        val finalSongs = if (!SYNC_SCANNER) {
-            extractConcurrently(delta.map { File(it) }, mod, abortMessage)
-        } else {
-            val songs = ArrayList<SongTempData>()
-            delta.forEach { s ->
-                if (scannerRequestCancel) {
-                    Log.i(TAG, "WARNING: Requested to cancel. Aborting.")
-                    throw ScannerAbortException(abortMessage)
-                }
-
-                if (SCANNER_DEBUG) {
-                    Log.v(TAG, "PATH: $s")
-                }
-
-                // force synchronous scanning of songs. Do not catch errors
-                songs.add(advancedScan(File(s)))
-                scannerProgressProbe.value++
-                if (SCANNER_DEBUG && scannerProgressProbe.value % 5 == 0) {
-                    Log.d(
-                        TAG,
-                        "------------ SCAN: Full Scanner: ${scannerProgressProbe.value} discovered ------------"
-                    )
-                }
-                if (scannerProgressProbe.value % 5 == 0) {
-                    scannerProgressCurrent.value = scannerProgressProbe.value
-                }
+        LocalSongWriteLock.scanOrSave.withLock {
+            Log.d(TAG, "Scanning for files...")
+            // get list of all songs in db, then get songs unknown to the database
+            // TODO: duplicate songs with different paths will cycle through paths, causing it to be synced instead of ignored...
+            val allSongs = database.allLocalSongs().fastMapNotNull { it.song.localPath }.toSet()
+            val converted = newSongs.map { uri ->
+                fileFromUri(context, uri)?.absolutePath
+                    ?: throw IOException("Could not resolve local file path: $uri")
             }
-            songs
-        }
+            val delta = converted.minus(allSongs)
+            Log.d(TAG, "Songs found: ${delta.size}")
+            val mod = if (newSongs.size < 20) {
+                2
+            } else if (newSongs.size < 50) {
+                8
+            } else {
+                20
+            }
 
-        if (finalSongs.isNotEmpty()) {
+            val abortMessage = "Scanner canceled during Quick (additive delta) Library Sync"
+            val finalSongs = if (!SYNC_SCANNER) {
+                extractConcurrently(delta.map { File(it) }, mod, abortMessage)
+            } else {
+                val songs = ArrayList<SongTempData>()
+                delta.forEach { s ->
+                    if (scannerRequestCancel) {
+                        Log.i(TAG, "WARNING: Requested to cancel. Aborting.")
+                        throw ScannerAbortException(abortMessage)
+                    }
+
+                    if (SCANNER_DEBUG) {
+                        Log.v(TAG, "PATH: $s")
+                    }
+
+                    // force synchronous scanning of songs. Do not catch errors
+                    songs.add(advancedScan(File(s)))
+                    scannerProgressProbe.value++
+                    if (SCANNER_DEBUG && scannerProgressProbe.value % 5 == 0) {
+                        Log.d(
+                            TAG,
+                            "------------ SCAN: Full Scanner: ${scannerProgressProbe.value} discovered ------------"
+                        )
+                    }
+                    if (scannerProgressProbe.value % 5 == 0) {
+                        scannerProgressCurrent.value = scannerProgressProbe.value
+                    }
+                }
+                songs
+            }
+
+            if (finalSongs.isNotEmpty()) {
+                scannerState.value = 0
+                syncDB(database, finalSongs, null, matchCriteria, strictFileNames, strictFilePaths, noDisable = true)
+                scannerState.value = 2
+            } else {
+                Log.i(TAG, "Not syncing, no valid songs found!")
+            }
+
+            scannerProgressCurrent.value = scannerProgressProbe.value
+            // syncDB skips this step, so missing songs are removed here
+            scannerState.value = 3
+            removeMissingSongs(converted.toSet(), database, matchCriteria, strictFileNames, strictFilePaths)
+            reportUnmergedGroups(finalize(database))
+            database.awaitTransaction { refreshLocalAlbums() }
+
             scannerState.value = 0
-            syncDB(database, finalSongs, null, matchCriteria, strictFileNames, strictFilePaths, noDisable = true)
-            scannerState.value = 2
-        } else {
-            Log.i(TAG, "Not syncing, no valid songs found!")
+            Log.i(TAG, "------------ SYNC: Finished Quick (additive delta) Library Sync ------------")
         }
-
-        scannerProgressCurrent.value = scannerProgressProbe.value
-        // syncDB skips this step, so missing songs are removed here
-        scannerState.value = 3
-        removeMissingSongs(converted.toSet(), database, matchCriteria, strictFileNames, strictFilePaths)
-        reportUnmergedGroups(finalize(database))
-        database.awaitTransaction { refreshLocalAlbums() }
-
-        scannerState.value = 0
-        Log.i(TAG, "------------ SYNC: Finished Quick (additive delta) Library Sync ------------")
     }
 
 
@@ -558,48 +557,50 @@ class LocalMediaScanner(context: Context) {
         scannerProgressTotal.value = newSongs.size
         scannerProgressCurrent.value = 0
         scannerProgressProbe.value = 0
-        val files = newSongs.map { uri ->
-            fileFromUri(context, uri) ?: throw IOException("Could not resolve local file path: $uri")
-        }
-        val foundPaths = files.mapTo(HashSet()) { it.absolutePath }
-        val mod = if (newSongs.size < 20) {
-            2
-        } else if (newSongs.size < 50) {
-            8
-        } else {
-            20
-        }
-
-        val abortMessage = "Scanner canceled during FULL Library Sync"
-        val finalSongs = if (!SYNC_SCANNER) {
-            extractConcurrently(files, mod, abortMessage)
-        } else {
-            val songs = ArrayList<SongTempData>()
-            files.forEach { file ->
-                if (scannerRequestCancel) {
-                    Log.i(TAG, "WARNING: Requested to cancel. Aborting.")
-                    throw ScannerAbortException(abortMessage)
-                }
-
-                if (SCANNER_DEBUG)
-                    Log.d(TAG, "PATH: $file")
-
-                // force synchronous scanning of songs. Do not catch errors
-                songs.add(advancedScan(file))
+        LocalSongWriteLock.scanOrSave.withLock {
+            val files = newSongs.map { uri ->
+                fileFromUri(context, uri) ?: throw IOException("Could not resolve local file path: $uri")
             }
-            songs
+            val foundPaths = files.mapTo(HashSet()) { it.absolutePath }
+            val mod = if (newSongs.size < 20) {
+                2
+            } else if (newSongs.size < 50) {
+                8
+            } else {
+                20
+            }
+
+            val abortMessage = "Scanner canceled during FULL Library Sync"
+            val finalSongs = if (!SYNC_SCANNER) {
+                extractConcurrently(files, mod, abortMessage)
+            } else {
+                val songs = ArrayList<SongTempData>()
+                files.forEach { file ->
+                    if (scannerRequestCancel) {
+                        Log.i(TAG, "WARNING: Requested to cancel. Aborting.")
+                        throw ScannerAbortException(abortMessage)
+                    }
+
+                    if (SCANNER_DEBUG)
+                        Log.d(TAG, "PATH: $file")
+
+                    // force synchronous scanning of songs. Do not catch errors
+                    songs.add(advancedScan(file))
+                }
+                songs
+            }
+
+            scannerProgressCurrent.value = scannerProgressProbe.value
+            /**
+             * TODO: Delete all local format entity before scan
+             */
+            scannerState.value = 0
+            syncDB(database, finalSongs, foundPaths, matchCriteria, strictFileNames, strictFilePaths, refreshExisting = true)
+            scannerState.value = 2
+
+            scannerState.value = 0
+            Log.i(TAG, "------------ SYNC: Finished FULL Library Sync ------------")
         }
-
-        scannerProgressCurrent.value = scannerProgressProbe.value
-        /**
-         * TODO: Delete all local format entity before scan
-         */
-        scannerState.value = 0
-        syncDB(database, finalSongs, foundPaths, matchCriteria, strictFileNames, strictFilePaths, refreshExisting = true)
-        scannerState.value = 2
-
-        scannerState.value = 0
-        Log.i(TAG, "------------ SYNC: Finished FULL Library Sync ------------")
     }
 
     /**
@@ -970,7 +971,7 @@ class LocalMediaScanner(context: Context) {
         bookmarkedAt: (T) -> LocalDateTime?,
         merge: suspend (survivor: T, duplicates: List<T>) -> Boolean,
     ): Int {
-        val groups = rows.groupBy { name(it).lowercase() }.values.filter { it.size > 1 }
+        val groups = rows.groupBy { TagValues.localNameKey(name(it)) }.values.filter { it.size > 1 }
         Log.d(TAG, "Start finalize (duplicate $kind) job. Number of groups: ${groups.size}")
 
         var merged = 0
@@ -1483,6 +1484,11 @@ private class SongMatchIndex<T>(private val songOf: (T) -> Song) {
         return (byTitleHits + byPathHits).distinct().sorted().map { items[it] }
     }
 }
+
+private fun isSamePath(a: Song, b: Song): Boolean =
+    !a.song.localPath.isNullOrBlank() && a.song.localPath == b.song.localPath
+
+private fun isSameName(a: String, b: String): Boolean = TagValues.localNameKey(a) == TagValues.localNameKey(b)
 
 /**
  * The survivor [target] after merging [merged] duplicates into it, or null when it does not change.

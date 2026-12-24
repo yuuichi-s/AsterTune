@@ -41,7 +41,9 @@ import io.github.yuuichi_s.astertune.db.entities.SongEntity
 import io.github.yuuichi_s.astertune.db.entities.SongGenreMap
 import io.github.yuuichi_s.astertune.extensions.toSQLiteQuery
 import io.github.yuuichi_s.astertune.models.MediaMetadata
+import io.github.yuuichi_s.astertune.models.SongTempData
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
+import io.github.yuuichi_s.astertune.tagedit.TagValues
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDateTime
 
@@ -302,6 +304,71 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
                 )
             )
         }
+    }
+
+    @Query("SELECT * FROM song WHERE id = :songId AND isLocal = 1")
+    fun localSongEntity(songId: String): SongEntity?
+
+    @Query("SELECT `index` FROM song_album_map WHERE songId = :songId AND albumId = :albumId")
+    fun songAlbumIndex(songId: String, albumId: String): Int?
+
+    /**
+     * Updates a local song and its relationships using the tags in [scanned].
+     *
+     * Preserves the song ID, user data, and loudness. Matches local artists,
+     * albums, and genres by [TagValues.localNameKey] and creates missing ones.
+     *
+     * Removes unbookmarked local artists, albums, and genres with no remaining songs
+     * and refreshes local album metadata.
+     *
+     * @return false if [songId] does not identify a local song
+     */
+    @Transaction
+    fun relinkEditedLocalSong(songId: String, scanned: SongTempData): Boolean {
+        val old = localSongEntity(songId) ?: return false
+        val tags = scanned.song
+
+        val localArtists = allLocalArtists()
+        val artists = tags.artists.map { artist ->
+            localArtists.firstOrNull { TagValues.localNameKey(it.name) == TagValues.localNameKey(artist.name) }
+                ?: artist.also { insert(it) }
+        }
+        val localGenres = allLocalGenres()
+        val genres = tags.genre.orEmpty().map { genre ->
+            localGenres.firstOrNull { TagValues.localNameKey(it.title) == TagValues.localNameKey(genre.title) }
+                ?: genre.also { insert(it) }
+        }
+        val existingAlbum = tags.album?.let { album ->
+            allLocalAlbums().firstOrNull { TagValues.localNameKey(it.title) == TagValues.localNameKey(album.title) }
+        }
+        val album = existingAlbum ?: tags.album?.also { insert(it) }
+        val albumIndex = existingAlbum?.let { songAlbumIndex(songId, it.id) ?: it.songCount } ?: 0
+
+        update(
+            tags.song.copy(
+                id = old.id,
+                inLibrary = old.inLibrary ?: tags.song.inLibrary,
+                dateDownload = old.dateDownload,
+                liked = old.liked,
+                likedDate = old.likedDate,
+                albumId = album?.id,
+                albumName = album?.title,
+            )
+        )
+        scanned.format?.let { upsert(it.copy(id = old.id, loudnessDb = formatLoudnessDb(old.id))) }
+
+        unlinkSongArtists(old.id)
+        unlinkSongAlbums(old.id)
+        unlinkSongGenres(old.id)
+        artists.forEachIndexed { index, artist -> insert(SongArtistMap(old.id, artist.id, index)) }
+        genres.forEachIndexed { index, genre -> insert(SongGenreMap(old.id, genre.id, index)) }
+        album?.let { insert(SongAlbumMap(old.id, it.id, albumIndex)) }
+
+        deleteUnbookmarkedLocalArtistsWithoutSongs()
+        deleteUnbookmarkedLocalAlbumsWithoutSongs()
+        deleteUnbookmarkedLocalGenresWithoutSongs()
+        refreshLocalAlbums()
+        return true
     }
 
     @Transaction

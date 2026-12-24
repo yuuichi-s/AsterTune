@@ -23,13 +23,12 @@ import io.github.yuuichi_s.astertune.db.entities.GenreEntity
 import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.db.entities.SongEntity
 import io.github.yuuichi_s.astertune.models.SongTempData
+import io.github.yuuichi_s.astertune.tagedit.TagValues
 import io.github.yuuichi_s.astertune.ui.utils.ARTIST_SEPARATORS
 import io.github.yuuichi_s.astertune.ui.utils.EXTRACTOR_TAG
 import com.kyant.taglib.TagLib
 import java.io.File
-import java.lang.Integer.parseInt
 import java.time.Instant
-import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 
@@ -58,8 +57,7 @@ class TagLibScanner : MetadataScanner {
             var albumName: String? = null
             var trackNumber: Int? = null
             var discNumber: Int? = null
-            var year: Int? = null
-            var date: LocalDateTime? = null
+            val dateValues = ArrayList<String>()
             var bitsPerSample: Int? = null
 
             var extraData = "" // extra data field
@@ -103,38 +101,9 @@ class TagLibScanner : MetadataScanner {
                                 genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal.trim(), isLocal = true))
                             }
                         }
-                        // date can have multiple list elements, though let it parse via string regardless
-                        "DATE", "date" -> {
-                            try {
-                                if (date == null) {
-                                    date = LocalDate.parse(it.trim()).atStartOfDay()
-                                }
-                            } catch (e: Exception) {
-                                if (SCANNER_DEBUG) e.printStackTrace()
-                                try {
-                                    if (year == null) {
-                                        year = date?.year ?: parseInt(it.trim())
-                                    }
-                                } catch (e: Exception) {
-                                    if (SCANNER_DEBUG) e.printStackTrace()
-                                }
-                            }
-                        }
-
-                        "TRACKNUMBER" -> {
-                            try {
-                                trackNumber = parseInt(it.substringBefore('/').trim())
-                            } catch (e: Exception) {
-                                if (SCANNER_DEBUG) e.printStackTrace()
-                            }
-                        }
-                        "DISCNUMBER" -> {
-                            try {
-                                discNumber = parseInt(it.substringBefore('/').trim())
-                            } catch (e: Exception) {
-                                if (SCANNER_DEBUG) e.printStackTrace()
-                            }
-                        }
+                        "DATE", "date" -> dateValues.add(it)
+                        "TRACKNUMBER" -> TagValues.number(it)?.let { number -> trackNumber = number }
+                        "DISCNUMBER" -> TagValues.number(it)?.let { number -> discNumber = number }
                         else -> {
                             extraData += "$key: $it\n"
                         }
@@ -145,6 +114,8 @@ class TagLibScanner : MetadataScanner {
             if (EXTRACTOR_DEBUG && DEBUG_SAVE_OUTPUT) {
                 Log.v(EXTRACTOR_TAG, "Full output for: ${file.absolutePath} \n $allData")
             }
+
+            val (year, date) = TagValues.releaseDate(dateValues)
 
             val timeNow = LocalDateTime.now()
 

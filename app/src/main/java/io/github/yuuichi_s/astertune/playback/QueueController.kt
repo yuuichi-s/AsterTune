@@ -377,6 +377,14 @@ class QueueController(
 
         is QueueCommand.RenameQueue -> renameQueue(command.queueId, command.name)
 
+        is QueueCommand.ReplaceEditedSong -> {
+            val changed = QueueReducer.replaceSong(queueState, command.song)
+            if (changed != queueState) {
+                replace(changed)
+            }
+            Unit
+        }
+
         is QueueCommand.ReopenQueues -> if (!isLatestReload(command.reloadId)) {
             null
         } else {
