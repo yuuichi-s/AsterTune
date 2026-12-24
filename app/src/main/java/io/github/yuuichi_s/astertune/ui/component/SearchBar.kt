@@ -89,6 +89,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
 import io.github.yuuichi_s.astertune.constants.AppBarHeight
+import io.github.yuuichi_s.astertune.ui.utils.updateHeightOffsetLimit
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -125,9 +126,7 @@ fun SearchBar(
         -(AppBarHeight.toPx() + WindowInsets.systemBars.getTop(this))
     }
     SideEffect {
-        if (scrollBehavior.state.heightOffsetLimit != heightOffsetLimit) {
-            scrollBehavior.state.heightOffsetLimit = heightOffsetLimit
-        }
+        scrollBehavior.state.updateHeightOffsetLimit(heightOffsetLimit)
     }
 
     val animationProgress: Float by animateFloatAsState(

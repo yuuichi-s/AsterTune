@@ -248,9 +248,9 @@ fun LibraryAlbumsScreen(
                 }
             ),
     ) {
-        ScrollToTopManager(navController, lazyListState)
         when (viewType) {
             LibraryViewType.LIST -> {
+                ScrollToTopManager(navController, lazyListState)
                 LazyColumn(
                     state = lazyListState,
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -302,7 +302,7 @@ fun LibraryAlbumsScreen(
             }
 
             LibraryViewType.GRID -> {
-
+                ScrollToTopManager(navController, lazyGridState)
                 LazyVerticalGrid(
                     state = lazyGridState,
                     columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),

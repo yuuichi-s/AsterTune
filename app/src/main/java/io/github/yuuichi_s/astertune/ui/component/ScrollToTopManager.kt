@@ -10,6 +10,7 @@
 package io.github.yuuichi_s.astertune.ui.component
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -18,13 +19,21 @@ import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 
 @Composable
-fun ScrollToTopManager(navController: NavController, lazyListState : LazyListState) {
+fun ScrollToTopManager(navController: NavController, lazyListState: LazyListState) =
+    ScrollToTopManager(navController) { lazyListState.animateScrollToItem(0) }
+
+@Composable
+fun ScrollToTopManager(navController: NavController, lazyGridState: LazyGridState) =
+    ScrollToTopManager(navController) { lazyGridState.animateScrollToItem(0) }
+
+@Composable
+private fun ScrollToTopManager(navController: NavController, scrollToFirstItem: suspend () -> Unit) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scrollToTop = backStackEntry?.savedStateHandle?.getStateFlow("scrollToTop", false)?.collectAsState()
 
     LaunchedEffect(scrollToTop?.value) {
         if (scrollToTop?.value == true) {
-            lazyListState.animateScrollToItem(0)
+            scrollToFirstItem()
             backStackEntry?.savedStateHandle?.set("scrollToTop", false)
         }
     }

@@ -50,7 +50,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
-import androidx.navigation.compose.currentBackStackEntryAsState
 import io.github.yuuichi_s.astertune.LocalMenuState
 import io.github.yuuichi_s.astertune.LocalPlayerAwareWindowInsets
 import io.github.yuuichi_s.astertune.LocalPlayerConnection
@@ -133,8 +132,6 @@ fun LibraryScreen(
 
     val lazyListState = rememberLazyListState()
     val lazyGridState = rememberLazyGridState()
-    val backStackEntry by navController.currentBackStackEntryAsState()
-    val scrollToTop = backStackEntry?.savedStateHandle?.getStateFlow("scrollToTop", false)?.collectAsState()
 
     val filterString = when (filter) {
         LibraryFilter.ALBUMS -> stringResource(R.string.albums)
@@ -272,17 +269,6 @@ fun LibraryScreen(
         }
     }
 
-    // scroll to top
-    LaunchedEffect(scrollToTop?.value) {
-        if (scrollToTop?.value == true) {
-            when (viewType) {
-                LibraryViewType.LIST -> lazyListState.animateScrollToItem(0)
-                LibraryViewType.GRID -> lazyGridState.animateScrollToItem(0)
-            }
-            backStackEntry?.savedStateHandle?.set("scrollToTop", false)
-        }
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -327,9 +313,9 @@ fun LibraryScreen(
                 )
 
             LibraryFilter.ALL -> {
-                ScrollToTopManager(navController, lazyListState)
                 when (viewType) {
                     LibraryViewType.LIST -> {
+                        ScrollToTopManager(navController, lazyListState)
                         LazyColumn(
                             state = lazyListState,
                             contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -441,6 +427,7 @@ fun LibraryScreen(
                     }
 
                     LibraryViewType.GRID -> {
+                        ScrollToTopManager(navController, lazyGridState)
                         LazyVerticalGrid(
                             state = lazyGridState,
                             columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),

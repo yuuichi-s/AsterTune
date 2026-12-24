@@ -418,8 +418,8 @@ fun LocalScreen(
     Box(
         modifier = Modifier.fillMaxSize()
     ) {
-        ScrollToTopManager(navController, lazyListState)
         if (isSearching) {
+            ScrollToTopManager(navController, lazyListState)
             LazyColumn(
                 state = lazyListState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -476,6 +476,7 @@ fun LocalScreen(
             )
         } else when (viewType) {
             LibraryViewType.LIST -> {
+                ScrollToTopManager(navController, lazyListState)
                 LazyColumn(
                     state = lazyListState,
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
@@ -658,6 +659,7 @@ fun LocalScreen(
             }
 
             LibraryViewType.GRID -> {
+                ScrollToTopManager(navController, lazyGridState)
                 LazyVerticalGrid(
                     state = lazyGridState,
                     columns = GridCells.Adaptive(minSize = GridThumbnailHeight + 24.dp),
