@@ -296,4 +296,25 @@
     <string name="hide_playlist_videos_description">他のユーザーが作成したプレイリストや公式プレイリストでは、曲のみを表示します</string>
     <string name="playlist_hidden_count">%1$d 件を非表示</string>
     <string name="remove_visible_downloads_confirm">「%1$s」で表示中の曲だけをダウンロード済みから削除しますか？</string>
+
+    <string name="tag_album">アルバム</string>
+    <string name="tag_album_artist">アルバムアーティスト</string>
+    <string name="tag_composer">作曲者</string>
+    <string name="tag_genre">ジャンル</string>
+    <string name="tag_date">年・日付</string>
+    <string name="tag_comment">コメント</string>
+    <string name="tag_edit_add_genre">ジャンルを追加</string>
+    <string name="tag_edit_remove_genre">ジャンルを削除</string>
+    <string name="tag_edit_change_image">画像を変更</string>
+    <string name="tag_edit_remove_image">画像を削除</string>
+    <string name="tag_edit_image_unusable">この画像は使えません</string>
+    <string name="tag_edit_error_date_format">2024 または 2024-03-15 の形式で入力してください</string>
+    <string name="tag_edit_error_date_not_found">存在しない日付です</string>
+    <string name="tag_edit_error_number">数字で入力してください</string>
+    <string name="tag_edit_scanner_busy">スキャン中は保存できません</string>
+    <string name="tag_edit_unreadable">ファイルを読み込めませんでした</string>
+    <string name="tag_edit_discard_confirm">変更を破棄しますか？</string>
+    <string name="tag_edit_discard">破棄</string>
+    <string name="tag_edit_save_failed">保存できませんでした</string>
+    <string name="tag_edit_save_failed_description">ファイルの一部が変更されている場合があります。</string>
 </resources>

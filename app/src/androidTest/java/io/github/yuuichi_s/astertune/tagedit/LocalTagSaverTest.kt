@@ -9,31 +9,37 @@
 package io.github.yuuichi_s.astertune.tagedit
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
+import androidx.media3.session.CacheBitmapLoader
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.kyant.taglib.Picture
 import io.github.yuuichi_s.astertune.constants.SCANNER_OWNER_LM
 import io.github.yuuichi_s.astertune.constants.ScannerMatchCriteria
 import io.github.yuuichi_s.astertune.db.InternalDatabase
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
+import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
+import io.github.yuuichi_s.astertune.utils.CoilBitmapLoader
 import io.github.yuuichi_s.astertune.utils.scanners.LocalMediaScanner
 import io.github.yuuichi_s.astertune.utils.scanners.TagLibScanner
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -45,6 +51,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -186,9 +193,9 @@ class LocalTagSaverTest {
     }
 
     @Test
-    fun songWrittenBeforeTheSaveIsCanceledIsReported() = runBlocking {
-        val (songId, file) = addSong("song.flac")
-        val reported = CompletableDeferred<String>()
+    fun canceledSaveFinishesTheCurrentSongAndSkipsTheRest() = runBlocking {
+        val (firstId, firstFile) = addSong("first.flac")
+        val (secondId, secondFile) = addSong("second.flac")
         lateinit var job: Job
         val cancelingSaver = LocalTagSaver(
             database,
@@ -196,17 +203,48 @@ class LocalTagSaverTest {
                 job.cancel()
                 ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_WRITE)
             },
-            replaceInQueues = null,
-            onFileWritten = { reported.complete(it) },
+            replaceInQueues = { queueUpdates += it },
+            onFileWritten = { writtenFiles += it },
         )
         job = launch(Dispatchers.Default, start = CoroutineStart.LAZY) {
-            cancelingSaver.save(listOf(edit(songId, file, "Saved Title")))
+            cancelingSaver.save(listOf(edit(firstId, firstFile, "Saved Title"), edit(secondId, secondFile, "Not Saved")))
         }
         job.join()
 
         assertTrue(job.isCancelled)
-        assertEquals(listOf("Saved Title"), LocalTagFile.readProperties(file)?.get("TITLE"))
-        assertEquals(songId, withTimeout(5_000) { reported.await() })
+        assertEquals(listOf("Saved Title"), LocalTagFile.readProperties(firstFile)?.get("TITLE"))
+        assertEquals("Saved Title", database.song(firstId).first()?.song?.title)
+        assertEquals(listOf(firstId), writtenFiles)
+        assertEquals(listOf(firstId to "Saved Title"), queueUpdates.map { it.id to it.title })
+
+        assertEquals(listOf("Original Title"), LocalTagFile.readProperties(secondFile)?.get("TITLE"))
+        assertEquals("Original Title", database.song(secondId).first()?.song?.title)
+    }
+
+    @Test
+    fun savedArtworkReplacesTheOldOneInTheMediaSession() = runBlocking {
+        val (songId, file) = addSong("#1 song.flac")
+        val bitmapLoader = CacheBitmapLoader(CoilBitmapLoader(context))
+        suspend fun sessionArtworkColor(): Int {
+            val item = requireNotNull(database.song(songId).first()).toMediaMetadata().toMediaItem()
+            val bitmap = requireNotNull(bitmapLoader.loadBitmapFromMetadata(item.mediaMetadata)).await()
+            return bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+        }
+        suspend fun saveArtwork(color: Int) {
+            val image = ByteArrayOutputStream().also {
+                Bitmap.createBitmap(intArrayOf(color), 1, 1, Bitmap.Config.ARGB_8888)
+                    .compress(Bitmap.CompressFormat.PNG, 100, it)
+            }
+            val picture = Picture(image.toByteArray(), "", "Front Cover", "image/png")
+            saver.save(listOf(edit(songId, file, "Saved Title").copy(pictures = listOf(picture))))
+        }
+
+        saveArtwork(Color.RED)
+        assertEquals(Color.RED, sessionArtworkColor())
+        // Wait for a distinct cache key on Android 8, where file timestamps have one-second precision.
+        delay(1_100)
+        saveArtwork(Color.BLUE)
+        assertEquals(Color.BLUE, sessionArtworkColor())
     }
 
     @Test

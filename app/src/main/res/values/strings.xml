@@ -363,4 +363,25 @@
     <string name="hide_playlist_videos_description">Show only songs in playlists created by other users and in official playlists</string>
     <string name="playlist_hidden_count">%1$d hidden</string>
     <string name="remove_visible_downloads_confirm">Remove only the visible songs in “%1$s” from your downloads?</string>
+
+    <string name="tag_album">Album</string>
+    <string name="tag_album_artist">Album artist</string>
+    <string name="tag_composer">Composer</string>
+    <string name="tag_genre">Genre</string>
+    <string name="tag_date">Year or date</string>
+    <string name="tag_comment">Comment</string>
+    <string name="tag_edit_add_genre">Add genre</string>
+    <string name="tag_edit_remove_genre">Remove genre</string>
+    <string name="tag_edit_change_image">Change image</string>
+    <string name="tag_edit_remove_image">Remove image</string>
+    <string name="tag_edit_image_unusable">This image can’t be used</string>
+    <string name="tag_edit_error_date_format">Enter as 2024 or 2024-03-15</string>
+    <string name="tag_edit_error_date_not_found">This date doesn’t exist</string>
+    <string name="tag_edit_error_number">Enter a number</string>
+    <string name="tag_edit_scanner_busy">Can’t save while scanning</string>
+    <string name="tag_edit_unreadable">Couldn’t read this file</string>
+    <string name="tag_edit_discard_confirm">Discard changes?</string>
+    <string name="tag_edit_discard">Discard</string>
+    <string name="tag_edit_save_failed">Couldn’t save</string>
+    <string name="tag_edit_save_failed_description">Part of the file may have been changed.</string>
 </resources>

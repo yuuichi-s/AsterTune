@@ -16,22 +16,59 @@ import java.io.ByteArrayOutputStream
 class EmbeddableImage(val data: ByteArray, val mimeType: String) {
     companion object {
         private const val JPEG_QUALITY = 95
+        private const val BYTES_PER_PIXEL = 4
+        private const val MAX_SAMPLE_SIZE = 64
 
         /**
-         * Converts images to JPEG unless [data] has a JPEG or PNG signature.
+         * Keeps JPEG and PNG data unchanged and converts other images to JPEG.
          *
-         * Preserves image dimensions and uses the first frame of animated images.
-         * Returns null if conversion fails.
+         * Conversion uses the first frame of animated images and may reduce the
+         * image dimensions to limit memory use.
+         *
+         * @return null if the image dimensions cannot be read or conversion fails
          */
         fun from(data: ByteArray): EmbeddableImage? {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(data, 0, data.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
             if (data.isJpeg()) return EmbeddableImage(data, "image/jpeg")
             if (data.isPng()) return EmbeddableImage(data, "image/png")
 
-            val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size) ?: return null
-            val out = ByteArrayOutputStream()
-            val compressed = bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-            bitmap.recycle()
-            return if (compressed) EmbeddableImage(out.toByteArray(), "image/jpeg") else null
+            val runtime = Runtime.getRuntime()
+            val available = runtime.maxMemory() - (runtime.totalMemory() - runtime.freeMemory())
+            var sampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, available)
+            while (sampleSize <= MAX_SAMPLE_SIZE) {
+                try {
+                    return convertToJpeg(data, sampleSize)
+                } catch (_: OutOfMemoryError) {
+                    sampleSize *= 2
+                }
+            }
+            return null
+        }
+
+        private fun sampleSizeFor(width: Int, height: Int, availableBytes: Long): Int {
+            var sampleSize = 1
+            while (
+                sampleSize <= MAX_SAMPLE_SIZE &&
+                (width / sampleSize).toLong() * (height / sampleSize) * BYTES_PER_PIXEL > availableBytes
+            ) {
+                sampleSize *= 2
+            }
+            return sampleSize
+        }
+
+        private fun convertToJpeg(data: ByteArray, sampleSize: Int): EmbeddableImage? {
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+            val bitmap = BitmapFactory.decodeByteArray(data, 0, data.size, options) ?: return null
+            try {
+                val out = ByteArrayOutputStream()
+                val compressed = bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
+                return if (compressed) EmbeddableImage(out.toByteArray(), "image/jpeg") else null
+            } finally {
+                bitmap.recycle()
+            }
         }
 
         private fun ByteArray.isJpeg() =

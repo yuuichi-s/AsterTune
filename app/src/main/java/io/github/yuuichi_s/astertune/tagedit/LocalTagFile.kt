@@ -48,15 +48,20 @@ object LocalTagFile {
 
     /** Opens [file] using persistent folder write permissions, or returns null on failure. */
     fun openForWrite(context: Context, file: File): ParcelFileDescriptor? {
-        val trees = context.contentResolver.persistedUriPermissions
-            .filter { it.isWritePermission && DocumentsContract.isTreeUri(it.uri) }
-            .map { it.uri }
-        val uri = documentUri(context, file, trees) ?: return null
+        val uri = documentUri(context, file) ?: return null
         return try {
             context.contentResolver.openFileDescriptor(uri, "rw")
         } catch (e: Exception) {
             null
         }
+    }
+
+    /** Returns the document URI of [file] if a persisted folder grant allows writing to it. */
+    fun documentUri(context: Context, file: File): Uri? {
+        val trees = context.contentResolver.persistedUriPermissions
+            .filter { it.isWritePermission && DocumentsContract.isTreeUri(it.uri) }
+            .map { it.uri }
+        return documentUri(context, file, trees)
     }
 
     /** The document URI of [file] under the first of [trees] that contains it, or null if none does. */

@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastForEach
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.net.toUri
 import androidx.core.util.Consumer
 import androidx.core.view.WindowCompat
@@ -102,6 +103,7 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.dialog
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.valentinilk.shimmer.LocalShimmerTheme
@@ -185,6 +187,7 @@ import io.github.yuuichi_s.astertune.ui.screens.settings.PlayerSettings
 import io.github.yuuichi_s.astertune.ui.screens.settings.PrivacySettings
 import io.github.yuuichi_s.astertune.ui.screens.settings.SettingsScreen
 import io.github.yuuichi_s.astertune.ui.screens.settings.StorageSettings
+import io.github.yuuichi_s.astertune.ui.screens.tagedit.SongEditorScreen
 import io.github.yuuichi_s.astertune.ui.theme.AsterTuneTheme
 import io.github.yuuichi_s.astertune.ui.theme.DefaultThemeColor
 import io.github.yuuichi_s.astertune.ui.theme.rememberUseDarkTheme
@@ -723,6 +726,21 @@ class MainActivity : ComponentActivity() {
                                         )
                                     ) {
                                         YouTubeBrowseScreen(navController, scrollBehavior)
+                                    }
+                                    dialog(
+                                        route = "edit_song/{songId}",
+                                        arguments = listOf(
+                                            navArgument("songId") {
+                                                type = NavType.StringType
+                                            }
+                                        ),
+                                        dialogProperties = DialogProperties(
+                                            dismissOnClickOutside = false,
+                                            usePlatformDefaultWidth = false,
+                                            decorFitsSystemWindows = false
+                                        )
+                                    ) {
+                                        SongEditorScreen(navController)
                                     }
                                     composable("settings") {
                                         SettingsScreen(navController, scrollBehavior)

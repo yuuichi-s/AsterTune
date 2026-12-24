@@ -14,12 +14,14 @@ import com.kyant.taglib.Picture
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
+import io.github.yuuichi_s.astertune.utils.LocalArtworkRevisions
 import io.github.yuuichi_s.astertune.utils.scanners.LocalMediaScanner
 import io.github.yuuichi_s.astertune.utils.scanners.LocalSongWriteLock
 import io.github.yuuichi_s.astertune.utils.scanners.TagLibScanner
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -58,7 +60,7 @@ sealed interface LocalTagSaveResult {
  * @param openForWrite Opens a file for writing, or returns null on failure.
  * @param replaceInQueues Updates the open queues after a successful save.
  * @param onFileWritten Receives the song ID as soon as writing to an opened file ends, before
- *     the database is updated. Also runs if the write fails or the save is canceled.
+ *     the database is updated. Also runs if the write fails.
  */
 class LocalTagSaver(
     private val database: MusicDatabase,
@@ -71,7 +73,8 @@ class LocalTagSaver(
      *
      * Waits for other saves to finish but returns [LocalTagSaveResult.ScannerBusy]
      * if a scan is in progress. Updates the database only after successfully
-     * writing and rereading each file.
+     * writing and rereading each file. If canceled, finishes the current song and
+     * leaves the remaining songs unchanged.
      *
      * @param onProgress Called after each edit, including failed ones.
      */
@@ -86,7 +89,8 @@ class LocalTagSaver(
             try {
                 val failed = ArrayList<String>()
                 edits.forEachIndexed { index, edit ->
-                    if (!save(edit)) failed += edit.songId
+                    currentCoroutineContext().ensureActive()
+                    if (!withContext(NonCancellable) { save(edit) }) failed += edit.songId
                     onProgress(index + 1, edits.size)
                 }
                 LocalTagSaveResult.Finished(failed)
@@ -105,15 +109,14 @@ class LocalTagSaver(
                     LocalTagFile.write(it, edit.properties, edit.pictures)
                 } == true
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Could not write tags of ${edit.file}", e)
             false
         } finally {
-            // The player must read a changed file again before any seek, even if the save is canceled.
+            if (opened && edit.pictures != null) LocalArtworkRevisions.increase(edit.file.path)
+            // Even a failed write can invalidate the player's cached file offsets.
             if (opened && onFileWritten != null) {
-                withContext(NonCancellable + Dispatchers.Main) { onFileWritten(edit.songId) }
+                withContext(Dispatchers.Main) { onFileWritten(edit.songId) }
             }
         }
         if (!written) return false
@@ -123,8 +126,6 @@ class LocalTagSaver(
                 val scanned = TagLibScanner().getAllMetadataFromFile(edit.file)
                 database.awaitTransaction { relinkEditedLocalSong(edit.songId, scanned) }
             }
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.w(TAG, "Could not update the database for ${edit.file}", e)
             false

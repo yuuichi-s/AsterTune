@@ -69,7 +69,7 @@ class CoilBitmapLoader @Inject constructor(
                 val dimensionLimit = MediaSession.getBitmapDimensionLimit(context)
                 // local images
                 val data: Any = if (uri.toString().startsWith("/storage/")) {
-                    LocalArtworkPath(uri.toString())
+                    LocalArtworkPath(LocalArtworkRevisions.removeFrom(uri.toString()))
                 } else {
                     uri
                 }
@@ -181,4 +181,9 @@ class LocalArtworkPathInterceptor : Interceptor {
     }
 }
 
-data class LocalArtworkPath(val path: String?, val x: Int = -1, val y: Int = -1)
+data class LocalArtworkPath(
+    val path: String?,
+    val x: Int = -1,
+    val y: Int = -1,
+    val revision: Int = LocalArtworkRevisions.of(path),
+)

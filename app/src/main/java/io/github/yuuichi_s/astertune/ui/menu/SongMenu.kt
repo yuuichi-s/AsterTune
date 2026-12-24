@@ -64,6 +64,7 @@ import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.playback.queues.ListQueue
 import io.github.yuuichi_s.astertune.playback.queues.YouTubeQueue
+import io.github.yuuichi_s.astertune.tagedit.SongTagEditor
 import io.github.yuuichi_s.astertune.ui.component.items.ListItem
 import io.github.yuuichi_s.astertune.ui.dialog.AddToPlaylistDialog
 import io.github.yuuichi_s.astertune.ui.dialog.AddToQueueDialog
@@ -199,7 +200,12 @@ fun SongMenu(
             icon = Icons.Rounded.Edit,
             title = R.string.edit
         ) {
-            showEditDialog = true
+            if (SongTagEditor.isEditable(song.song)) {
+                onDismiss()
+                navController.navigate("edit_song/${song.id}")
+            } else {
+                showEditDialog = true
+            }
         }
         GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.QueueMusic,
