@@ -153,6 +153,21 @@ class LocalMediaScannerTest {
         assertFullScanRefreshesLongerTitle(ScannerMatchCriteria.LEVEL_3)
 
     @Test
+    fun renamedFileAndNewSongAtItsOldPathAreBothRegistered() = runBlocking {
+        val old = copyAudio("a-before.flac", "a.flac")
+        quick(old)
+        val renamed = File(directory, "renamed.flac")
+        check(old.renameTo(renamed))
+        copyAudio("b.flac", "a.flac")
+
+        for (files in listOf(arrayOf(renamed, old), arrayOf(old, renamed))) {
+            full(*files)
+            val titles = database.allLocalDbSongs().associate { it.song.localPath to it.song.title }
+            assertEquals(mapOf(renamed.absolutePath to "Scanner Song A", old.absolutePath to "Scanner Song B"), titles)
+        }
+    }
+
+    @Test
     fun songMissingDuringTitleChangeGetsItsLikeAndPlaylistBack() = runBlocking {
         val a = copyAudio("a-before.flac", "a.flac")
         val b = copyAudio("b.flac", "b.flac")

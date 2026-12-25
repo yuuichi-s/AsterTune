@@ -20,7 +20,9 @@ import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.db.entities.SongAlbumMap
 import io.github.yuuichi_s.astertune.db.entities.SongArtistMap
 import io.github.yuuichi_s.astertune.db.entities.SongEntity
+import io.github.yuuichi_s.astertune.db.entities.SongGenreMap
 import io.github.yuuichi_s.astertune.models.SongTempData
+import io.github.yuuichi_s.astertune.tagedit.EditedSongs
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -103,7 +105,8 @@ class RelinkEditedLocalSongTest {
         FormatEntity(id = "scan", itag = -1, mimeType = "audio/flac", codecs = "flac", bitrate = 2, sampleRate = 48000, contentLength = 100),
     )
 
-    private fun relink(data: SongTempData) = runBlocking { database.awaitTransaction { relinkEditedLocalSong("s", data) } }
+    private fun relink(data: SongTempData, editedSongs: EditedSongs = EditedSongs(setOf("s"))) =
+        runBlocking { database.awaitTransaction { relinkEditedLocalSong("s", data, editedSongs = editedSongs) } }
 
     private fun song() = runBlocking { requireNotNull(database.song("s").first()) }
 
@@ -158,6 +161,50 @@ class RelinkEditedLocalSongTest {
         assertEquals("Brand New", song.album?.title)
         assertEquals(song.album?.id, song.song.albumId)
         assertEquals(listOf("Jazz"), song.genre?.map { it.title })
+    }
+
+    @Test
+    fun songOutsideLibraryStaysOutside() {
+        database.inLibrary("s", null)
+        relink(scanned("New Title", "Old Album", listOf("Old Artist")))
+
+        assertEquals("New Title", song().song.title)
+        assertNull(song().song.inLibrary)
+    }
+
+    @Test
+    fun caseChangeRenamesArtistAndGenreOnlyIfNoOtherSongHasThem() {
+        relink(scanned("Old Title", null, listOf("Solo", "Old Artist"), listOf("Jazz", "Rock")))
+        val before = song()
+        database.insert(SongGenreMap("o", requireNotNull(before.genre).single { it.title == "Rock" }.id, 0))
+
+        relink(scanned("Old Title", null, listOf("SOLO", "OLD ARTIST"), listOf("JAZZ", "ROCK")))
+
+        val after = song()
+        assertEquals(setOf("SOLO", "Old Artist"), after.artists.map { it.name }.toSet())
+        assertEquals(before.artists.map { it.id }.toSet(), after.artists.map { it.id }.toSet())
+        assertEquals(setOf("JAZZ", "Rock"), after.genre?.map { it.title }?.toSet())
+        assertEquals(before.genre?.map { it.id }?.toSet(), after.genre?.map { it.id }?.toSet())
+    }
+
+    @Test
+    fun caseChangeRenamesAlbumOnlyIfNoOtherSongIsInIt() {
+        relink(scanned("Old Title", "OLD ALBUM", listOf("Old Artist")))
+        assertEquals("albumOld", song().album?.id)
+        assertEquals("OLD ALBUM", song().album?.title)
+        assertEquals("OLD ALBUM", song().song.albumName)
+
+        relink(scanned("Old Title", "ABC", listOf("Old Artist")))
+        relink(scanned("Old Title", "abc", listOf("Old Artist")))
+        assertEquals("ABC", song().album?.title)
+        assertEquals("ABC", song().song.albumName)
+    }
+
+    @Test
+    fun caseChangeRenamesArtistSharedOnlyByEditedSongs() {
+        relink(scanned("Old Title", null, listOf("OLD ARTIST")), editedSongs = EditedSongs(setOf("s", "o")))
+
+        assertEquals("OLD ARTIST", database.artistById("artistOld")?.name)
     }
 
     @Test

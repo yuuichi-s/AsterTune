@@ -229,6 +229,7 @@ class LocalMediaScanner(context: Context) {
         }
 
         val allLocalSongs = SongMatchIndex<Song> { it }.apply { database.allLocalDbSongs().forEach(::add) }
+        val scannedPaths = finalSongs.mapNotNullTo(HashSet()) { it.song.song.localPath }
         val now = System.currentTimeMillis()
         val restoreCandidates = MissingSongArchive.load(context).filterNot { it.isExpired(now) }.toMutableList()
         // Restore matching songs together to preserve their relative playlist order.
@@ -253,9 +254,13 @@ class LocalMediaScanner(context: Context) {
 
             // check if this song is known to the library
             // Match by path first so tag edits do not create a new library entry.
+            // A song whose path is also in this scan belongs to the file at that path.
             val candidates = allLocalSongs.candidates(song.song)
             val songMatch = candidates.firstOrNull { isSamePath(it, song.song) }
-                ?: candidates.firstOrNull { compareSong(it, song.song, matchStrength, strictFileNames, strictFilePaths) }
+                ?: candidates.firstOrNull {
+                    it.song.localPath !in scannedPaths &&
+                            compareSong(it, song.song, matchStrength, strictFileNames, strictFilePaths)
+                }
 
             if (SCANNER_DEBUG && songMatch != null) {
                 Log.v(TAG, "FIRST Found songs ${songMatch.song.title}")

@@ -332,6 +332,7 @@ class MusicService : MediaLibraryService(),
     private val isNetworkConnected = MutableStateFlow(true)
 
     lateinit var sleepTimer: SleepTimer
+    private lateinit var editedFileReloader: EditedFileReloader
 
     // Player vars
     val currentMediaMetadata = MutableStateFlow<MediaMetadata?>(null)
@@ -461,6 +462,8 @@ class MusicService : MediaLibraryService(),
             .apply {
                 // listeners
                 addListener(this@MusicService)
+                editedFileReloader = EditedFileReloader(this)
+                addListener(editedFileReloader)
                 sleepTimer = SleepTimer(scope, this)
                 sleepTimer.onFinish = { this@MusicService.stopService() }
                 addListener(sleepTimer)
@@ -1134,13 +1137,12 @@ class MusicService : MediaLibraryService(),
     fun replaceEditedSong(song: MediaMetadata) =
         queueController.execute(QueueCommand.ReplaceEditedSong(song))
 
-    /** Reloads the edited file if [songId] is the current song. Main thread only. */
+    /** Makes the player read the edited file of [songId] again. Main thread only. */
     fun reloadEditedSongFile(songId: String) {
         // Stopping the player clears queuePlaylistId.
         val playlistId = queuePlaylistId
-        if (player.reloadIfCurrentSong(songId)) {
-            queuePlaylistId = playlistId
-        }
+        editedFileReloader.onFileWritten(songId)
+        queuePlaylistId = playlistId
     }
 
     /**
@@ -2052,7 +2054,8 @@ class MusicService : MediaLibraryService(),
     }
 
     override fun onPlaybackStateChanged(@Player.State playbackState: Int) {
-        if (playbackState == STATE_IDLE) {
+        // The player is already preparing again if an ended song was reloaded.
+        if (playbackState == STATE_IDLE && player.playbackState == STATE_IDLE) {
             queuePlaylistId = null
         }
         // Playing an ended song again is a new playback without a media item transition.

@@ -48,6 +48,10 @@ class SongEditorViewModel @Inject constructor(
     private val songId = savedStateHandle.get<String>("songId")!!
     private var originalProperties = emptyMap<String, List<String>>()
     private var originalPictures = emptyList<Picture>()
+
+    /** A failed save may have changed the file. */
+    private var hasSaveFailed = false
+    private var picturesMayDiffer = false
     private var initial by mutableStateOf(SongTagFields())
     private var artworkEdit by mutableStateOf<ArtworkEdit>(ArtworkEdit.Keep)
 
@@ -129,7 +133,7 @@ class SongEditorViewModel @Inject constructor(
     fun save(service: MusicService) {
         val file = file ?: return
         if (status != Status.EDITING || isLoadingImage || !errors.isEmpty) return
-        if (!hasChanges) {
+        if (!hasChanges && !hasSaveFailed) {
             status = Status.SAVED
             return
         }
@@ -137,7 +141,7 @@ class SongEditorViewModel @Inject constructor(
             songId = songId,
             file = file,
             properties = SongTagEditor.properties(originalProperties, initial, edited),
-            pictures = artworkEdit.picturesFor(file),
+            pictures = artworkEdit.picturesFor(file) ?: originalPicturesToRestore(file),
         )
         val saver = createLocalTagSaver(context, database, service)
         status = Status.SAVING
@@ -153,10 +157,18 @@ class SongEditorViewModel @Inject constructor(
                 is LocalTagSaveResult.Finished -> if (result.failedSongIds.isEmpty()) {
                     status = Status.SAVED
                 } else {
+                    hasSaveFailed = true
+                    if (edit.pictures != null) picturesMayDiffer = true
                     message = Message.SAVE_FAILED
                     status = Status.EDITING
                 }
             }
         }
+    }
+
+    private fun originalPicturesToRestore(file: File): (() -> List<Picture>)? {
+        val pictures = originalPictures
+        val canRestore = pictures.isNotEmpty() || SongTagEditor.canRemovePictures(file)
+        return if (picturesMayDiffer && canRestore) ({ pictures }) else null
     }
 }

@@ -43,6 +43,7 @@ import io.github.yuuichi_s.astertune.extensions.toSQLiteQuery
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.SongTempData
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
+import io.github.yuuichi_s.astertune.tagedit.EditedSongs
 import io.github.yuuichi_s.astertune.tagedit.TagValues
 import kotlinx.coroutines.flow.Flow
 import java.time.LocalDateTime
@@ -312,35 +313,73 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
     @Query("SELECT `index` FROM song_album_map WHERE songId = :songId AND albumId = :albumId")
     fun songAlbumIndex(songId: String, albumId: String): Int?
 
+    @Query("SELECT songId FROM song_artist_map WHERE artistId = :artistId")
+    fun artistSongIds(artistId: String): List<String>
+
+    @Query("SELECT songId FROM song_genre_map WHERE genreId = :genreId")
+    fun genreSongIds(genreId: String): List<String>
+
+    @Query("UPDATE artist SET name = :name WHERE id = :artistId")
+    fun updateArtistName(artistId: String, name: String)
+
+    @Query("UPDATE genre SET title = :title WHERE id = :genreId")
+    fun updateGenreTitle(genreId: String, title: String)
+
     /**
      * Updates a local song and its relationships using the tags in [scanned].
      *
      * Preserves the song ID, user data, and loudness. Matches local artists,
      * albums, and genres by [TagValues.localNameKey] and creates missing ones.
+     * An artist, album, or genre takes the letter case of the tag if all of its songs are in
+     * [editedSongs] and have the same tag.
      *
      * Removes unbookmarked local artists, albums, and genres with no remaining songs
      * and refreshes local album metadata.
      *
-     * @param keepAlbumId The ID of an album to preserve even if it becomes empty.
+     * @param keepAlbumId The ID of an album being renamed, or null. It is preserved even if it
+     *     becomes empty, and [finishLocalAlbumRename] sets the letter case of album names.
+     * @param editedSongs All songs saved together, including [songId].
      * @return false if [songId] does not identify a local song
      */
     @Transaction
-    fun relinkEditedLocalSong(songId: String, scanned: SongTempData, keepAlbumId: String? = null): Boolean {
+    fun relinkEditedLocalSong(
+        songId: String,
+        scanned: SongTempData,
+        keepAlbumId: String? = null,
+        editedSongs: EditedSongs = EditedSongs(setOf(songId)),
+    ): Boolean {
         val old = localSongEntity(songId) ?: return false
         val tags = scanned.song
+        fun areAllEdited(songIds: List<String>) = songIds.isNotEmpty() && editedSongs.ids.containsAll(songIds)
 
         val localArtists = allLocalArtists()
         val artists = tags.artists.map { artist ->
             localArtists.firstOrNull { TagValues.localNameKey(it.name) == TagValues.localNameKey(artist.name) }
+                ?.also {
+                    if (it.name != artist.name && editedSongs.haveSameArtist && areAllEdited(artistSongIds(it.id))) {
+                        updateArtistName(it.id, artist.name)
+                    }
+                }
                 ?: artist.also { insert(it) }
         }
         val localGenres = allLocalGenres()
         val genres = tags.genre.orEmpty().map { genre ->
             localGenres.firstOrNull { TagValues.localNameKey(it.title) == TagValues.localNameKey(genre.title) }
+                ?.also {
+                    if (it.title != genre.title && editedSongs.haveSameGenres && areAllEdited(genreSongIds(it.id))) {
+                        updateGenreTitle(it.id, genre.title)
+                    }
+                }
                 ?: genre.also { insert(it) }
         }
         val existingAlbum = tags.album?.let { album ->
-            allLocalAlbums().firstOrNull { TagValues.localNameKey(it.title) == TagValues.localNameKey(album.title) }
+            allLocalAlbums().firstOrNull { TagValues.localNameKey(it.title) == TagValues.localNameKey(album.title) }?.let {
+                val takesCase = keepAlbumId == null && it.title != album.title && editedSongs.haveSameAlbum &&
+                        areAllEdited(albumSongIds(it.id))
+                if (!takesCase) return@let it
+                updateLocalSongAlbumName(it.id, album.title)
+                it.copy(title = album.title).also(::update)
+            }
         }
         val album = existingAlbum ?: tags.album?.also { insert(it) }
         val albumIndex = existingAlbum?.let { songAlbumIndex(songId, it.id) ?: it.songCount } ?: 0
@@ -348,7 +387,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
         update(
             tags.song.copy(
                 id = old.id,
-                inLibrary = old.inLibrary ?: tags.song.inLibrary,
+                inLibrary = old.inLibrary,
                 dateDownload = old.dateDownload,
                 liked = old.liked,
                 likedDate = old.likedDate,

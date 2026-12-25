@@ -44,6 +44,26 @@ data class LocalTagEdit(
     val pictures: (() -> List<Picture>)?,
 )
 
+/** Songs saved together, and whether they all have the same artist, album, and genre tags. */
+class EditedSongs(
+    val ids: Set<String>,
+    val haveSameArtist: Boolean = true,
+    val haveSameAlbum: Boolean = true,
+    val haveSameGenres: Boolean = true,
+) {
+    companion object {
+        fun of(edits: List<LocalTagEdit>): EditedSongs {
+            val fields = edits.map { SongTagEditor.fields(it.file, it.properties) }
+            return EditedSongs(
+                ids = edits.mapTo(HashSet()) { it.songId },
+                haveSameArtist = fields.distinctBy { it.artist }.size <= 1,
+                haveSameAlbum = fields.distinctBy { it.album }.size <= 1,
+                haveSameGenres = fields.distinctBy { it.genres }.size <= 1,
+            )
+        }
+    }
+}
+
 /**
  * A request to rename a local album to [title].
  *
@@ -136,9 +156,10 @@ class LocalTagSaver(
                 val changedAlbumIds = LinkedHashSet<String>()
                 try {
                     val failed = ArrayList<String>()
+                    val editedSongs = EditedSongs.of(edits)
                     edits.forEachIndexed { index, edit ->
                         currentCoroutineContext().ensureActive()
-                        if (!withContext(NonCancellable) { save(edit, rename?.albumId, changedAlbumIds) }) {
+                        if (!withContext(NonCancellable) { save(edit, rename?.albumId, editedSongs, changedAlbumIds) }) {
                             failed += edit.songId
                         }
                         onProgress(index + 1, edits.size)
@@ -235,6 +256,7 @@ class LocalTagSaver(
     private suspend fun save(
         edit: LocalTagEdit,
         keepAlbumId: String?,
+        editedSongs: EditedSongs,
         changedAlbumIds: MutableSet<String>,
     ): Boolean {
         var opened = false
@@ -264,7 +286,7 @@ class LocalTagSaver(
             withContext(Dispatchers.IO) {
                 val scanned = TagLibScanner().getAllMetadataFromFile(edit.file)
                 database.awaitTransaction {
-                    relinkEditedLocalSong(edit.songId, scanned, keepAlbumId).also {
+                    relinkEditedLocalSong(edit.songId, scanned, keepAlbumId, editedSongs).also {
                         localSongEntity(edit.songId)?.albumId?.let { changedAlbumIds += it }
                     }
                 }

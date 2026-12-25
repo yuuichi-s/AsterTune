@@ -298,6 +298,46 @@ class LocalTagSaverTest {
     }
 
     @Test
+    fun genreCaseChangedForAllItsSongsIsShown() = runBlocking {
+        val songs = listOf("1.flac", "2.flac").map { addSong(it) }
+        suspend fun saveGenre(genre: String) = saver.save(songs.map { (id, file) ->
+            LocalTagEdit(id, file, requireNotNull(LocalTagFile.readProperties(file)) + ("GENRE" to listOf(genre)), null)
+        })
+
+        saveGenre("tagsaver rock")
+        saveGenre("Tagsaver Rock")
+
+        for ((id, _) in songs) {
+            assertEquals(listOf("Tagsaver Rock"), database.song(id).first()?.genre?.map { it.title })
+        }
+    }
+
+    @Test
+    fun namesWhoseCaseDiffersBetweenSongsStayWhenOtherTagsAreSaved() = runBlocking {
+        val songs = listOf("1.flac", "2.flac").map { addSong(it) }
+        suspend fun saveTags(tags: (index: Int) -> Map<String, String>) =
+            saver.save(songs.mapIndexed { i, (id, file) ->
+                val properties = requireNotNull(LocalTagFile.readProperties(file))
+                LocalTagEdit(id, file, properties + tags(i).mapValues { listOf(it.value) }, null)
+            })
+        suspend fun names() = songs.map { (id, _) ->
+            val song = requireNotNull(database.song(id).first())
+            listOf(song.artists.single().name, song.album?.title, song.song.albumName, song.genre?.single()?.title)
+        }
+
+        saveTags { mapOf("ARTIST" to "Tagsaver Foo", "ALBUM" to "Tagsaver Foo", "GENRE" to "Tagsaver Foo") }
+        val before = names()
+        saveTags { i ->
+            val name = if (i == 0) "Tagsaver Foo" else "TAGSAVER FOO"
+            mapOf("ARTIST" to name, "ALBUM" to name, "GENRE" to name, "DATE" to "2024")
+        }
+
+        assertEquals(List(2) { List(4) { "Tagsaver Foo" } }, before)
+        assertEquals(before, names())
+        assertEquals("2024", LocalTagFile.readProperties(songs[1].second)?.get("DATE")?.single())
+    }
+
+    @Test
     fun saveAfterCanceledScanStillLeavesAlbumArtworkToTheNextScan() = runBlocking {
         val (songId, file) = addSong("song.flac")
         artworkStatus.setSelected(false)

@@ -24,14 +24,15 @@ sealed interface ArtworkEdit {
      * Returns a function that supplies the pictures to write, or null to keep existing pictures.
      *
      * For [Replace], the returned function reads the existing pictures from [file] and throws
-     * [IOException] if they cannot be read.
+     * [IOException] if they cannot be read or the image cannot be made small enough for the file.
      */
     fun picturesFor(file: File): (() -> List<Picture>)? = when (this) {
         Keep -> null
         Remove -> ({ emptyList() })
         is Replace -> ({
             val pictures = LocalTagFile.readPictures(file) ?: throw IOException("Could not read pictures of $file")
-            SongTagEditor.picturesWithCover(file, pictures, image)
+            val cover = if (file.extension.equals("flac", ignoreCase = true)) image.forFlac() else image
+            SongTagEditor.picturesWithCover(file, pictures, cover ?: throw IOException("Image is too large for $file"))
         })
     }
 
