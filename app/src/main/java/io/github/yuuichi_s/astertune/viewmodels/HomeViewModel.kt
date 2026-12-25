@@ -17,6 +17,7 @@ import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.entities.Album
 import io.github.yuuichi_s.astertune.db.entities.LocalItem
 import io.github.yuuichi_s.astertune.db.entities.Song
+import io.github.yuuichi_s.astertune.db.withLocalItemUpdates
 import io.github.yuuichi_s.astertune.models.SimilarRecommendation
 import io.github.yuuichi_s.astertune.utils.PlaylistSongCounts
 import io.github.yuuichi_s.astertune.utils.SyncUtils
@@ -25,13 +26,18 @@ import io.github.yuuichi_s.astertune.utils.reportException
 import io.github.yuuichi_s.astertune.utils.syncCoroutine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -49,9 +55,12 @@ class HomeViewModel @Inject constructor(
     val isRefreshing = MutableStateFlow(false)
     val isLoading = MutableStateFlow(false)
 
-    val quickPicks = MutableStateFlow<List<Song>?>(null)
-    val forgottenFavorites = MutableStateFlow<List<Song>?>(null)
-    val keepListening = MutableStateFlow<List<LocalItem>?>(null)
+    private val loadedQuickPicks = MutableStateFlow<List<Song>?>(null)
+    val quickPicks = loadedQuickPicks.withLocalItemUpdates()
+    private val loadedForgottenFavorites = MutableStateFlow<List<Song>?>(null)
+    val forgottenFavorites = loadedForgottenFavorites.withLocalItemUpdates()
+    private val loadedKeepListening = MutableStateFlow<List<LocalItem>?>(null)
+    val keepListening = loadedKeepListening.withLocalItemUpdates()
     val similarRecommendations = MutableStateFlow<List<SimilarRecommendation>?>(null)
     val accountPlaylists = MutableStateFlow<List<PlaylistItem>?>(null)
     val homePage = MutableStateFlow<HomePage?>(null)
@@ -61,21 +70,28 @@ class HomeViewModel @Inject constructor(
     val recentActivity = database.recentActivity()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    val allLocalItems = MutableStateFlow<List<LocalItem>>(emptyList())
+    val allLocalItems = combine(quickPicks, forgottenFavorites, keepListening) { picks, favorites, listening ->
+        (picks.orEmpty() + favorites.orEmpty() + listening.orEmpty()).filter { it is Song || it is Album }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     /** Items from similar recommendations and home sections used for random playback. */
     val allYtItems = combine(similarRecommendations, homePage) { recommendations, page ->
         recommendations?.flatMap { it.items }.orEmpty() +
                 page?.sections?.flatMap { it.items }.orEmpty()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun <T : LocalItem> Flow<List<T>?>.withLocalItemUpdates(): StateFlow<List<T>?> =
+        flatMapLatest { items -> items?.let { database.withLocalItemUpdates(it) } ?: flowOf(null) }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private suspend fun load(manual: Boolean) =
         try {
             isLoading.value = true
 
-            quickPicks.value = database.quickPicks()
+            loadedQuickPicks.value = database.quickPicks()
                 .first().shuffled().take(20)
 
-            forgottenFavorites.value = database.forgottenFavorites()
+            loadedForgottenFavorites.value = database.forgottenFavorites()
                 .first().shuffled().take(20)
 
             val fromTimeStamp = System.currentTimeMillis() - 86400000 * 7 * 2
@@ -85,11 +101,7 @@ class HomeViewModel @Inject constructor(
                 .first().filter { it.album.thumbnailUrl != null }.shuffled().take(5)
             val keepListeningArtists = database.mostPlayedArtists(0, 1)
                 .first().filter { it.artist.isYouTubeArtist && it.artist.thumbnailUrl != null }.shuffled().take(5)
-            keepListening.value = (keepListeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()
-
-            allLocalItems.value =
-                (quickPicks.value.orEmpty() + forgottenFavorites.value.orEmpty() + keepListening.value.orEmpty())
-                    .filter { it is Song || it is Album }
+            loadedKeepListening.value = (keepListeningSongs + keepListeningAlbums + keepListeningArtists).shuffled()
 
             // The three groups below do not depend on each other, so they run at the same time.
             coroutineScope {

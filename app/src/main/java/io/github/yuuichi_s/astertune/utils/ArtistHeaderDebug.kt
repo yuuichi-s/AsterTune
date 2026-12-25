@@ -26,8 +26,10 @@ internal const val IMAGE_DEBUG_NEWEST_ARTIST_ALBUM_QUERY = """
                COALESCE(
                    CASE WHEN album.thumbnailUrl NOT LIKE '/%' THEN album.thumbnailUrl END,
                    (SELECT s.localPath
-                    FROM song s
-                    WHERE s.localPath = album.thumbnailUrl
+                    FROM song_album_map m
+                    INNER JOIN song s ON s.id = m.songId
+                    WHERE m.albumId = album.id
+                        AND s.localPath = album.thumbnailUrl
                         AND s.inLibrary IS NOT NULL
                     LIMIT 1),
                    (SELECT MIN(s.localPath)

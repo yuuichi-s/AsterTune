@@ -15,12 +15,14 @@ import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
+import androidx.datastore.preferences.core.edit
 import androidx.media3.session.CacheBitmapLoader
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kyant.taglib.Picture
+import io.github.yuuichi_s.astertune.constants.LocalAlbumArtworkSelectedKey
 import io.github.yuuichi_s.astertune.constants.SCANNER_OWNER_LM
 import io.github.yuuichi_s.astertune.constants.ScannerMatchCriteria
 import io.github.yuuichi_s.astertune.db.InternalDatabase
@@ -31,6 +33,9 @@ import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.utils.CoilBitmapLoader
+import io.github.yuuichi_s.astertune.utils.dataStore
+import io.github.yuuichi_s.astertune.utils.get
+import io.github.yuuichi_s.astertune.utils.scanners.LocalAlbumArtworkStatus
 import io.github.yuuichi_s.astertune.utils.scanners.LocalMediaScanner
 import io.github.yuuichi_s.astertune.utils.scanners.TagLibScanner
 import kotlinx.coroutines.CoroutineStart
@@ -47,6 +52,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -55,6 +61,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.time.LocalDateTime
 import java.util.UUID
 
 @RunWith(AndroidJUnit4::class)
@@ -63,6 +70,8 @@ class LocalTagSaverTest {
     private lateinit var directory: File
     private lateinit var room: InternalDatabase
     private lateinit var database: MusicDatabase
+    private lateinit var artworkStatus: LocalAlbumArtworkStatus
+    private var artworkSelectedBefore: Boolean? = null
     private var scannerStateBefore = 0
 
     private val queueUpdates = mutableListOf<MediaMetadata>()
@@ -75,6 +84,9 @@ class LocalTagSaverTest {
         check(directory.mkdirs())
         room = Room.inMemoryDatabaseBuilder(context, InternalDatabase::class.java).build()
         database = MusicDatabase(room)
+        artworkStatus = LocalAlbumArtworkStatus(context.dataStore)
+        artworkSelectedBefore = context.dataStore[LocalAlbumArtworkSelectedKey]
+        runBlocking { artworkStatus.setSelected(true) }
         scannerStateBefore = LocalMediaScanner.scannerState.value
         LocalMediaScanner.scannerState.value = 0
     }
@@ -82,6 +94,12 @@ class LocalTagSaverTest {
     @After
     fun tearDown() {
         LocalMediaScanner.scannerState.value = scannerStateBefore
+        runBlocking {
+            context.dataStore.edit { settings ->
+                artworkSelectedBefore?.let { settings[LocalAlbumArtworkSelectedKey] = it }
+                    ?: settings.remove(LocalAlbumArtworkSelectedKey)
+            }
+        }
         database.close()
         check(directory.deleteRecursively())
     }
@@ -89,6 +107,7 @@ class LocalTagSaverTest {
     private val saver
         get() = LocalTagSaver(
             database,
+            artworkStatus,
             openForWrite = { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_WRITE) },
             replaceInQueues = { queueUpdates += it },
             onFileWritten = { writtenFiles += it },
@@ -154,6 +173,7 @@ class LocalTagSaverTest {
         val release = CountDownLatch(1)
         val blockingSaver = LocalTagSaver(
             database,
+            artworkStatus,
             openForWrite = {
                 writing.countDown()
                 check(release.await(10, TimeUnit.SECONDS))
@@ -203,6 +223,7 @@ class LocalTagSaverTest {
         lateinit var job: Job
         val cancelingSaver = LocalTagSaver(
             database,
+            artworkStatus,
             openForWrite = {
                 job.cancel()
                 ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_WRITE)
@@ -235,12 +256,7 @@ class LocalTagSaverTest {
             return bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
         }
         suspend fun saveArtwork(color: Int) {
-            val image = ByteArrayOutputStream().also {
-                Bitmap.createBitmap(intArrayOf(color), 1, 1, Bitmap.Config.ARGB_8888)
-                    .compress(Bitmap.CompressFormat.PNG, 100, it)
-            }
-            val picture = Picture(image.toByteArray(), "", "Front Cover", "image/png")
-            saver.save(listOf(edit(songId, file, "Saved Title").copy(pictures = { listOf(picture) })))
+            saver.save(listOf(edit(songId, file, "Saved Title").copy(pictures = { listOf(pngPicture(color)) })))
         }
 
         saveArtwork(Color.RED)
@@ -249,6 +265,156 @@ class LocalTagSaverTest {
         delay(1_100)
         saveArtwork(Color.BLUE)
         assertEquals(Color.BLUE, sessionArtworkColor())
+    }
+
+    private fun pngPicture(color: Int): Picture {
+        val image = ByteArrayOutputStream().also {
+            Bitmap.createBitmap(intArrayOf(color), 1, 1, Bitmap.Config.ARGB_8888)
+                .compress(Bitmap.CompressFormat.PNG, 100, it)
+        }
+        return Picture(image.toByteArray(), "", "Front Cover", "image/png")
+    }
+
+    private val picture = { listOf(pngPicture(Color.RED)) }
+
+    @Test
+    fun interruptedSaveLeavesAlbumArtworkToTheNextScan() = runBlocking {
+        val (songId, file) = addSong("song.flac")
+        var selectedWhileWriting = true
+        val recordingSaver = LocalTagSaver(
+            database,
+            artworkStatus,
+            openForWrite = {
+                selectedWhileWriting = runBlocking { artworkStatus.isSelected() }
+                ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_WRITE)
+            },
+            replaceInQueues = null,
+            onFileWritten = null,
+        )
+
+        recordingSaver.save(listOf(edit(songId, file, "Saved Title")))
+        assertFalse(selectedWhileWriting)
+        assertTrue(artworkStatus.isSelected())
+    }
+
+    @Test
+    fun saveAfterCanceledScanStillLeavesAlbumArtworkToTheNextScan() = runBlocking {
+        val (songId, file) = addSong("song.flac")
+        artworkStatus.setSelected(false)
+
+        saver.save(listOf(edit(songId, file, "Saved Title")))
+
+        assertFalse(artworkStatus.isSelected())
+    }
+
+    @Test
+    fun songWithPictureIsSelectedWhenTheDatabaseUpdateFailsAfterWriting() = runBlocking {
+        val songs = listOf("1.flac", "2.flac").map { addSong(it) }
+        saver.save(songs.map { (id, file) ->
+            LocalTagEdit(id, file, requireNotNull(LocalTagFile.readProperties(file)), picture)
+        })
+        val (songId, file) = songs[0]
+        assertEquals(file.absolutePath, albumArtwork(songId))
+        room.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_song BEFORE UPDATE ON song BEGIN SELECT RAISE(ABORT, 'test'); END"
+        )
+
+        val result = saver.save(
+            listOf(LocalTagEdit(songId, file, requireNotNull(LocalTagFile.readProperties(file))) { emptyList() })
+        )
+
+        assertEquals(LocalTagSaveResult.Finished(listOf(songId)), result)
+        assertEquals(songs[1].second.absolutePath, albumArtwork(songId))
+    }
+
+    private suspend fun albumArtwork(songId: String) =
+        requireNotNull(database.song(songId).first()?.album).thumbnailUrl
+
+    @Test
+    fun albumRenameKeepsItsArtwork() = runBlocking {
+        val songs = listOf("1.flac", "2.flac", "3.flac").map { addSong(it) }
+        val albumId = requireNotNull(database.song(songs[0].first).first()?.album).id
+        // Every song has a picture, so any of them could be selected.
+        saver.save(songs.map { (id, file) ->
+            LocalTagEdit(id, file, requireNotNull(LocalTagFile.readProperties(file)), picture)
+        })
+        database.awaitTransaction { updateAlbumThumbnail(albumId, songs[1].second.absolutePath) }
+
+        saver.save(songs.map { (id, file) -> edit(id, file, "Saved Title") }, LocalAlbumRename(albumId, "Saved Album"))
+
+        assertEquals(albumId, database.song(songs[0].first).first()?.album?.id)
+        assertEquals(songs[1].second.absolutePath, albumArtwork(songs[0].first))
+    }
+
+    @Test
+    fun retriedAlbumRenameKeepsItsArtwork() = runBlocking {
+        val (firstId, firstFile) = addSong("first.flac")
+        val (secondId, secondFile) = addSong("second.flac")
+        saver.save(listOf(firstId to firstFile, secondId to secondFile).map { (id, file) ->
+            LocalTagEdit(id, file, requireNotNull(LocalTagFile.readProperties(file)), picture)
+        })
+        assertEquals(firstFile.absolutePath, albumArtwork(firstId))
+        val albumId = requireNotNull(database.song(firstId).first()?.album).id
+        val edits = listOf(edit(firstId, firstFile, "First"), edit(secondId, secondFile, "Second"))
+        val rename = LocalAlbumRename(albumId, "Saved Album")
+        val hidden = File(directory, "hidden")
+        check(secondFile.renameTo(hidden))
+        assertEquals(LocalTagSaveResult.Finished(listOf(secondId)), saver.save(edits, rename))
+
+        check(hidden.renameTo(secondFile))
+        assertEquals(LocalTagSaveResult.Finished(emptyList()), saver.save(edits.drop(1), rename))
+
+        assertEquals(albumId, database.song(firstId).first()?.album?.id)
+        assertEquals(firstFile.absolutePath, albumArtwork(firstId))
+    }
+
+    @Test
+    fun movingTheArtworkSongSelectsAnotherSongWithPicture() = runBlocking {
+        val songs = listOf("1.flac", "2.flac", "3.flac").map { addSong(it) }
+        saver.save(songs.mapIndexed { index, (id, file) ->
+            val pictures = if (index == 1) ({ emptyList() }) else picture
+            LocalTagEdit(id, file, requireNotNull(LocalTagFile.readProperties(file)), pictures)
+        })
+        assertEquals(songs[0].second.absolutePath, albumArtwork(songs[1].first))
+
+        saver.save(listOf(edit(songs[0].first, songs[0].second, "Saved Title")))
+
+        assertEquals(songs[2].second.absolutePath, albumArtwork(songs[1].first))
+        assertEquals(songs[0].second.absolutePath, albumArtwork(songs[0].first))
+    }
+
+    @Test
+    fun songWithPictureIsSelectedForAlbumsOfUneditedSongs() = runBlocking {
+        val songs = listOf("1.flac", "2.flac", "3.flac").map { addSong(it) }
+        saver.save(songs.mapIndexed { index, (id, file) ->
+            val pictures = if (index == 0) ({ emptyList() }) else picture
+            LocalTagEdit(id, file, requireNotNull(LocalTagFile.readProperties(file)), pictures)
+        })
+        val (editedId, editedFile) = songs[2]
+        saver.save(listOf(edit(editedId, editedFile, "Moved")))
+
+        val otherSongIds = songs.take(2).map { it.first }
+        database.awaitTransaction { otherSongIds.forEach { toggleInLibrary(it, null) } }
+        saver.save(listOf(edit(editedId, editedFile, "Edited While Removed")))
+        database.awaitTransaction { otherSongIds.forEach { toggleInLibrary(it, LocalDateTime.now()) } }
+        saver.save(listOf(edit(editedId, editedFile, "Edited After Adding Back")))
+
+        assertEquals(songs[1].second.absolutePath, albumArtwork(songs[0].first))
+    }
+
+    @Test
+    fun songWithPictureIsSelectedForUneditedSongsLeftByAnAlbumRename() = runBlocking {
+        val songs = listOf("1.flac", "2.flac", "3.flac").map { addSong(it) }
+        saver.save(songs.mapIndexed { index, (id, file) ->
+            val pictures = if (index == 0) ({ emptyList() }) else picture
+            LocalTagEdit(id, file, requireNotNull(LocalTagFile.readProperties(file)), pictures)
+        })
+        val albumId = requireNotNull(database.song(songs[0].first).first()?.album).id
+
+        saver.save(listOf(edit(songs[2].first, songs[2].second, "Saved Title")), LocalAlbumRename(albumId, "Saved Album"))
+
+        assertNotEquals(albumId, database.song(songs[0].first).first()?.album?.id)
+        assertEquals(songs[1].second.absolutePath, albumArtwork(songs[0].first))
     }
 
     private suspend fun likeAlbum(albumId: String) =
@@ -312,6 +478,36 @@ class LocalTagSaverTest {
 
         room.openHelper.writableDatabase.execSQL("ALTER TABLE unreadable RENAME TO album")
         assertEquals(LocalTagSaveResult.Finished(emptyList()), saver.save(edits, rename))
+        assertEquals("Saved Album", database.albumById(albumId)?.title)
+    }
+
+    @Test
+    fun songIsNotChangedWhenAlbumsCannotBeRead() = runBlocking {
+        val (songId, file) = addSong("song.flac")
+        room.openHelper.writableDatabase.execSQL("ALTER TABLE album RENAME TO unreadable")
+
+        val result = saver.save(listOf(edit(songId, file, "Saved Title")))
+
+        assertEquals(LocalTagSaveResult.Finished(listOf(songId)), result)
+        assertEquals(listOf("Original Title"), LocalTagFile.readProperties(file)?.get("TITLE"))
+        assertTrue(artworkStatus.isSelected())
+    }
+
+    @Test
+    fun retriedRenameFailsWhenAlbumsCannotBeRead() = runBlocking {
+        val (songId, file) = addSong("song.flac")
+        val albumId = requireNotNull(database.song(songId).first()?.album).id
+        likeAlbum(albumId)
+        failAlbumRenames()
+        val rename = LocalAlbumRename(albumId, "Saved Album")
+        saver.save(listOf(edit(songId, file, "Saved Title")), rename)
+        room.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_rename")
+
+        room.openHelper.writableDatabase.execSQL("ALTER TABLE album RENAME TO unreadable")
+        assertEquals(LocalTagSaveResult.Finished(emptyList(), renameFailed = true), saver.save(emptyList(), rename))
+
+        room.openHelper.writableDatabase.execSQL("ALTER TABLE unreadable RENAME TO album")
+        assertEquals(LocalTagSaveResult.Finished(emptyList()), saver.save(emptyList(), rename))
         assertEquals("Saved Album", database.albumById(albumId)?.title)
     }
 

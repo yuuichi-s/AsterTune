@@ -25,8 +25,12 @@ object LocalTagFile {
         TagLib.getMetadata(fd, false)?.propertyMap?.mapValues { it.value.toList() }
     }
 
-    /** The embedded pictures of [file], or null if they cannot be read. */
-    fun readPictures(file: File): List<Picture>? = readOnly(file) { fd -> TagLib.getPictures(fd).toList() }
+    /** The embedded pictures of [file] that contain image data, or null if they cannot be read. */
+    fun readPictures(file: File): List<Picture>? = readOnly(file) { fd ->
+        // TagLib returns null for pictures without data.
+        val pictures: Array<out Picture?> = TagLib.getPictures(fd)
+        pictures.filterNotNull()
+    }
 
     /**
      * Replaces all tags and embedded pictures.

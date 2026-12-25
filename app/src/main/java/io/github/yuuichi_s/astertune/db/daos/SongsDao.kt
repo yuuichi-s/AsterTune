@@ -34,6 +34,10 @@ interface SongsDao {
     fun song(songId: String?): Flow<Song?>
 
     @Transaction
+    @Query("SELECT * FROM song WHERE isLocal = 1 AND id IN (:ids)")
+    fun localSongsByIds(ids: List<String>): Flow<List<Song>>
+
+    @Transaction
     @Query("SELECT * FROM song WHERE title LIKE '%' || :query || '%' AND (inLibrary IS NOT NULL OR dateDownload IS NOT NULL) LIMIT :previewSize")
     fun searchSongs(query: String, previewSize: Int = Int.MAX_VALUE): Flow<List<Song>>
 

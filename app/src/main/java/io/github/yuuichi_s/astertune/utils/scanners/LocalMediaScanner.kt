@@ -72,6 +72,7 @@ class LocalMediaScanner(context: Context) {
     val context: Context = context.applicationContext
     private val TAG = LocalMediaScanner::class.simpleName.toString()
     private var advancedScannerImpl: MetadataScanner = TagLibScanner()
+    private val artworkStatus = LocalAlbumArtworkStatus(this.context.dataStore)
 
     init {
         Log.i(
@@ -201,6 +202,7 @@ class LocalMediaScanner(context: Context) {
         }
         Log.i(TAG, "------------ SYNC: Starting Local Library Sync ------------")
         scannerState.value = 3
+        artworkStatus.setSelected(false)
         scannerProgressCurrent.value = 0
         scannerProgressProbe.value = 0
         // deduplicate
@@ -365,7 +367,6 @@ class LocalMediaScanner(context: Context) {
                             // album does  exist in db, link to it
                             update(
                                 album.first!!.copy(
-                                    thumbnailUrl = album.second.thumbnailUrl,
                                     songCount = album.first!!.songCount + 1
                                 )
                             )
@@ -404,7 +405,9 @@ class LocalMediaScanner(context: Context) {
         if (!noDisable) {
             reportUnmergedGroups(finalize(database))
             removeMissingSongs(requireNotNull(foundPaths), database, matchStrength, strictFileNames, strictFilePaths)
+            database.selectLocalAlbumArtworks(database.allLocalAlbums().map { it.id })
             database.awaitTransaction { refreshLocalAlbums() }
+            artworkStatus.setSelected(true)
         }
         scannerState.value = 0
         Log.i(TAG, "------------ SYNC: Finished Local Library Sync ------------")
@@ -496,6 +499,7 @@ class LocalMediaScanner(context: Context) {
                 songs
             }
 
+            val wasArtworkSelected = artworkStatus.isSelected()
             if (finalSongs.isNotEmpty()) {
                 scannerState.value = 0
                 syncDB(database, finalSongs, null, matchCriteria, strictFileNames, strictFilePaths, noDisable = true)
@@ -509,7 +513,20 @@ class LocalMediaScanner(context: Context) {
             scannerState.value = 3
             removeMissingSongs(converted.toSet(), database, matchCriteria, strictFileNames, strictFilePaths)
             reportUnmergedGroups(finalize(database))
+            val scannedPaths = delta.toSet()
+            val albumIds = if (!wasArtworkSelected) {
+                database.allLocalAlbums().map { it.id }
+            } else if (scannedPaths.isEmpty()) {
+                database.localAlbumIdsWithoutOwnArtwork()
+            } else {
+                val changedAlbumIds = database.allLocalDbSongs()
+                    .filter { it.song.localPath in scannedPaths }
+                    .mapNotNull { it.song.albumId }
+                (database.localAlbumIdsWithoutOwnArtwork() + changedAlbumIds).distinct()
+            }
+            database.selectLocalAlbumArtworks(albumIds)
             database.awaitTransaction { refreshLocalAlbums() }
+            artworkStatus.setSelected(true)
 
             scannerState.value = 0
             Log.i(TAG, "------------ SYNC: Finished Quick (additive delta) Library Sync ------------")

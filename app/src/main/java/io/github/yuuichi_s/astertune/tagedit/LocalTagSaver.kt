@@ -15,9 +15,11 @@ import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.utils.LocalArtworkRevisions
+import io.github.yuuichi_s.astertune.utils.scanners.LocalAlbumArtworkStatus
 import io.github.yuuichi_s.astertune.utils.scanners.LocalMediaScanner
 import io.github.yuuichi_s.astertune.utils.scanners.LocalSongWriteLock
 import io.github.yuuichi_s.astertune.utils.scanners.TagLibScanner
+import io.github.yuuichi_s.astertune.utils.scanners.selectLocalAlbumArtwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -52,6 +54,9 @@ class LocalAlbumRename(val albumId: String, val title: String) {
 
     /** The merge target's ID before the first save, or null if there was no match. */
     internal var mergeIntoId: String? = null
+
+    /** The album's artwork before the first save. */
+    internal var thumbnailUrl: String? = null
 }
 
 sealed interface LocalTagSaveResult {
@@ -73,6 +78,7 @@ sealed interface LocalTagSaveResult {
  *
  * [replaceInQueues] and [onFileWritten] run on the main thread.
  *
+ * @param artworkStatus Records an interrupted save so that the next scan checks album artwork.
  * @param openForWrite Opens a file for writing, or returns null on failure.
  * @param replaceInQueues Updates the open queues after a successful save.
  * @param onFileWritten Receives the song ID as soon as writing to an opened file ends, before
@@ -80,6 +86,7 @@ sealed interface LocalTagSaveResult {
  */
 class LocalTagSaver(
     private val database: MusicDatabase,
+    private val artworkStatus: LocalAlbumArtworkStatus,
     private val openForWrite: (File) -> ParcelFileDescriptor?,
     private val replaceInQueues: ((MediaMetadata) -> Unit)?,
     private val onFileWritten: ((songId: String) -> Unit)?,
@@ -107,35 +114,53 @@ class LocalTagSaver(
         return LocalSongWriteLock.save.withLock {
             if (!LocalSongWriteLock.scanOrSave.tryLock()) return@withLock LocalTagSaveResult.ScannerBusy
             try {
+                val albums = try {
+                    withContext(Dispatchers.IO) { database.allLocalAlbums() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Could not read albums", e)
+                    return@withLock LocalTagSaveResult.Finished(
+                        failedSongIds = edits.map { it.songId },
+                        renameFailed = rename != null && edits.isEmpty(),
+                    )
+                }
+                val artworkBefore = albums.associate { it.id to it.thumbnailUrl }
                 if (rename != null && !rename.isStarted) {
-                    rename.mergeIntoId = try {
-                        withContext(Dispatchers.IO) { database.localAlbumToMergeInto(rename.albumId, rename.title)?.id }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Log.w(TAG, "Could not look up albums named ${rename.title}", e)
-                        return@withLock LocalTagSaveResult.Finished(edits.map { it.songId })
-                    }
+                    rename.mergeIntoId = database.localAlbumToMergeInto(albums, rename.albumId, rename.title)?.id
+                    rename.thumbnailUrl = artworkBefore[rename.albumId]
                     rename.isStarted = true
                 }
-                val failed = ArrayList<String>()
-                edits.forEachIndexed { index, edit ->
-                    currentCoroutineContext().ensureActive()
-                    if (!withContext(NonCancellable) { save(edit, rename?.albumId) }) failed += edit.songId
-                    onProgress(index + 1, edits.size)
-                }
-                val renameFailed = rename != null && withContext(NonCancellable) {
-                    when {
-                        failed.isNotEmpty() -> {
-                            deleteIfEmpty(rename.albumId)
-                            false
+                val wasArtworkSelected = artworkStatus.isSelected()
+                artworkStatus.setSelected(false)
+                val changedAlbumIds = LinkedHashSet<String>()
+                try {
+                    val failed = ArrayList<String>()
+                    edits.forEachIndexed { index, edit ->
+                        currentCoroutineContext().ensureActive()
+                        if (!withContext(NonCancellable) { save(edit, rename?.albumId, changedAlbumIds) }) {
+                            failed += edit.songId
                         }
+                        onProgress(index + 1, edits.size)
+                    }
+                    val renameFailed = rename != null && withContext(NonCancellable) {
+                        when {
+                            failed.isNotEmpty() -> {
+                                deleteIfEmpty(rename.albumId)
+                                false
+                            }
 
-                        finishRename(rename) -> false
-                        else -> !deleteIfEmpty(rename.albumId)
+                            finishRename(rename) -> false
+                            else -> !deleteIfEmpty(rename.albumId)
+                        }
+                    }
+                    LocalTagSaveResult.Finished(failed, renameFailed)
+                } finally {
+                    withContext(NonCancellable) {
+                        val selected = selectArtwork(changedAlbumIds, artworkBefore, rename)
+                        if (selected && wasArtworkSelected) artworkStatus.setSelected(true)
                     }
                 }
-                LocalTagSaveResult.Finished(failed, renameFailed)
             } finally {
                 LocalSongWriteLock.scanOrSave.unlock()
             }
@@ -180,11 +205,44 @@ class LocalTagSaver(
         }
     }
 
-    private suspend fun save(edit: LocalTagEdit, keepAlbumId: String?): Boolean {
+    /**
+     * Selects artwork for [albumIds] and for local albums whose artwork differs from [artworkBefore].
+     *
+     * Restores the renamed album's artwork if its song is still in the album. Returns false on failure.
+     */
+    private suspend fun selectArtwork(
+        albumIds: Set<String>,
+        artworkBefore: Map<String, String?>,
+        rename: LocalAlbumRename?,
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val thumbnailUrl = rename?.thumbnailUrl
+            if (thumbnailUrl != null && thumbnailUrl in database.localAlbumSongPaths(rename.albumId)) {
+                database.updateAlbumThumbnail(rename.albumId, thumbnailUrl)
+            }
+            val updatedAlbumIds = database.allLocalAlbums()
+                .filter { it.thumbnailUrl != artworkBefore[it.id] }
+                .map { it.id }
+            (albumIds + setOfNotNull(rename?.albumId) + updatedAlbumIds).forEach { database.selectLocalAlbumArtwork(it) }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not select album artwork", e)
+            false
+        }
+    }
+
+    /** Adds the albums the song was in before and after the save to [changedAlbumIds]. */
+    private suspend fun save(
+        edit: LocalTagEdit,
+        keepAlbumId: String?,
+        changedAlbumIds: MutableSet<String>,
+    ): Boolean {
         var opened = false
         val written = try {
             withContext(Dispatchers.IO) {
                 val pictures = edit.pictures?.invoke()
+                // A failed save can still change the pictures in the file.
+                database.localSongEntity(edit.songId)?.albumId?.let { changedAlbumIds += it }
                 openForWrite(edit.file)?.use {
                     opened = true
                     LocalTagFile.write(it, edit.properties, pictures)
@@ -205,7 +263,11 @@ class LocalTagSaver(
         val saved = try {
             withContext(Dispatchers.IO) {
                 val scanned = TagLibScanner().getAllMetadataFromFile(edit.file)
-                database.awaitTransaction { relinkEditedLocalSong(edit.songId, scanned, keepAlbumId) }
+                database.awaitTransaction {
+                    relinkEditedLocalSong(edit.songId, scanned, keepAlbumId).also {
+                        localSongEntity(edit.songId)?.albumId?.let { changedAlbumIds += it }
+                    }
+                }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Could not update the database for ${edit.file}", e)

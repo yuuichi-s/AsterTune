@@ -12,6 +12,7 @@ import io.github.yuuichi_s.astertune.db.entities.ArtistEntity
 import io.github.yuuichi_s.astertune.db.entities.SongAlbumMap
 import io.github.yuuichi_s.astertune.db.entities.SongArtistMap
 import io.github.yuuichi_s.astertune.db.entities.SongEntity
+import io.github.yuuichi_s.astertune.utils.scanners.selectLocalAlbumArtwork
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
@@ -193,6 +194,44 @@ class LocalAlbumRefreshTest {
         database.disableLocalSong("p")
         refresh()
         assertEquals(pathQ, thumbnail("local"))
+    }
+
+    private fun moveArtworkSongToOtherAlbum() {
+        database.insert(AlbumEntity(id = "other", title = "other", songCount = 0, duration = 0, isLocal = true))
+        database.unlinkSongAlbums("p")
+        database.insert(SongAlbumMap("p", "other", 0))
+        database.update(database.localSongEntity("p")!!.copy(albumId = "other"))
+    }
+
+    @Test
+    fun albumThumbnail_usesRemainingSongWhenArtworkSongMovesToAnotherAlbum() {
+        moveArtworkSongToOtherAlbum()
+        refresh()
+        assertEquals(pathQ, thumbnail("local"))
+        assertEquals(pathP, thumbnail("other"))
+    }
+
+    @Test
+    fun artistAlbumThumbnail_ignoresArtworkOfSongInAnotherAlbum() = runBlocking {
+        moveArtworkSongToOtherAlbum()
+        val thumbnails = database.artistAlbumThumbnails("LAb").first().associate { it.albumId to it.thumbnailUrl }
+        assertEquals(pathQ, thumbnails["local"])
+    }
+
+    @Test
+    fun selectedArtwork_prefersSongWithPicture() {
+        database.selectLocalAlbumArtwork("local") { it == pathQ }
+        assertEquals(pathQ, thumbnail("local"))
+
+        // p.flac sorts first but does not replace artwork that is still usable.
+        database.selectLocalAlbumArtwork("local") { true }
+        assertEquals(pathQ, thumbnail("local"))
+    }
+
+    @Test
+    fun selectedArtwork_unchangedWhenNoLibrarySongHasPicture() {
+        database.selectLocalAlbumArtwork("local") { it == pathX }
+        assertEquals(pathP, thumbnail("local"))
     }
 
     @Test

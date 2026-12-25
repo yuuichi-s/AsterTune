@@ -52,6 +52,17 @@ interface AlbumsDao : ArtistsDao {
     """)
     fun album(id: String): Flow<Album?>
 
+    @Transaction
+    @Query("""
+        SELECT album.*, count(song.dateDownload) downloadCount
+        FROM album
+            LEFT JOIN song ON song.albumId = album.id
+        WHERE album.isLocal = 1
+            AND album.id IN (:ids)
+        GROUP BY album.id
+    """)
+    fun localAlbumsByIds(ids: List<String>): Flow<List<Album>>
+
     @Query("SELECT * FROM album WHERE id = :id")
     fun albumById(id: String): AlbumEntity?
 
@@ -198,17 +209,19 @@ interface AlbumsDao : ArtistsDao {
     fun recountLocalAlbums()
 
     /**
-     * Point each local album's artwork at a file that is still a library song: non-local artwork
-     * and artwork whose file is a library song are kept, otherwise a library song of the album is
-     * used, or none when the album has no library song.
+     * Point each local album's artwork at a file that is still a library song of the album:
+     * non-local artwork and artwork whose file is such a song are kept, otherwise a library song
+     * of the album is used, or none when the album has no library song.
      */
     @Query("""
         UPDATE album
         SET thumbnailUrl = COALESCE(
                 CASE WHEN album.thumbnailUrl NOT LIKE '/%' THEN album.thumbnailUrl END,
                 (SELECT s.localPath 
-                 FROM song s
-                 WHERE s.localPath = album.thumbnailUrl 
+                 FROM song_album_map m
+                    INNER JOIN song s ON s.id = m.songId
+                 WHERE m.albumId = album.id
+                    AND s.localPath = album.thumbnailUrl
                     AND s.inLibrary IS NOT NULL
                  LIMIT 1),
                 (SELECT MIN(s.localPath) 
@@ -221,6 +234,38 @@ interface AlbumsDao : ArtistsDao {
         WHERE album.isLocal = 1
     """)
     fun updateLocalAlbumThumbnails()
+
+    /** Local albums with no artwork or whose artwork file is not a library song of the album. */
+    @Query("""
+        SELECT album.id
+        FROM album
+        WHERE album.isLocal = 1
+            AND (album.thumbnailUrl IS NULL OR album.thumbnailUrl LIKE '/%')
+            AND NOT EXISTS (
+                SELECT 1
+                FROM song_album_map m
+                    INNER JOIN song s ON s.id = m.songId
+                WHERE m.albumId = album.id
+                    AND s.localPath = album.thumbnailUrl
+                    AND s.inLibrary IS NOT NULL
+            )
+    """)
+    fun localAlbumIdsWithoutOwnArtwork(): List<String>
+
+    /** File paths of the album's library songs in path order. */
+    @Query("""
+        SELECT s.localPath
+        FROM song_album_map m
+            INNER JOIN song s ON s.id = m.songId
+        WHERE m.albumId = :albumId
+            AND s.inLibrary IS NOT NULL
+            AND s.localPath IS NOT NULL
+        ORDER BY s.localPath
+    """)
+    fun localAlbumSongPaths(albumId: String): List<String>
+
+    @Query("UPDATE album SET thumbnailUrl = :thumbnailUrl WHERE id = :albumId")
+    fun updateAlbumThumbnail(albumId: String, thumbnailUrl: String)
 
     @Query(
         """
@@ -360,15 +405,18 @@ interface AlbumsDao : ArtistsDao {
 
     /**
      * Artwork for each album of [artistSongAlbums] that can still be shown: non-local artwork as is,
-     * a local album's artwork while its file is a library song, otherwise a library song of the album.
+     * a local album's artwork while its file is a library song of the album, otherwise a library
+     * song of the album.
      */
     @Query("""
         SELECT album.id AS albumId,
                COALESCE(
                    CASE WHEN album.thumbnailUrl NOT LIKE '/%' THEN album.thumbnailUrl END,
                    (SELECT s.localPath 
-                    FROM song s
-                    WHERE s.localPath = album.thumbnailUrl 
+                    FROM song_album_map m
+                    INNER JOIN song s ON s.id = m.songId
+                    WHERE m.albumId = album.id
+                        AND s.localPath = album.thumbnailUrl
                         AND s.inLibrary IS NOT NULL
                     LIMIT 1),
                    (SELECT MIN(s.localPath) 

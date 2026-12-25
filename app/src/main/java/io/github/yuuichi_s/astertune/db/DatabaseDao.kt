@@ -373,13 +373,12 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
     }
 
     /**
-     * Finds a local album to merge into when renaming [albumId] to [title].
+     * Finds an album in [albums] to merge into when renaming [albumId] to [title].
      *
      * Compares names ignoring case and returns null if the current name already matches [title].
      */
-    fun localAlbumToMergeInto(albumId: String, title: String): AlbumEntity? {
+    fun localAlbumToMergeInto(albums: List<AlbumEntity>, albumId: String, title: String): AlbumEntity? {
         val key = TagValues.localNameKey(title)
-        val albums = allLocalAlbums()
         if (albums.any { it.id == albumId && TagValues.localNameKey(it.title) == key }) return null
         return albums.firstOrNull { TagValues.localNameKey(it.title) == key }
     }

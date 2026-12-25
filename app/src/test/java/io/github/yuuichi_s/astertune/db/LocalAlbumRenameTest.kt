@@ -78,7 +78,7 @@ class LocalAlbumRenameTest {
     }
 
     private fun rename(title: String, songIds: List<String> = listOf("a", "b")) {
-        val mergeIntoId = database.localAlbumToMergeInto("old", title)?.id
+        val mergeIntoId = database.localAlbumToMergeInto(database.allLocalAlbums(), "old", title)?.id
         songIds.forEach { relink(it, title) }
 
         fun albums() = runBlocking {

@@ -1,7 +1,9 @@
 package io.github.yuuichi_s.astertune.utils.scanners
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
 import androidx.datastore.preferences.core.edit
@@ -9,6 +11,8 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.kyant.taglib.Picture
+import io.github.yuuichi_s.astertune.constants.LocalAlbumArtworkSelectedKey
 import io.github.yuuichi_s.astertune.constants.SCANNER_OWNER_LM
 import io.github.yuuichi_s.astertune.constants.ScanPathsKey
 import io.github.yuuichi_s.astertune.constants.ScannerMatchCriteria
@@ -17,6 +21,7 @@ import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
 import io.github.yuuichi_s.astertune.db.entities.Song
+import io.github.yuuichi_s.astertune.tagedit.LocalTagFile
 import io.github.yuuichi_s.astertune.utils.dataStore
 import io.github.yuuichi_s.astertune.utils.get
 import kotlinx.coroutines.flow.first
@@ -29,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.io.File
 
 /** Exercises real file extraction and Room synchronization without opening an Activity or SAF UI. */
@@ -40,6 +46,7 @@ class LocalMediaScannerTest {
     private lateinit var database: MusicDatabase
     private lateinit var scanner: LocalMediaScanner
     private var scanPathsWasSaved = true
+    private var artworkSelectedBefore: Boolean? = null
     private lateinit var archiveFile: File
     private var archiveBackup: ByteArray? = null
 
@@ -51,6 +58,8 @@ class LocalMediaScannerTest {
         if (!scanPathsWasSaved) {
             context.dataStore.edit { it[ScanPathsKey] = "" }
         }
+        artworkSelectedBefore = context.dataStore[LocalAlbumArtworkSelectedKey]
+        context.dataStore.edit { it[LocalAlbumArtworkSelectedKey] = true }
 
         archiveFile = File(context.filesDir, MissingSongArchive.FILENAME)
         archiveBackup = archiveFile.takeIf { it.exists() }?.readBytes()
@@ -72,6 +81,10 @@ class LocalMediaScannerTest {
                 if (::database.isInitialized) database.close()
             } finally {
                 if (!scanPathsWasSaved) context.dataStore.edit { it.remove(ScanPathsKey) }
+                context.dataStore.edit { settings ->
+                    artworkSelectedBefore?.let { settings[LocalAlbumArtworkSelectedKey] = it }
+                        ?: settings.remove(LocalAlbumArtworkSelectedKey)
+                }
                 if (::archiveFile.isInitialized) {
                     archiveBackup?.let(archiveFile::writeBytes) ?: archiveFile.delete()
                 }
@@ -208,6 +221,181 @@ class LocalMediaScannerTest {
         val after = database.allLocalDbSongs().single()
         assertEquals(before.id, after.id)
         assertEquals("Scanner Song A Renamed", after.song.title)
+    }
+
+    /** Uses the file name as the title so that copies of a file are not treated as the same song. */
+    private fun setTitleAndPicture(file: File, hasPicture: Boolean) =
+        setTitleAndPicture(file, if (hasPicture) png() else null)
+
+    private fun setTitleAndPicture(file: File, image: ByteArray?, album: String? = null) {
+        val pictures = listOfNotNull(image?.let { Picture(it, "", "Front Cover", "image/png") })
+        val tags = requireNotNull(LocalTagFile.readProperties(file)) + mapOf("TITLE" to listOf(file.name)) +
+                (album?.let { mapOf("ALBUM" to listOf(it)) } ?: emptyMap())
+        val saved = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_WRITE).use {
+            LocalTagFile.write(it, tags, pictures)
+        }
+        check(saved)
+    }
+
+    private fun png() = ByteArrayOutputStream().also {
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, it)
+    }.toByteArray()
+
+    /** Replaces the database with one that calls [onInsert] before each song insertion. */
+    private fun observeSongInsertions(onInsert: (count: Int) -> Unit) {
+        database.close()
+        var count = 0
+        database = MusicDatabase(
+            Room.inMemoryDatabaseBuilder(context, InternalDatabase::class.java)
+                .setQueryCallback(
+                    { sql, _ -> if (sql.startsWith("INSERT") && "INTO `song` " in sql) onInsert(++count) },
+                    Runnable::run,
+                )
+                .build()
+        )
+    }
+
+    /** Two songs of one album, of which only the second has a picture, and a song of another album. */
+    private fun songsOfTwoAlbums(secondAlbum: String = "Album"): Array<File> {
+        val files = listOf("1.flac", "2.flac", "3.flac").map { copyAudio("a-before.flac", it) }
+        setTitleAndPicture(files[0], null, "Album")
+        setTitleAndPicture(files[1], png(), secondAlbum)
+        setTitleAndPicture(files[2], null, "Other")
+        return files.toTypedArray()
+    }
+
+    private fun artworkOf(file: File): String? {
+        val song = database.allLocalDbSongs().single { it.song.localPath == file.absolutePath }
+        return database.albumById(requireNotNull(song.song.albumId))?.thumbnailUrl
+    }
+
+    @Test
+    fun scanAfterCanceledScanSelectsSongWithPicture() = runBlocking {
+        observeSongInsertions { if (it == 2) LocalMediaScanner.scannerRequestCancel = true }
+        val files = songsOfTwoAlbums()
+        assertTrue(runCatching { quick(*files) }.exceptionOrNull() is ScannerAbortException)
+        assertEquals(2, database.allLocalDbSongs().size)
+
+        restartScanner()
+        quick(*files)
+        assertEquals(files[1].absolutePath, artworkOf(files[0]))
+    }
+
+    @Test
+    fun scanAfterFailedScanSelectsSongWithPicture() = runBlocking {
+        database.close()
+        val room = Room.inMemoryDatabaseBuilder(context, InternalDatabase::class.java).build()
+        database = MusicDatabase(room)
+        room.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER fail_third BEFORE INSERT ON song WHEN (SELECT COUNT(*) FROM song) = 2 " +
+                    "BEGIN SELECT RAISE(ABORT, 'test'); END"
+        )
+        val files = songsOfTwoAlbums()
+        assertTrue(runCatching { quick(*files) }.isFailure)
+        assertEquals(2, database.allLocalDbSongs().size)
+        room.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_third")
+
+        restartScanner()
+        quick(*files)
+        assertEquals(files[1].absolutePath, artworkOf(files[0]))
+    }
+
+    @Test
+    fun albumsLeftByCanceledScanUseSongWithPictureAfterMerge() = runBlocking {
+        observeSongInsertions { if (it == 2) LocalMediaScanner.scannerRequestCancel = true }
+        val files = songsOfTwoAlbums(secondAlbum = "ALBUM")
+        assertTrue(runCatching { quick(*files) }.exceptionOrNull() is ScannerAbortException)
+        assertEquals(2, database.allLocalAlbums().size)
+
+        restartScanner()
+        quick(*files)
+        assertEquals(2, database.allLocalAlbums().size)
+        assertEquals(files[1].absolutePath, artworkOf(files[0]))
+    }
+
+    @Test
+    fun firstScanAfterAppUpdateFixesArtworkWithoutReplacingUsableOne() = runBlocking {
+        val files = listOf("1.flac", "2.flac", "3.flac").map { copyAudio("a-before.flac", it) }
+        files.forEachIndexed { index, file -> setTitleAndPicture(file, hasPicture = index >= 1) }
+        quick(*files.toTypedArray())
+        val albumId = database.allLocalAlbums().single().id
+
+        for ((before, after) in listOf(files[0] to files[1], files[2] to files[2])) {
+            database.awaitTransaction { updateAlbumThumbnail(albumId, before.absolutePath) }
+            context.dataStore.edit { it.remove(LocalAlbumArtworkSelectedKey) }
+            quick(*files.toTypedArray())
+            assertEquals(after.absolutePath, albumArtwork())
+            assertEquals(true, context.dataStore[LocalAlbumArtworkSelectedKey])
+        }
+    }
+
+    @Test
+    fun songWhosePictureCannotBeShownIsNotSelected() = runBlocking {
+        val files = listOf("1.flac", "2.flac").map { copyAudio("a-before.flac", it) }
+        setTitleAndPicture(files[0], byteArrayOf(1, 2, 3))
+        setTitleAndPicture(files[1], png())
+        quick(*files.toTypedArray())
+        assertEquals(files[1].absolutePath, albumArtwork())
+    }
+
+    private suspend fun restartScanner() {
+        LocalMediaScanner.destroyScanner(SCANNER_OWNER_LM)
+        scanner = LocalMediaScanner.getScanner(context, SCANNER_OWNER_LM)
+    }
+
+    private fun albumArtwork() = database.allLocalAlbums().single().thumbnailUrl
+
+    @Test
+    fun fullScanKeepsAlbumArtworkFromSongWithPicture() = runBlocking {
+        val files = listOf("1.flac", "2.flac", "3.flac").map { copyAudio("a-before.flac", it) }
+        files.forEachIndexed { index, file -> setTitleAndPicture(file, hasPicture = index >= 1) }
+
+        quick(*files.toTypedArray())
+        assertEquals(files[1].absolutePath, albumArtwork())
+        full(*files.toTypedArray())
+        assertEquals(files[1].absolutePath, albumArtwork())
+    }
+
+    @Test
+    fun quickScanSelectsSongWithPictureWhenArtworkSongIsRemoved() = runBlocking {
+        val files = listOf("1.flac", "2.flac", "3.flac").map { copyAudio("a-before.flac", it) }
+        files.forEachIndexed { index, file -> setTitleAndPicture(file, hasPicture = index != 1) }
+        quick(*files.toTypedArray())
+        assertEquals(files[0].absolutePath, albumArtwork())
+
+        check(files[0].delete())
+        quick(files[1], files[2])
+        assertEquals(files[2].absolutePath, albumArtwork())
+    }
+
+    @Test
+    fun albumInfoIsUpdatedWhenScanIsCanceledAfterRemovingSongs() = runBlocking {
+        database.close()
+        var cancelOnRemoval = false
+        database = MusicDatabase(
+            Room.inMemoryDatabaseBuilder(context, InternalDatabase::class.java)
+                .setQueryCallback(
+                    { sql, _ ->
+                        if (cancelOnRemoval && sql.startsWith("DELETE FROM `song`")) {
+                            LocalMediaScanner.scannerRequestCancel = true
+                        }
+                    },
+                    Runnable::run,
+                )
+                .build()
+        )
+        val files = listOf("1.flac", "2.flac").map { copyAudio("a-before.flac", it) }
+        files.forEach { setTitleAndPicture(it, hasPicture = true) }
+        quick(*files.toTypedArray())
+        assertEquals(2, database.allLocalAlbums().single().songCount)
+
+        check(files[0].delete())
+        cancelOnRemoval = true
+        quick(files[1])
+
+        assertTrue(LocalMediaScanner.scannerRequestCancel)
+        assertEquals(1, database.allLocalAlbums().single().songCount)
+        assertEquals(files[1].absolutePath, albumArtwork())
     }
 
     private fun copyAudio(asset: String, name: String): File = File(directory, name).also { file ->

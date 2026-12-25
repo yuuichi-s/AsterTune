@@ -106,6 +106,17 @@ class LocalTagFileTest {
         assertArrayEquals(format, picture.data, requireNotNull(LocalTagFile.readPictures(file)).single().data)
     }
 
+    @Test
+    fun emptyPicturesAreNotRead() = listOf("flac", "ogg", "opus").forEach { format ->
+        val file = copyAudio(format)
+        val empty = Picture(ByteArray(0), "", "Front Cover", "image/png")
+        assertTrue(format, write(file, requireNotNull(LocalTagFile.readProperties(file)), listOf(empty, picture)))
+
+        val pictures = requireNotNull(LocalTagFile.readPictures(file)) { format }
+        assertEquals(format, 1, pictures.size)
+        assertArrayEquals(format, picture.data, pictures.single().data)
+    }
+
     /**
      * Tests writing to all folders with persistent write permission.
      *

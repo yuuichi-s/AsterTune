@@ -414,11 +414,13 @@ fun HomeScreen(
         )
     }
 
-    LaunchedEffect(quickPicks) {
+    val quickPickIds = remember(quickPicks) { quickPicks?.map { it.id } }
+    LaunchedEffect(quickPickIds) {
         quickPicksLazyGridState.scrollToItem(0)
     }
 
-    LaunchedEffect(forgottenFavorites) {
+    val forgottenFavoriteIds = remember(forgottenFavorites) { forgottenFavorites?.map { it.id } }
+    LaunchedEffect(forgottenFavoriteIds) {
         forgottenFavoritesLazyGridState.scrollToItem(0)
     }
 

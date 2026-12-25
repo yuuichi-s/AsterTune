@@ -43,5 +43,8 @@ data class AlbumEntity(
 
     companion object {
         fun generateAlbumId() = "LB" + RandomStringUtils.insecure().next(8, true, false)
+
+        /** Whether [id] was generated for a local album, including those with a genre-style ID. */
+        fun isLocalId(id: String) = id.startsWith("LB") || id.startsWith("LG")
     }
 }
