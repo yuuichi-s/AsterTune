@@ -384,4 +384,30 @@
     <string name="tag_edit_discard">Discard</string>
     <string name="tag_edit_save_failed">Couldn’t save</string>
     <string name="tag_edit_save_failed_description">Part of the file may have been changed.</string>
+    <string name="edit_album">Edit album</string>
+    <string name="tag_album_name">Album name</string>
+    <string name="tag_album_artist_note">Separate from the artist set for each song</string>
+    <string name="tag_date_note">Format: 2024 or 2024-03-15</string>
+    <string name="tag_image">Image</string>
+    <string name="tag_edit_multiple_values">Multiple values</string>
+    <string name="tag_edit_renumber">Renumber tracks</string>
+    <string name="tag_edit_renumber_description">Numbers the tracks in the order shown on the album screen</string>
+    <string name="tag_edit_renumber_per_disc">Number each disc separately</string>
+    <string name="tag_edit_renumber_per_disc_description">Clear this if the album isn’t split into discs</string>
+    <string name="tag_edit_confirm_title">Review changes</string>
+    <string name="tag_edit_new_image">Change to the new image</string>
+    <string name="tag_edit_removed">(Remove)</string>
+    <string name="tag_edit_no_value">(None)</string>
+    <string name="tag_edit_track_numbers">Track numbers</string>
+    <string name="tag_edit_progress">%1$d/%2$d songs</string>
+    <string name="tag_edit_partly_saved">Changed %1$d of %2$d songs</string>
+    <string name="tag_edit_failed_songs">Couldn’t save:</string>
+    <string name="action_close">Close</string>
+    <string name="tag_edit_album_split_description">The album name couldn’t be changed for some songs. If you close without retrying, those songs keep the old album name and the album’s like isn’t carried over.</string>
+    <string name="tag_edit_rename_failed">Couldn’t finish renaming the album</string>
+    <string name="tag_edit_rename_failed_description">The songs were saved, but some information wasn’t carried over. If you close without retrying, some information stays as it was.</string>
+    <plurals name="tag_edit_confirm_count">
+        <item quantity="one">Changes will be written to %d song file. This can’t be undone.</item>
+        <item quantity="other">Changes will be written to %d song files. This can’t be undone.</item>
+    </plurals>
 </resources>

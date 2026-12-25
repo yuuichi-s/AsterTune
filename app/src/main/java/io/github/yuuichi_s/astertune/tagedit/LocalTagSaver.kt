@@ -18,6 +18,7 @@ import io.github.yuuichi_s.astertune.utils.LocalArtworkRevisions
 import io.github.yuuichi_s.astertune.utils.scanners.LocalMediaScanner
 import io.github.yuuichi_s.astertune.utils.scanners.LocalSongWriteLock
 import io.github.yuuichi_s.astertune.utils.scanners.TagLibScanner
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,25 +32,40 @@ import java.io.File
  * Tag edits for a local song.
  *
  * @param properties Tags by TagLib property name. Omitted tags are removed.
- * @param pictures Replacement pictures, or null to keep the existing ones.
+ * @param pictures A function called just before writing. Pass null to keep existing pictures
+ *     or supply a function that returns an empty list to remove them all.
  */
 data class LocalTagEdit(
     val songId: String,
     val file: File,
     val properties: Map<String, List<String>>,
-    val pictures: List<Picture>?,
+    val pictures: (() -> List<Picture>)?,
 )
+
+/**
+ * A request to rename a local album to [title].
+ *
+ * Reuse this instance on retry to preserve the merge target identified before the first save.
+ */
+class LocalAlbumRename(val albumId: String, val title: String) {
+    internal var isStarted = false
+
+    /** The merge target's ID before the first save, or null if there was no match. */
+    internal var mergeIntoId: String? = null
+}
 
 sealed interface LocalTagSaveResult {
     /** Nothing was saved because a scan was running. */
     data object ScannerBusy : LocalTagSaveResult
 
     /**
-     * Lists the songs that failed to save.
+     * The result of saving song tags and any requested album rename.
      *
      * Files may have changed even when the database was not updated.
+     *
+     * @param renameFailed True if all song edits succeeded but the album rename needs a retry.
      */
-    data class Finished(val failedSongIds: List<String>) : LocalTagSaveResult
+    data class Finished(val failedSongIds: List<String>, val renameFailed: Boolean = false) : LocalTagSaveResult
 }
 
 /**
@@ -76,10 +92,14 @@ class LocalTagSaver(
      * writing and rereading each file. If canceled, finishes the current song and
      * leaves the remaining songs unchanged.
      *
+     * @param rename The album rename to complete after all edits succeed. Saved songs may
+     *     move to another album even if other edits fail. Pass an empty list of edits to
+     *     retry only the rename.
      * @param onProgress Called after each edit, including failed ones.
      */
     suspend fun save(
         edits: List<LocalTagEdit>,
+        rename: LocalAlbumRename? = null,
         onProgress: (tried: Int, total: Int) -> Unit = { _, _ -> },
     ): LocalTagSaveResult {
         if (LocalMediaScanner.scannerState.value > 0) return LocalTagSaveResult.ScannerBusy
@@ -87,26 +107,87 @@ class LocalTagSaver(
         return LocalSongWriteLock.save.withLock {
             if (!LocalSongWriteLock.scanOrSave.tryLock()) return@withLock LocalTagSaveResult.ScannerBusy
             try {
+                if (rename != null && !rename.isStarted) {
+                    rename.mergeIntoId = try {
+                        withContext(Dispatchers.IO) { database.localAlbumToMergeInto(rename.albumId, rename.title)?.id }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Could not look up albums named ${rename.title}", e)
+                        return@withLock LocalTagSaveResult.Finished(edits.map { it.songId })
+                    }
+                    rename.isStarted = true
+                }
                 val failed = ArrayList<String>()
                 edits.forEachIndexed { index, edit ->
                     currentCoroutineContext().ensureActive()
-                    if (!withContext(NonCancellable) { save(edit) }) failed += edit.songId
+                    if (!withContext(NonCancellable) { save(edit, rename?.albumId) }) failed += edit.songId
                     onProgress(index + 1, edits.size)
                 }
-                LocalTagSaveResult.Finished(failed)
+                val renameFailed = rename != null && withContext(NonCancellable) {
+                    when {
+                        failed.isNotEmpty() -> {
+                            deleteIfEmpty(rename.albumId)
+                            false
+                        }
+
+                        finishRename(rename) -> false
+                        else -> !deleteIfEmpty(rename.albumId)
+                    }
+                }
+                LocalTagSaveResult.Finished(failed, renameFailed)
             } finally {
                 LocalSongWriteLock.scanOrSave.unlock()
             }
         }
     }
 
-    private suspend fun save(edit: LocalTagEdit): Boolean {
+    private suspend fun finishRename(rename: LocalAlbumRename): Boolean {
+        val changedSongIds = try {
+            database.awaitTransaction { finishLocalAlbumRename(rename.albumId, rename.title, rename.mergeIntoId) }
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not rename album ${rename.albumId}", e)
+            return false
+        }
+        changedSongIds.forEach { updateQueues(it) }
+        return true
+    }
+
+    /**
+     * Deletes all empty, unbookmarked local albums.
+     *
+     * Returns true only if [albumId] is confirmed to be absent after cleanup.
+     */
+    private suspend fun deleteIfEmpty(albumId: String): Boolean = try {
+        database.awaitTransaction {
+            deleteUnbookmarkedLocalAlbumsWithoutSongs()
+            albumById(albumId) == null
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "Could not delete empty albums", e)
+        false
+    }
+
+    private suspend fun updateQueues(songId: String) {
+        val song = try {
+            database.song(songId).first()?.toMediaMetadata()
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read $songId to update the queues", e)
+            null
+        }
+        if (song != null && replaceInQueues != null) {
+            withContext(Dispatchers.Main) { replaceInQueues(song) }
+        }
+    }
+
+    private suspend fun save(edit: LocalTagEdit, keepAlbumId: String?): Boolean {
         var opened = false
         val written = try {
             withContext(Dispatchers.IO) {
+                val pictures = edit.pictures?.invoke()
                 openForWrite(edit.file)?.use {
                     opened = true
-                    LocalTagFile.write(it, edit.properties, edit.pictures)
+                    LocalTagFile.write(it, edit.properties, pictures)
                 } == true
             }
         } catch (e: Exception) {
@@ -124,18 +205,13 @@ class LocalTagSaver(
         val saved = try {
             withContext(Dispatchers.IO) {
                 val scanned = TagLibScanner().getAllMetadataFromFile(edit.file)
-                database.awaitTransaction { relinkEditedLocalSong(edit.songId, scanned) }
+                database.awaitTransaction { relinkEditedLocalSong(edit.songId, scanned, keepAlbumId) }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Could not update the database for ${edit.file}", e)
             false
         }
-        if (saved) {
-            val song = database.song(edit.songId).first()?.toMediaMetadata()
-            if (song != null && replaceInQueues != null) {
-                withContext(Dispatchers.Main) { replaceInQueues(song) }
-            }
-        }
+        if (saved) updateQueues(edit.songId)
         return saved
     }
 

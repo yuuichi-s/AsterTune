@@ -22,14 +22,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.playback.MusicService
-import io.github.yuuichi_s.astertune.tagedit.EmbeddableImage
+import io.github.yuuichi_s.astertune.tagedit.ArtworkEdit
 import io.github.yuuichi_s.astertune.tagedit.LocalTagEdit
 import io.github.yuuichi_s.astertune.tagedit.LocalTagFile
 import io.github.yuuichi_s.astertune.tagedit.LocalTagSaveResult
-import io.github.yuuichi_s.astertune.tagedit.LocalTagSaver
 import io.github.yuuichi_s.astertune.tagedit.SongTagEditor
 import io.github.yuuichi_s.astertune.tagedit.SongTagFields
-import io.github.yuuichi_s.astertune.utils.reportException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -46,12 +44,6 @@ class SongEditorViewModel @Inject constructor(
 ) : ViewModel() {
     enum class Status { LOADING, UNREADABLE, EDITING, SAVING, SAVED }
     enum class Message { IMAGE_UNUSABLE, SCANNER_BUSY, SAVE_FAILED }
-
-    private sealed interface ArtworkEdit {
-        data object Keep : ArtworkEdit
-        data object Remove : ArtworkEdit
-        class Replace(val image: EmbeddableImage) : ArtworkEdit
-    }
 
     private val songId = savedStateHandle.get<String>("songId")!!
     private var originalProperties = emptyMap<String, List<String>>()
@@ -85,6 +77,7 @@ class SongEditorViewModel @Inject constructor(
             is ArtworkEdit.Replace -> edit.image.data
         }
     }
+    val canUndoArtwork by derivedStateOf { artworkEdit != ArtworkEdit.Keep }
     val canRemoveArtwork by derivedStateOf {
         artwork != null && file?.let(SongTagEditor::canRemovePictures) == true
     }
@@ -119,16 +112,7 @@ class SongEditorViewModel @Inject constructor(
     fun changeArtwork(uri: Uri) {
         isLoadingImage = true
         viewModelScope.launch {
-            val image = withContext(Dispatchers.IO) {
-                try {
-                    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }?.let(EmbeddableImage::from)
-                } catch (e: Exception) {
-                    reportException(e)
-                    null
-                } catch (_: OutOfMemoryError) {
-                    null
-                }
-            }
+            val image = withContext(Dispatchers.IO) { ArtworkEdit.readImage(context, uri) }
             if (image != null) artworkEdit = ArtworkEdit.Replace(image) else message = Message.IMAGE_UNUSABLE
             isLoadingImage = false
         }
@@ -136,6 +120,10 @@ class SongEditorViewModel @Inject constructor(
 
     fun removeArtwork() {
         artworkEdit = if (originalPictures.isEmpty()) ArtworkEdit.Keep else ArtworkEdit.Remove
+    }
+
+    fun undoArtwork() {
+        artworkEdit = ArtworkEdit.Keep
     }
 
     fun save(service: MusicService) {
@@ -149,18 +137,9 @@ class SongEditorViewModel @Inject constructor(
             songId = songId,
             file = file,
             properties = SongTagEditor.properties(originalProperties, initial, edited),
-            pictures = when (val edit = artworkEdit) {
-                ArtworkEdit.Keep -> null
-                ArtworkEdit.Remove -> emptyList()
-                is ArtworkEdit.Replace -> SongTagEditor.picturesWithCover(file, originalPictures, edit.image)
-            },
+            pictures = artworkEdit.picturesFor(file),
         )
-        val saver = LocalTagSaver(
-            database = database,
-            openForWrite = { LocalTagFile.openForWrite(context, it) },
-            replaceInQueues = { service.replaceEditedSong(it) },
-            onFileWritten = service::reloadEditedSongFile,
-        )
+        val saver = createLocalTagSaver(context, database, service)
         status = Status.SAVING
         viewModelScope.launch {
             // Prevent cancellation when the ViewModel is cleared.

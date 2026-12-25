@@ -99,6 +99,7 @@ You can transfer your data using the app's built-in backup feature.
 - Added a Local tab for browsing on-device songs, albums, artists, and playlists with filtering and search
 - Added audio normalization for local songs, which evens out volume between songs based on loudness measured during playback (off by default)
 - Added a screen for editing the tags and artwork of local songs (`FLAC, MP3, M4A, OGG, OPUS`), which saves changes to the files
+- Added a screen for editing the tags and artwork of all songs in a local album at once, with an option to renumber tracks
 
 ### Display and Settings
 - Added a setting under Settings > Content to show only songs in other users’ and official playlists

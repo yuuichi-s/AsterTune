@@ -317,4 +317,29 @@
     <string name="tag_edit_discard">破棄</string>
     <string name="tag_edit_save_failed">保存できませんでした</string>
     <string name="tag_edit_save_failed_description">ファイルの一部が変更されている場合があります。</string>
+    <string name="edit_album">アルバムを編集</string>
+    <string name="tag_album_name">アルバム名</string>
+    <string name="tag_album_artist_note">※曲ごとに設定されるアーティストとは別の情報です</string>
+    <string name="tag_date_note">2024 または 2024-03-15 の形式</string>
+    <string name="tag_image">画像</string>
+    <string name="tag_edit_multiple_values">複数の値</string>
+    <string name="tag_edit_renumber">トラック番号を連番にする</string>
+    <string name="tag_edit_renumber_description">アルバム画面に表示されている並び順で連番を適用します</string>
+    <string name="tag_edit_renumber_per_disc">ディスクごとに連番を振る</string>
+    <string name="tag_edit_renumber_per_disc_description">ディスクが分かれていない場合はチェックを外してください</string>
+    <string name="tag_edit_confirm_title">変更内容の確認</string>
+    <string name="tag_edit_new_image">新しい画像に変更</string>
+    <string name="tag_edit_removed">（削除）</string>
+    <string name="tag_edit_no_value">（なし）</string>
+    <string name="tag_edit_track_numbers">トラック番号</string>
+    <string name="tag_edit_progress">%1$d/%2$d 曲</string>
+    <string name="tag_edit_partly_saved">%2$d曲中%1$d曲を変更しました</string>
+    <string name="tag_edit_failed_songs">保存できなかった曲</string>
+    <string name="action_close">閉じる</string>
+    <string name="tag_edit_album_split_description">アルバム名の変更が一部失敗しました。再試行せずに閉じると、失敗した曲は元のアルバム名となり、過去の「いいね」は引き継がれません。</string>
+    <string name="tag_edit_rename_failed">アルバム名の変更を完了できませんでした</string>
+    <string name="tag_edit_rename_failed_description">曲は保存できましたが、一部の情報が引き継がれませんでした。再試行せずに閉じると、一部の情報が元の状態となります。</string>
+    <plurals name="tag_edit_confirm_count">
+        <item quantity="other">%d 曲のファイルに書き込みます。書き込んだ内容は元に戻せません。</item>
+    </plurals>
 </resources>

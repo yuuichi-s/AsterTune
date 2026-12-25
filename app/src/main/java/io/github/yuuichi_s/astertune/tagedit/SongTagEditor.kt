@@ -94,7 +94,7 @@ object SongTagEditor {
 
         fun putNumberIfChanged(name: String, value: (SongTagFields) -> String) {
             if (value(edited) == value(initial)) return
-            val total = numberSource(original.tag(name))?.substringAfter('/', "")?.trim().orEmpty()
+            val total = numberTotal(original.tag(name))
             val number = value(edited).trim()
             put(name, if (number.isEmpty() || total.isEmpty()) number else "$number/$total")
         }
@@ -142,22 +142,25 @@ object SongTagEditor {
 
     private fun extension(file: File) = file.extension.lowercase()
 
-    private fun Map<String, List<String>>.tag(name: String): List<String> =
+    internal fun Map<String, List<String>>.tag(name: String): List<String> =
         filterKeys { it.equals(name, ignoreCase = true) }.values.flatten()
 
     private fun Map<String, List<String>>.joined(name: String): String =
         tag(name).filter { it.isNotBlank() }.joinToString(SEPARATOR)
 
     /** Uses the last valid number, as the scanner does, or the last entry if none is valid. */
-    private fun numberSource(values: List<String>): String? =
+    internal fun numberSource(values: List<String>): String? =
         values.lastOrNull { TagValues.number(it) != null } ?: values.lastOrNull()
+
+    internal fun numberTotal(values: List<String>): String =
+        numberSource(values)?.substringAfter('/', "")?.trim().orEmpty()
 
     private fun shownNumber(values: List<String>): String {
         val source = numberSource(values) ?: return ""
         return TagValues.number(source)?.toString() ?: source.substringBefore('/').trim()
     }
 
-    private fun dateError(value: String): SongTagError? = when {
+    internal fun dateError(value: String): SongTagError? = when {
         value.isEmpty() || YEAR.matches(value) -> null
         !FULL_DATE.matches(value) -> SongTagError.DATE_FORMAT
         runCatching { LocalDate.parse(value) }.isFailure -> SongTagError.DATE_NOT_FOUND

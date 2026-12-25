@@ -125,13 +125,17 @@ interface AlbumsDao : ArtistsDao {
     """)
     fun fixLocalSongAlbumIdMismatches()
 
+    @Query("UPDATE song SET albumName = :name WHERE isLocal = 1 AND albumId = :albumId")
+    fun updateLocalSongAlbumName(albumId: String, name: String)
+
+    /** Includes songs outside the library. */
+    @Query("SELECT songId FROM song_album_map WHERE albumId = :albumId")
+    fun albumSongIds(albumId: String): List<String>
+
     @Query("DELETE FROM song_album_map WHERE albumId = :albumId")
     fun deleteSongAlbumMap(albumId: String)
 
-    /**
-     * Recalculate every local album from its library songs: song counts and durations, then
-     * album artists and artwork.
-     */
+    /** Refreshes local album metadata using songs in the library. */
     @Transaction
     fun refreshLocalAlbums() {
         recountLocalAlbums()
@@ -161,8 +165,10 @@ interface AlbumsDao : ArtistsDao {
     fun insertLocalAlbumArtistMaps()
 
     /**
-     * Recount songCount and duration of every local album from its linked songs, replacing the
-     * running totals kept by the song insert and scanner update paths.
+     * Recalculates each local album's song count, duration, and year from its library songs.
+     *
+     * Replaces the running totals maintained during song insertion and scanning.
+     * Uses the latest available song year, or null if no song has a year.
      */
     @Query("""
         UPDATE album
@@ -175,6 +181,13 @@ interface AlbumsDao : ArtistsDao {
             ),
             duration = (
                 SELECT COALESCE(SUM(song.duration), 0)
+                FROM song_album_map
+                    INNER JOIN song ON song_album_map.songId = song.id
+                WHERE song_album_map.albumId = album.id
+                    AND song.inLibrary IS NOT NULL
+            ),
+            year = (
+                SELECT MAX(song.year)
                 FROM song_album_map
                     INNER JOIN song ON song_album_map.songId = song.id
                 WHERE song_album_map.albumId = album.id
@@ -562,9 +575,10 @@ interface AlbumsDao : ArtistsDao {
         DELETE FROM album
         WHERE isLocal = 1
             AND bookmarkedAt IS NULL
+            AND id IS NOT :keepAlbumId
             AND NOT EXISTS (SELECT 1 FROM song_album_map WHERE song_album_map.albumId = album.id)
     """)
-    fun deleteUnbookmarkedLocalAlbumsWithoutSongs()
+    fun deleteUnbookmarkedLocalAlbumsWithoutSongs(keepAlbumId: String? = null)
 
     @Transaction
     @Query("DELETE FROM album WHERE isLocal = 1")

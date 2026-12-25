@@ -47,6 +47,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -59,6 +61,7 @@ import java.util.UUID
 class LocalTagSaverTest {
     private lateinit var context: Context
     private lateinit var directory: File
+    private lateinit var room: InternalDatabase
     private lateinit var database: MusicDatabase
     private var scannerStateBefore = 0
 
@@ -70,7 +73,8 @@ class LocalTagSaverTest {
         context = InstrumentationRegistry.getInstrumentation().targetContext
         directory = File(requireNotNull(context.getExternalFilesDir(null)), "tagsaver-test-${UUID.randomUUID()}")
         check(directory.mkdirs())
-        database = MusicDatabase(Room.inMemoryDatabaseBuilder(context, InternalDatabase::class.java).build())
+        room = Room.inMemoryDatabaseBuilder(context, InternalDatabase::class.java).build()
+        database = MusicDatabase(room)
         scannerStateBefore = LocalMediaScanner.scannerState.value
         LocalMediaScanner.scannerState.value = 0
     }
@@ -236,7 +240,7 @@ class LocalTagSaverTest {
                     .compress(Bitmap.CompressFormat.PNG, 100, it)
             }
             val picture = Picture(image.toByteArray(), "", "Front Cover", "image/png")
-            saver.save(listOf(edit(songId, file, "Saved Title").copy(pictures = listOf(picture))))
+            saver.save(listOf(edit(songId, file, "Saved Title").copy(pictures = { listOf(picture) })))
         }
 
         saveArtwork(Color.RED)
@@ -245,6 +249,128 @@ class LocalTagSaverTest {
         delay(1_100)
         saveArtwork(Color.BLUE)
         assertEquals(Color.BLUE, sessionArtworkColor())
+    }
+
+    private suspend fun likeAlbum(albumId: String) =
+        database.awaitTransaction { update(requireNotNull(albumById(albumId)).localToggleLike()) }
+
+    private fun failAlbumRenames() = room.openHelper.writableDatabase.execSQL(
+        "CREATE TRIGGER fail_rename BEFORE UPDATE OF title ON album BEGIN SELECT RAISE(ABORT, 'test'); END"
+    )
+
+    @Test
+    fun retryAfterPartialFailureCompletesTheAlbumRename() = runBlocking {
+        val (firstId, firstFile) = addSong("first.flac")
+        val (secondId, secondFile) = addSong("second.flac")
+        val albumId = requireNotNull(database.song(firstId).first()?.album).id
+        likeAlbum(albumId)
+        val edits = listOf(edit(firstId, firstFile, "First"), edit(secondId, secondFile, "Second"))
+        val rename = LocalAlbumRename(albumId, "Saved Album")
+        val hidden = File(directory, "hidden")
+        check(secondFile.renameTo(hidden))
+
+        assertEquals(LocalTagSaveResult.Finished(listOf(secondId)), saver.save(edits, rename))
+        assertEquals(2, database.allLocalAlbums().size)
+        assertEquals(albumId, database.allLocalAlbums().single { it.bookmarkedAt != null }.id)
+
+        check(hidden.renameTo(secondFile))
+        assertEquals(LocalTagSaveResult.Finished(emptyList()), saver.save(edits.drop(1), rename))
+
+        val album = database.allLocalAlbums().single()
+        assertEquals(albumId, album.id)
+        assertEquals("Saved Album", album.title)
+        assertNotNull(album.bookmarkedAt)
+        assertEquals(setOf(firstId, secondId), database.albumSongs(albumId).first().map { it.id }.toSet())
+        assertEquals(albumId, queueUpdates.last { it.id == firstId }.album?.id)
+    }
+
+    @Test
+    fun albumRenameUpdatesQueuedSongsOutsideTheLibrary() = runBlocking {
+        val (songId, file) = addSong("song.flac")
+        val (outsideId, _) = addSong("outside.flac")
+        val albumId = requireNotNull(database.song(songId).first()?.album).id
+        database.awaitTransaction { inLibrary(outsideId, null) }
+
+        saver.save(listOf(edit(songId, file, "Saved Title")), LocalAlbumRename(albumId, "Saved Album"))
+
+        val queued = queueUpdates.last { it.id == outsideId }.album
+        assertEquals("Original Album", queued?.title)
+        assertEquals(database.song(outsideId).first()?.album?.id, queued?.id)
+        assertEquals(albumId, queueUpdates.last { it.id == songId }.album?.id)
+    }
+
+    @Test
+    fun nothingIsSavedWhenAlbumsCannotBeRead() = runBlocking {
+        val (songId, file) = addSong("song.flac")
+        val albumId = requireNotNull(database.song(songId).first()?.album).id
+        val rename = LocalAlbumRename(albumId, "Saved Album")
+        val edits = listOf(edit(songId, file, "Saved Title"))
+
+        room.openHelper.writableDatabase.execSQL("ALTER TABLE album RENAME TO unreadable")
+        assertEquals(LocalTagSaveResult.Finished(listOf(songId)), saver.save(edits, rename))
+        assertEquals(listOf("Original Title"), LocalTagFile.readProperties(file)?.get("TITLE"))
+
+        room.openHelper.writableDatabase.execSQL("ALTER TABLE unreadable RENAME TO album")
+        assertEquals(LocalTagSaveResult.Finished(emptyList()), saver.save(edits, rename))
+        assertEquals("Saved Album", database.albumById(albumId)?.title)
+    }
+
+    @Test
+    fun albumIsDeletedWhenItsFailedSongIsGone() = runBlocking {
+        val (songId, file) = addSong("song.flac")
+        val (goneId, goneFile) = addSong("gone.flac")
+        val albumId = requireNotNull(database.song(songId).first()?.album).id
+        val edits = listOf(edit(songId, file, "Saved Title"), edit(goneId, goneFile, "Gone"))
+        check(goneFile.delete())
+        room.openHelper.writableDatabase.execSQL("DELETE FROM song WHERE id = ?", arrayOf(goneId))
+
+        val result = saver.save(edits, LocalAlbumRename(albumId, "Saved Album"))
+
+        assertEquals(LocalTagSaveResult.Finished(listOf(goneId)), result)
+        assertEquals("Saved Album", database.allLocalAlbums().single().title)
+    }
+
+    @Test
+    fun failedRenameOfLikedAlbumIsReportedAndCanBeRetried() = runBlocking {
+        val (songId, file) = addSong("song.flac")
+        val albumId = requireNotNull(database.song(songId).first()?.album).id
+        likeAlbum(albumId)
+        failAlbumRenames()
+        val rename = LocalAlbumRename(albumId, "Saved Album")
+
+        val result = saver.save(listOf(edit(songId, file, "Saved Title")), rename)
+
+        assertEquals(LocalTagSaveResult.Finished(emptyList(), renameFailed = true), result)
+        assertEquals("Saved Album", database.song(songId).first()?.album?.title)
+
+        room.openHelper.writableDatabase.execSQL("DROP TRIGGER fail_rename")
+        assertEquals(LocalTagSaveResult.Finished(emptyList()), saver.save(emptyList(), rename))
+        val album = database.allLocalAlbums().single()
+        assertEquals(albumId, album.id)
+        assertEquals("Saved Album", album.title)
+        assertNotNull(album.bookmarkedAt)
+        assertEquals(albumId, database.song(songId).first()?.album?.id)
+    }
+
+    @Test
+    fun failedAlbumRenameLeavesNoEmptyAlbum() = runBlocking {
+        val (firstId, firstFile) = addSong("first.flac")
+        val (secondId, secondFile) = addSong("second.flac")
+        val albumId = requireNotNull(database.song(firstId).first()?.album).id
+        assertEquals(albumId, database.song(secondId).first()?.album?.id)
+        failAlbumRenames()
+
+        val result = saver.save(
+            listOf(edit(firstId, firstFile, "First"), edit(secondId, secondFile, "Second")),
+            LocalAlbumRename(albumId, "Saved Album"),
+        )
+
+        assertEquals(LocalTagSaveResult.Finished(emptyList()), result)
+        val album = database.allLocalAlbums().single()
+        assertNotEquals(albumId, album.id)
+        assertEquals("Saved Album", album.title)
+        assertEquals("Saved Album", database.song(firstId).first()?.album?.title)
+        assertEquals("Saved Album", database.song(secondId).first()?.album?.title)
     }
 
     @Test

@@ -187,6 +187,7 @@ import io.github.yuuichi_s.astertune.ui.screens.settings.PlayerSettings
 import io.github.yuuichi_s.astertune.ui.screens.settings.PrivacySettings
 import io.github.yuuichi_s.astertune.ui.screens.settings.SettingsScreen
 import io.github.yuuichi_s.astertune.ui.screens.settings.StorageSettings
+import io.github.yuuichi_s.astertune.ui.screens.tagedit.AlbumEditorScreen
 import io.github.yuuichi_s.astertune.ui.screens.tagedit.SongEditorScreen
 import io.github.yuuichi_s.astertune.ui.theme.AsterTuneTheme
 import io.github.yuuichi_s.astertune.ui.theme.DefaultThemeColor
@@ -741,6 +742,21 @@ class MainActivity : ComponentActivity() {
                                         )
                                     ) {
                                         SongEditorScreen(navController)
+                                    }
+                                    dialog(
+                                        route = "edit_album/{albumId}",
+                                        arguments = listOf(
+                                            navArgument("albumId") {
+                                                type = NavType.StringType
+                                            }
+                                        ),
+                                        dialogProperties = DialogProperties(
+                                            dismissOnClickOutside = false,
+                                            usePlatformDefaultWidth = false,
+                                            decorFitsSystemWindows = false
+                                        )
+                                    ) {
+                                        AlbumEditorScreen(navController)
                                     }
                                     composable("settings") {
                                         SettingsScreen(navController, scrollBehavior)

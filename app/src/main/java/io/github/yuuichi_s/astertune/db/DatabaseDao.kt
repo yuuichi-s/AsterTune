@@ -321,10 +321,11 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
      * Removes unbookmarked local artists, albums, and genres with no remaining songs
      * and refreshes local album metadata.
      *
+     * @param keepAlbumId The ID of an album to preserve even if it becomes empty.
      * @return false if [songId] does not identify a local song
      */
     @Transaction
-    fun relinkEditedLocalSong(songId: String, scanned: SongTempData): Boolean {
+    fun relinkEditedLocalSong(songId: String, scanned: SongTempData, keepAlbumId: String? = null): Boolean {
         val old = localSongEntity(songId) ?: return false
         val tags = scanned.song
 
@@ -365,10 +366,73 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
         album?.let { insert(SongAlbumMap(old.id, it.id, albumIndex)) }
 
         deleteUnbookmarkedLocalArtistsWithoutSongs()
-        deleteUnbookmarkedLocalAlbumsWithoutSongs()
+        deleteUnbookmarkedLocalAlbumsWithoutSongs(keepAlbumId)
         deleteUnbookmarkedLocalGenresWithoutSongs()
         refreshLocalAlbums()
         return true
+    }
+
+    /**
+     * Finds a local album to merge into when renaming [albumId] to [title].
+     *
+     * Compares names ignoring case and returns null if the current name already matches [title].
+     */
+    fun localAlbumToMergeInto(albumId: String, title: String): AlbumEntity? {
+        val key = TagValues.localNameKey(title)
+        val albums = allLocalAlbums()
+        if (albums.any { it.id == albumId && TagValues.localNameKey(it.title) == key }) return null
+        return albums.firstOrNull { TagValues.localNameKey(it.title) == key }
+    }
+
+    /**
+     * Completes a local album rename after [relinkEditedLocalSong] has processed all edits.
+     *
+     * If [mergeIntoId] still exists, that album keeps its ID. Otherwise, [albumId] keeps its ID
+     * and takes the name [title]. The resulting album keeps the earliest bookmark.
+     *
+     * Unedited songs remain under the old name in an unbookmarked album unless only the case
+     * changes. When merging, the original album is deleted if no songs remain.
+     *
+     * @param mergeIntoId The ID found by [localAlbumToMergeInto] before saving any edits, or null.
+     * @return Song IDs to refresh in the playback queues.
+     */
+    @Transaction
+    fun finishLocalAlbumRename(albumId: String, title: String, mergeIntoId: String?): List<String> {
+        val renamed = albumById(albumId) ?: return emptyList()
+        val target = mergeIntoId?.let(::albumById)
+        val key = TagValues.localNameKey(title)
+        val uneditedSongs = if (TagValues.localNameKey(renamed.title) != key) albumSongIds(albumId) else emptyList()
+        if (target != null) {
+            update(target.copy(bookmarkedAt = listOfNotNull(target.bookmarkedAt, renamed.bookmarkedAt).minOrNull()))
+            if (uneditedSongs.isNotEmpty()) update(renamed.copy(bookmarkedAt = null, thumbnailUrl = null)) else delete(renamed)
+        } else {
+            if (uneditedSongs.isNotEmpty()) {
+                val oldNameAlbum = AlbumEntity(
+                    id = AlbumEntity.generateAlbumId(),
+                    title = renamed.title,
+                    songCount = 0,
+                    duration = 0,
+                    isLocal = true,
+                )
+                insert(oldNameAlbum)
+                moveLocalAlbumSongs(albumId, oldNameAlbum.id)
+            }
+            val sameName = allLocalAlbums().filter { it.id != albumId && TagValues.localNameKey(it.title) == key }
+            sameName.forEach {
+                moveLocalAlbumSongs(it.id, albumId)
+                delete(it)
+            }
+            update(renamed.copy(title = title, bookmarkedAt = (sameName + renamed).mapNotNull { it.bookmarkedAt }.minOrNull()))
+            updateLocalSongAlbumName(albumId, title)
+        }
+        refreshLocalAlbums()
+        return if (target != null) emptyList() else uneditedSongs + albumSongIds(albumId)
+    }
+
+    private fun moveLocalAlbumSongs(fromId: String, toId: String) {
+        updateSongAlbumMap(fromId, toId)
+        updateSongAlbumId(fromId, toId)
+        deleteSongAlbumMap(fromId)
     }
 
     @Transaction

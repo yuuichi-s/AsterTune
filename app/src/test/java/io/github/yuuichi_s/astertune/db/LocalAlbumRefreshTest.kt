@@ -157,6 +157,37 @@ class LocalAlbumRefreshTest {
         assertEquals(100, after.duration)
     }
 
+    private fun setYear(songId: String, year: Int?) {
+        database.update(database.localSongEntity(songId)!!.copy(year = year))
+    }
+
+    @Test
+    fun albumYear_isNewestYearOfLibrarySongs() = runBlocking {
+        setYear("p", 1999)
+        setYear("q", 2005)
+        setYear("x", 2020)
+        refresh()
+        assertEquals(2005, database.albumById("local")?.year)
+
+        database.disableLocalSong("q")
+        refresh()
+        assertEquals(1999, database.albumById("local")?.year)
+    }
+
+    @Test
+    fun albumYear_clearedWhenNoLibrarySongHasYear() {
+        database.update(database.albumById("local")!!.copy(year = 2001))
+        refresh()
+        assertNull(database.albumById("local")?.year)
+    }
+
+    @Test
+    fun albumYear_keepsNonLocalAlbums() {
+        database.update(database.albumById("remote")!!.copy(year = 2010))
+        refresh()
+        assertEquals(2010, database.albumById("remote")?.year)
+    }
+
     @Test
     fun albumThumbnail_usesRemainingSongWhenArtworkSongLeavesLibrary() {
         database.disableLocalSong("p")
