@@ -1,0 +1,10 @@
+AsterTune 1.0.12
+
+Features
+- Edit the tags and artwork of songs on your device from Edit in the menu.
+
+Fixes
+- Keep songs in the library, with their date added and download date, when you use "Like all" or "Remove all likes".
+- Keep the top bar from covering lists when the playing song changes or you rotate the screen.
+- Return to the top of the grid when you tap Library again.
+- Keep songs on your device from being grouped under an artist, album, or genre whose name only partly matches.
