@@ -220,6 +220,11 @@ class PlayerConnection(
     }
 
     override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+        val current = player.currentMetadata
+        val shown = mediaMetadata.value
+        if (current != null && shown != null && current.id == shown.id && !current.hasSameDetails(shown)) {
+            mediaMetadata.value = current
+        }
         queueWindows.value = player.getQueueWindows()
         queuePlaylistId.value = service.queuePlaylistId
         currentMediaItemIndex.value = player.currentMediaItemIndex

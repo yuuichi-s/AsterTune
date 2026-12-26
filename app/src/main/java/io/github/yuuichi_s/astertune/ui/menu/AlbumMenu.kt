@@ -11,6 +11,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LibraryAdd
 import androidx.compose.material.icons.rounded.LibraryAddCheck
 import androidx.compose.material.icons.rounded.Share
@@ -48,6 +49,7 @@ import io.github.yuuichi_s.astertune.db.entities.Album
 import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
+import io.github.yuuichi_s.astertune.tagedit.AlbumTagEditor
 import io.github.yuuichi_s.astertune.ui.component.items.AlbumListItem
 import io.github.yuuichi_s.astertune.ui.dialog.AddToPlaylistDialog
 import io.github.yuuichi_s.astertune.ui.dialog.AddToQueueDialog
@@ -161,6 +163,15 @@ fun AlbumMenu(
         ) {
             onDismiss()
             playerConnection.enqueueNext(songs.map { it.toMediaItem() })
+        }
+        if (AlbumTagEditor.isEditable(album.album, songs)) {
+            GridMenuItem(
+                icon = Icons.Rounded.Edit,
+                title = R.string.edit
+            ) {
+                onDismiss()
+                navController.navigate("edit_album/${album.id}")
+            }
         }
         GridMenuItem(
             icon = Icons.AutoMirrored.Rounded.QueueMusic,

@@ -9,6 +9,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.LibraryAdd
@@ -39,10 +40,12 @@ import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.playback.queues.ListQueue
+import io.github.yuuichi_s.astertune.tagedit.MultiSongTagEditor
 import io.github.yuuichi_s.astertune.ui.dialog.AddToPlaylistDialog
 import io.github.yuuichi_s.astertune.ui.dialog.AddToQueueDialog
 import io.github.yuuichi_s.astertune.ui.dialog.DefaultDialog
 import io.github.yuuichi_s.astertune.utils.getDownloadState
+import io.github.yuuichi_s.astertune.viewmodels.SongsEditorViewModel
 import java.time.LocalDateTime
 
 /**
@@ -72,6 +75,8 @@ fun SelectionMediaMetadataMenu(
     val allLiked by remember(selection) {
         mutableStateOf(selection.isNotEmpty() && selection.all { it.liked })
     }
+
+    val canEdit = remember(selection) { MultiSongTagEditor.isEditable(selection) }
 
     var downloadState by remember {
         mutableIntStateOf(Download.STATE_STOPPED)
@@ -144,6 +149,22 @@ fun SelectionMediaMetadataMenu(
                 )
             )
             clearAction()
+        }
+
+        if (canEdit) {
+            GridMenuItem(
+                icon = Icons.Rounded.Edit,
+                title = R.string.edit
+            ) {
+                onDismiss()
+                val songIds = selection.map { it.id }.distinct()
+                if (songIds.size == 1) {
+                    navController.navigate("edit_song/${songIds.single()}")
+                } else {
+                    SongsEditorViewModel.selectedSongIds = songIds
+                    navController.navigate("edit_songs")
+                }
+            }
         }
 
         GridMenuItem(

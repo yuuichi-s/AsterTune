@@ -16,6 +16,7 @@ import android.content.Context
 import android.util.Log
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -226,6 +227,11 @@ class LibraryFoldersViewModel @Inject constructor(
     val latestSongs: StateFlow<Map<String, Song>> = database.localSongsDirectlyInDir(path)
         .map { songs -> songs.associateBy { it.id } }
         .stateIn(viewModelScope, SharingStarted.Lazily, emptyMap())
+
+    val latestSelectedSongs: StateFlow<Map<String, Song>> = snapshotFlow { selectedSongs.keys.toSet() }
+        .flatMapLatest { ids -> database.localSongsInOrder(ids.toList()) }
+        .map { songs -> songs.associateBy { it.id } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyMap())
 
     var uiInit = false
     var lastLocalScan = 0L

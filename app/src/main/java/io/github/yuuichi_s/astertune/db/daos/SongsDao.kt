@@ -16,6 +16,8 @@ import io.github.yuuichi_s.astertune.extensions.reversed
 import io.github.yuuichi_s.astertune.utils.fixFilePath
 import io.github.yuuichi_s.astertune.utils.pathPrefixUpperBound
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.time.LocalDateTime
 import java.time.ZoneOffset
@@ -32,6 +34,23 @@ interface SongsDao {
     @Transaction
     @Query("SELECT * FROM song WHERE id = :songId")
     fun song(songId: String?): Flow<Song?>
+
+    @Transaction
+    @Query("SELECT * FROM song WHERE isLocal = 1 AND id IN (:ids)")
+    fun localSongsByIds(ids: List<String>): Flow<List<Song>>
+
+    /**
+     * Returns matching local songs in the order specified by [ids].
+     *
+     * Queries IDs in batches to stay within SQLite's limit on bound parameters.
+     */
+    fun localSongsInOrder(ids: List<String>): Flow<List<Song>> {
+        if (ids.isEmpty()) return flowOf(emptyList())
+        return combine(ids.distinct().chunked(500).map(::localSongsByIds)) { chunks ->
+            val songs = chunks.flatMap { it }.associateBy { it.id }
+            ids.mapNotNull(songs::get)
+        }
+    }
 
     @Transaction
     @Query("SELECT * FROM song WHERE title LIKE '%' || :query || '%' AND (inLibrary IS NOT NULL OR dateDownload IS NOT NULL) LIMIT :previewSize")

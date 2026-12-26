@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastAny
 import androidx.core.net.toUri
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import io.github.yuuichi_s.astertune.BuildConfig
@@ -93,11 +94,13 @@ import io.github.yuuichi_s.astertune.ui.component.SearchBar
 import io.github.yuuichi_s.astertune.ui.component.SearchBarHorizontalPadding
 import io.github.yuuichi_s.astertune.ui.component.SearchBarVerticalPadding
 import io.github.yuuichi_s.astertune.ui.screens.Screens
+import io.github.yuuichi_s.astertune.ui.utils.updateHeightOffsetLimit
 import io.github.yuuichi_s.astertune.utils.dataStore
 import io.github.yuuichi_s.astertune.utils.get
 import io.github.yuuichi_s.astertune.utils.rememberEnumPreference
 import io.github.yuuichi_s.astertune.utils.rememberPreference
 import io.github.yuuichi_s.astertune.utils.urlEncode
+import io.github.yuuichi_s.astertune.viewmodels.TopBarPositionViewModel
 import io.github.yuuichi_s.astertune.youtubeNavigator
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -107,6 +110,7 @@ import kotlin.math.roundToInt
 fun SearchBarContainer(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
+    topBarPosition: TopBarPositionViewModel = hiltViewModel(),
 ) {
     if (UI_DEBUG) Log.v("SearchBarContainer", "SB-1")
     val context = LocalContext.current
@@ -185,9 +189,7 @@ fun SearchBarContainer(
         }
     }
 
-    val savedHeightOffsets = remember { mutableMapOf<String, Float>() }
-    var previousEntryId by remember { mutableStateOf<String?>(null) }
-    var previousRoute by remember { mutableStateOf<String?>(null) }
+    val appBarHeightPx = with(LocalDensity.current) { AppBarHeight.toPx() }
 
     LaunchedEffect(navBackStackEntry) {
         if (searchActive) {
@@ -196,20 +198,22 @@ fun SearchBarContainer(
         val currentEntryId = navBackStackEntry?.id
         val currentRoute = navBackStackEntry?.destination?.route
         val isSubfolder = currentRoute?.startsWith("${Screens.Folders.route}/") == true
-        previousEntryId?.let {
-            savedHeightOffsets[it] = if (isSubfolder && previousRoute == Screens.Folders.route) {
-                0f
-            } else {
-                scrollBehavior.state.heightOffset
+        topBarPosition.previousEntryId?.let {
+            val heightOffset = scrollBehavior.state.heightOffset
+            topBarPosition.heightOffsets[it] = when {
+                isSubfolder && topBarPosition.previousRoute == Screens.Folders.route -> 0f
+                // Restore the hidden bar at the current offset limit, which may change on rotation.
+                heightOffset <= -appBarHeightPx -> -Float.MAX_VALUE
+                else -> heightOffset
             }
         }
 
         if (!isSubfolder) {
-            scrollBehavior.state.heightOffset = currentEntryId?.let { savedHeightOffsets[it] } ?: 0f
+            scrollBehavior.state.heightOffset = currentEntryId?.let { topBarPosition.heightOffsets[it] } ?: 0f
             scrollBehavior.state.contentOffset = 0f
         }
-        previousEntryId = currentEntryId
-        previousRoute = currentRoute
+        topBarPosition.previousEntryId = currentEntryId
+        topBarPosition.previousRoute = currentRoute
     }
 
     AnimatedVisibility(
@@ -399,9 +403,7 @@ private fun TopIconBar(
         -(AppBarHeight.toPx() + WindowInsets.systemBars.getTop(this))
     }
     SideEffect {
-        if (scrollBehavior.state.heightOffsetLimit != heightOffsetLimit) {
-            scrollBehavior.state.heightOffsetLimit = heightOffsetLimit
-        }
+        scrollBehavior.state.updateHeightOffsetLimit(heightOffsetLimit)
     }
 
     Row(

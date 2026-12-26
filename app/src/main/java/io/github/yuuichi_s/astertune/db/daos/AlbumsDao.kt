@@ -52,6 +52,17 @@ interface AlbumsDao : ArtistsDao {
     """)
     fun album(id: String): Flow<Album?>
 
+    @Transaction
+    @Query("""
+        SELECT album.*, count(song.dateDownload) downloadCount
+        FROM album
+            LEFT JOIN song ON song.albumId = album.id
+        WHERE album.isLocal = 1
+            AND album.id IN (:ids)
+        GROUP BY album.id
+    """)
+    fun localAlbumsByIds(ids: List<String>): Flow<List<Album>>
+
     @Query("SELECT * FROM album WHERE id = :id")
     fun albumById(id: String): AlbumEntity?
 
@@ -125,13 +136,17 @@ interface AlbumsDao : ArtistsDao {
     """)
     fun fixLocalSongAlbumIdMismatches()
 
+    @Query("UPDATE song SET albumName = :name WHERE isLocal = 1 AND albumId = :albumId")
+    fun updateLocalSongAlbumName(albumId: String, name: String)
+
+    /** Includes songs outside the library. */
+    @Query("SELECT songId FROM song_album_map WHERE albumId = :albumId")
+    fun albumSongIds(albumId: String): List<String>
+
     @Query("DELETE FROM song_album_map WHERE albumId = :albumId")
     fun deleteSongAlbumMap(albumId: String)
 
-    /**
-     * Recalculate every local album from its library songs: song counts and durations, then
-     * album artists and artwork.
-     */
+    /** Refreshes local album metadata using songs in the library. */
     @Transaction
     fun refreshLocalAlbums() {
         recountLocalAlbums()
@@ -161,8 +176,10 @@ interface AlbumsDao : ArtistsDao {
     fun insertLocalAlbumArtistMaps()
 
     /**
-     * Recount songCount and duration of every local album from its linked songs, replacing the
-     * running totals kept by the song insert and scanner update paths.
+     * Recalculates each local album's song count, duration, and year from its library songs.
+     *
+     * Replaces the running totals maintained during song insertion and scanning.
+     * Uses the latest available song year, or null if no song has a year.
      */
     @Query("""
         UPDATE album
@@ -179,23 +196,32 @@ interface AlbumsDao : ArtistsDao {
                     INNER JOIN song ON song_album_map.songId = song.id
                 WHERE song_album_map.albumId = album.id
                     AND song.inLibrary IS NOT NULL
+            ),
+            year = (
+                SELECT MAX(song.year)
+                FROM song_album_map
+                    INNER JOIN song ON song_album_map.songId = song.id
+                WHERE song_album_map.albumId = album.id
+                    AND song.inLibrary IS NOT NULL
             )
         WHERE album.isLocal = 1
     """)
     fun recountLocalAlbums()
 
     /**
-     * Point each local album's artwork at a file that is still a library song: non-local artwork
-     * and artwork whose file is a library song are kept, otherwise a library song of the album is
-     * used, or none when the album has no library song.
+     * Point each local album's artwork at a file that is still a library song of the album:
+     * non-local artwork and artwork whose file is such a song are kept, otherwise a library song
+     * of the album is used, or none when the album has no library song.
      */
     @Query("""
         UPDATE album
         SET thumbnailUrl = COALESCE(
                 CASE WHEN album.thumbnailUrl NOT LIKE '/%' THEN album.thumbnailUrl END,
                 (SELECT s.localPath 
-                 FROM song s
-                 WHERE s.localPath = album.thumbnailUrl 
+                 FROM song_album_map m
+                    INNER JOIN song s ON s.id = m.songId
+                 WHERE m.albumId = album.id
+                    AND s.localPath = album.thumbnailUrl
                     AND s.inLibrary IS NOT NULL
                  LIMIT 1),
                 (SELECT MIN(s.localPath) 
@@ -208,6 +234,38 @@ interface AlbumsDao : ArtistsDao {
         WHERE album.isLocal = 1
     """)
     fun updateLocalAlbumThumbnails()
+
+    /** Local albums with no artwork or whose artwork file is not a library song of the album. */
+    @Query("""
+        SELECT album.id
+        FROM album
+        WHERE album.isLocal = 1
+            AND (album.thumbnailUrl IS NULL OR album.thumbnailUrl LIKE '/%')
+            AND NOT EXISTS (
+                SELECT 1
+                FROM song_album_map m
+                    INNER JOIN song s ON s.id = m.songId
+                WHERE m.albumId = album.id
+                    AND s.localPath = album.thumbnailUrl
+                    AND s.inLibrary IS NOT NULL
+            )
+    """)
+    fun localAlbumIdsWithoutOwnArtwork(): List<String>
+
+    /** File paths of the album's library songs in path order. */
+    @Query("""
+        SELECT s.localPath
+        FROM song_album_map m
+            INNER JOIN song s ON s.id = m.songId
+        WHERE m.albumId = :albumId
+            AND s.inLibrary IS NOT NULL
+            AND s.localPath IS NOT NULL
+        ORDER BY s.localPath
+    """)
+    fun localAlbumSongPaths(albumId: String): List<String>
+
+    @Query("UPDATE album SET thumbnailUrl = :thumbnailUrl WHERE id = :albumId")
+    fun updateAlbumThumbnail(albumId: String, thumbnailUrl: String)
 
     @Query(
         """
@@ -347,15 +405,18 @@ interface AlbumsDao : ArtistsDao {
 
     /**
      * Artwork for each album of [artistSongAlbums] that can still be shown: non-local artwork as is,
-     * a local album's artwork while its file is a library song, otherwise a library song of the album.
+     * a local album's artwork while its file is a library song of the album, otherwise a library
+     * song of the album.
      */
     @Query("""
         SELECT album.id AS albumId,
                COALESCE(
                    CASE WHEN album.thumbnailUrl NOT LIKE '/%' THEN album.thumbnailUrl END,
                    (SELECT s.localPath 
-                    FROM song s
-                    WHERE s.localPath = album.thumbnailUrl 
+                    FROM song_album_map m
+                    INNER JOIN song s ON s.id = m.songId
+                    WHERE m.albumId = album.id
+                        AND s.localPath = album.thumbnailUrl
                         AND s.inLibrary IS NOT NULL
                     LIMIT 1),
                    (SELECT MIN(s.localPath) 
@@ -562,9 +623,10 @@ interface AlbumsDao : ArtistsDao {
         DELETE FROM album
         WHERE isLocal = 1
             AND bookmarkedAt IS NULL
+            AND id IS NOT :keepAlbumId
             AND NOT EXISTS (SELECT 1 FROM song_album_map WHERE song_album_map.albumId = album.id)
     """)
-    fun deleteUnbookmarkedLocalAlbumsWithoutSongs()
+    fun deleteUnbookmarkedLocalAlbumsWithoutSongs(keepAlbumId: String? = null)
 
     @Transaction
     @Query("DELETE FROM album WHERE isLocal = 1")

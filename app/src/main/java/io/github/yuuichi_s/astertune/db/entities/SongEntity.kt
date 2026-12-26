@@ -119,6 +119,6 @@ data class SongEntity(
     }
 
     companion object {
-        fun generateSongId() = "LS" + RandomStringUtils.insecure().next(8, true, false)
+        fun generateSongId() = "LS" + RandomStringUtils.secure().next(8, true, false)
     }
 }

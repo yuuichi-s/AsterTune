@@ -156,6 +156,7 @@ val ScannerStrictExtKey = booleanPreferencesKey("scannerStrictExt")
 val ScanPathsKey = stringPreferencesKey("inclScanPaths") // previously "scanPaths"
 val ExcludedScanPathsKey = stringPreferencesKey("exclScanPaths") // previously "excludedScanPaths"
 val LastLocalScanKey = longPreferencesKey("lastLocalScan")
+val LocalAlbumArtworkSelectedKey = booleanPreferencesKey("localAlbumArtworkSelected")
 
 /**
  * Experimental settings

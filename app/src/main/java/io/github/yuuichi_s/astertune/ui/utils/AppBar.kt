@@ -9,6 +9,7 @@ import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.material3.TopAppBarState
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -17,7 +18,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun appBarScrollBehavior(
-    state: TopAppBarState = TopAppBarState(-Float.MAX_VALUE, 0f, 0f),
+    state: TopAppBarState = rememberTopAppBarState(),
     canScroll: () -> Boolean = { true },
     snapAnimationSpec: AnimationSpec<Float>? = spring(stiffness = Spring.StiffnessMediumLow),
     flingAnimationSpec: DecayAnimationSpec<Float>? = rememberSplineBasedDecay(),
@@ -48,10 +49,20 @@ class AppBarScrollBehavior constructor(
                     state.contentOffset = 0f
                 }
             }
-            state.heightOffset += consumed.y
+            // Reveal the bar even when the content is too short to scroll
+            state.heightOffset += if (consumed.y == 0f && available.y > 0f) available.y else consumed.y
             return Offset.Zero
         }
     }
+}
+
+/** Keeps a collapsed bar hidden when the offset limit changes. */
+@OptIn(ExperimentalMaterial3Api::class)
+fun TopAppBarState.updateHeightOffsetLimit(limit: Float) {
+    if (heightOffsetLimit == limit) return
+    val isHidden = heightOffset <= heightOffsetLimit
+    heightOffsetLimit = limit
+    heightOffset = if (isHidden) limit else heightOffset
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

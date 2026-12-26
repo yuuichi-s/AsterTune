@@ -27,6 +27,32 @@ import coil3.size.Scale
 import kotlin.math.roundToInt
 
 /**
+ * Reads the artwork embedded in the audio file at [path], or returns null if it cannot be read.
+ *
+ * [MediaMetadataRetriever] does not implement `AutoCloseable` below API 29,
+ * so it is released in a `finally` block instead of with `use`.
+ */
+private fun readEmbeddedArtwork(path: String): ByteArray? = try {
+    val retriever = MediaMetadataRetriever()
+    try {
+        retriever.setDataSource(path)
+        retriever.embeddedPicture
+    } finally {
+        retriever.release()
+    }
+} catch (_: Exception) {
+    null
+}
+
+/** Whether the audio file at [path] has embedded artwork that [LocalArtworkFetcher] can show. */
+internal fun canShowEmbeddedArtwork(path: String): Boolean {
+    val art = readEmbeddedArtwork(path) ?: return false
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(art, 0, art.size, bounds)
+    return bounds.outWidth > 0 && bounds.outHeight > 0
+}
+
+/**
  * Loads artwork embedded in local audio files, scaled to the requested size.
  */
 class LocalArtworkFetcher(
@@ -242,11 +268,7 @@ class LocalArtworkFetcher(
      * Reads the artwork embedded in the audio file at [path], or returns null if it cannot be read.
      */
     private fun extractArt(path: String): ByteArray? {
-        val art = try {
-            embeddedPicture(path)
-        } catch (_: Exception) {
-            null
-        }
+        val art = readEmbeddedArtwork(path)
         art?.let { imageDebug?.onExtracted(it.size) }
         return art
     }
@@ -256,22 +278,6 @@ class LocalArtworkFetcher(
         BitmapFactory.decodeByteArray(art, 0, art.size, bounds)
         imageDebug?.onBounds(bounds.outWidth, bounds.outHeight)
         return bounds
-    }
-
-    /**
-     * Reads the artwork embedded in the audio file at [path].
-     *
-     * [MediaMetadataRetriever] does not implement `AutoCloseable` below API 29,
-     * so it is released in a `finally` block instead of with `use`.
-     */
-    private fun embeddedPicture(path: String?): ByteArray? {
-        val retriever = MediaMetadataRetriever()
-        return try {
-            retriever.setDataSource(path)
-            retriever.embeddedPicture
-        } finally {
-            retriever.release()
-        }
     }
 
     /**

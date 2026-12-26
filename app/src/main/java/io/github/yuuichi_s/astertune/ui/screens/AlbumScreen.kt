@@ -28,6 +28,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.OfflinePin
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -94,6 +95,7 @@ import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.playback.queues.ListQueue
 import io.github.yuuichi_s.astertune.ui.component.AsyncImageLocal
 import io.github.yuuichi_s.astertune.ui.component.AutoResizeText
+import io.github.yuuichi_s.astertune.ui.component.EmptyPlaceholder
 import io.github.yuuichi_s.astertune.ui.component.FloatingFooter
 import io.github.yuuichi_s.astertune.ui.component.FontSizeRange
 import io.github.yuuichi_s.astertune.ui.component.LazyColumnScrollbar
@@ -139,6 +141,7 @@ fun AlbumScreen(
     val otherVersions by viewModel.otherVersions.collectAsState()
     val state = rememberLazyListState()
     val isLoading by viewModel.isLoading.collectAsState()
+    val isLocalAlbumMissing by viewModel.isLocalAlbumMissing.collectAsState()
 
     // multiselect
     var inSelectMode by rememberSaveable { mutableStateOf(false) }
@@ -154,6 +157,19 @@ fun AlbumScreen(
     }
     if (inSelectMode) {
         BackHandler(onBack = onExitSelectionMode)
+    }
+
+    LaunchedEffect(albumWithSongs, isLocalAlbumMissing) {
+        if (isLocalAlbumMissing) {
+            onExitSelectionMode()
+            return@LaunchedEffect
+        }
+        val localAlbum = albumWithSongs?.takeIf { it.album.isLocal } ?: return@LaunchedEffect
+        val songIds = localAlbum.songs.mapTo(HashSet()) { it.id }
+        val removed = selection.retainAll(songIds)
+        if (songIds.isEmpty() || (removed && selection.isEmpty())) {
+            onExitSelectionMode()
+        }
     }
 
     val snackbarHostState = LocalSnackbarHostState.current
@@ -178,7 +194,9 @@ fun AlbumScreen(
         modifier = Modifier.padding(bottom = if (inSelectMode) 64.dp else 0.dp)
     ) {
         val albumWithSongsLocal = albumWithSongs
-        if (albumWithSongsLocal != null && albumWithSongsLocal.songs.isNotEmpty()) {
+        if (albumWithSongsLocal != null &&
+            (albumWithSongsLocal.songs.isNotEmpty() || albumWithSongsLocal.album.isLocal)
+        ) {
             item {
                 Column(
                     modifier = Modifier.padding(12.dp)
@@ -353,64 +371,75 @@ fun AlbumScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(12.dp))
+                    if (albumWithSongsLocal.songs.isNotEmpty()) {
+                        Spacer(Modifier.height(12.dp))
 
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Button(
-                            onClick = {
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        title = albumWithSongsLocal.album.title,
-                                        items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
-                                            ?: emptyList(),
-                                        playlistId = albumWithSongsLocal.album.playlistId
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Button(
+                                onClick = {
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = albumWithSongsLocal.album.title,
+                                            items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
+                                                ?: emptyList(),
+                                            playlistId = albumWithSongsLocal.album.playlistId
+                                        )
                                     )
+                                },
+                                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.play),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ButtonDefaults.IconSize)
                                 )
-                            },
-                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.play),
-                                contentDescription = null,
-                                modifier = Modifier.size(ButtonDefaults.IconSize)
-                            )
-                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text(
-                                text = stringResource(R.string.play)
-                            )
-                        }
+                                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                                Text(
+                                    text = stringResource(R.string.play)
+                                )
+                            }
 
-                        OutlinedButton(
-                            onClick = {
-                                playerConnection.playQueue(
-                                    ListQueue(
-                                        title = albumWithSongsLocal.album.title,
-                                        items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
-                                            ?: emptyList(),
-                                        playlistId = albumWithSongsLocal.album.playlistId,
-                                        startShuffled = true,
+                            OutlinedButton(
+                                onClick = {
+                                    playerConnection.playQueue(
+                                        ListQueue(
+                                            title = albumWithSongsLocal.album.title,
+                                            items = albumWithSongs?.songs?.mapNotNull { it.toMediaMetadata() }?.toList()
+                                                ?: emptyList(),
+                                            playlistId = albumWithSongsLocal.album.playlistId,
+                                            startShuffled = true,
+                                        )
                                     )
+                                },
+                                contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.shuffle_on),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(ButtonDefaults.IconSize)
                                 )
-                            },
-                            contentPadding = ButtonDefaults.ButtonWithIconContentPadding,
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.shuffle_on),
-                                contentDescription = null,
-                                modifier = Modifier.size(ButtonDefaults.IconSize)
-                            )
-                            Spacer(Modifier.size(ButtonDefaults.IconSpacing))
-                            Text(stringResource(R.string.shuffle))
+                                Spacer(Modifier.size(ButtonDefaults.IconSpacing))
+                                Text(stringResource(R.string.shuffle))
+                            }
                         }
                     }
                 }
             }
 
+            if (albumWithSongsLocal.songs.isEmpty()) {
+                item {
+                    EmptyPlaceholder(
+                        icon = Icons.Rounded.MusicNote,
+                        text = stringResource(R.string.album_is_empty)
+                    )
+                }
+            }
+
             val thumbnailSize = (ListThumbnailSize.value * density.density).roundToInt()
             itemsIndexed(
-                items = albumWithSongs!!.songs,
+                items = albumWithSongsLocal.songs,
                 key = { _, song -> song.id }
             ) { index, song ->
                 SongListItem(
@@ -488,6 +517,13 @@ fun AlbumScreen(
                         }
                     }
                 }
+            }
+        } else if (isLocalAlbumMissing) {
+            item {
+                EmptyPlaceholder(
+                    icon = Icons.Rounded.Album,
+                    text = stringResource(R.string.album_not_found)
+                )
             }
         } else if (isLoading) {
             item {
