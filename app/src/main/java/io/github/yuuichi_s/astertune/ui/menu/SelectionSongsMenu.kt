@@ -214,22 +214,12 @@ fun SelectionMediaMetadataMenu(
             tint = { if (allLiked) MaterialTheme.colorScheme.error else LocalContentColor.current },
             title = if (allLiked) R.string.action_remove_like_all else R.string.action_like_all,
         ) {
-            database.query {
-                if (allLiked) {
-                    selection.forEach { song ->
-                        val s = song.toSongEntity().toggleLike()
-                        update(s)
-                        if (!s.isLocal) {
-                            syncUtils.likeSong(s)
-                        }
-                    }
-                } else {
-                    selection.filter { !it.liked }.forEach { song ->
-                        val s = song.toSongEntity().toggleLike()
-                        update(s)
-                        if (!s.isLocal) {
-                            syncUtils.likeSong(s)
-                        }
+            val like = !allLiked
+            database.transaction {
+                selection.filter { it.liked != like }.forEach { song ->
+                    if (like) likeSong(song.id, LocalDateTime.now()) else removeLike(song.id)
+                    if (!song.isLocal) {
+                        syncUtils.likeSong(song.toSongEntity().copy(liked = like))
                     }
                 }
             }

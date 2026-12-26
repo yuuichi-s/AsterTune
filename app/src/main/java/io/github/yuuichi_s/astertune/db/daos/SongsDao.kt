@@ -459,6 +459,15 @@ interface SongsDao {
     @Query("UPDATE song SET liked = 0, likedDate = null WHERE id = :songId")
     fun removeLike(songId: String)
 
+    @Query("""
+        UPDATE song
+        SET liked = 1,
+            likedDate = CASE WHEN liked THEN likedDate ELSE :now END,
+            inLibrary = CASE WHEN isLocal THEN inLibrary ELSE COALESCE(inLibrary, :now) END
+        WHERE id = :songId
+    """)
+    fun likeSong(songId: String, now: LocalDateTime)
+
     @Query("UPDATE song SET inLibrary = null, localPath = null WHERE id = :songId")
     fun disableLocalSong(songId: String)
 
