@@ -12,28 +12,6 @@ import io.github.yuuichi_s.astertune.db.entities.AlbumEntity
 import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.tagedit.SongTagEditor.tag
 import io.github.yuuichi_s.astertune.utils.sortLocalAlbumSongs
-import java.io.File
-
-/** A null field indicates that its value differs across songs. */
-data class AlbumTagFields(
-    val title: String? = "",
-    val artist: String? = "",
-    val albumArtist: String? = "",
-    val date: String? = "",
-    val genres: List<String>? = emptyList(),
-)
-
-data class AlbumTagErrors(
-    val title: SongTagError? = null,
-    val artist: SongTagError? = null,
-    val date: SongTagError? = null,
-) {
-    val isEmpty get() = this == AlbumTagErrors()
-}
-
-class AlbumSongTags(val song: Song, val file: File, val properties: Map<String, List<String>>) {
-    val fields = SongTagEditor.fields(file, properties)
-}
 
 data class TrackPosition(val disc: Int, val track: Int, val total: Int)
 
@@ -44,19 +22,10 @@ object AlbumTagEditor {
     fun isEditable(album: AlbumEntity, songs: List<Song>): Boolean =
         album.isLocal && songs.isNotEmpty() && songs.all { SongTagEditor.isEditable(it.song) }
 
-    fun fields(songs: List<AlbumSongTags>) = AlbumTagFields(
-        title = songs.common { it.album },
-        artist = songs.common { it.artist },
-        albumArtist = songs.common { it.albumArtist },
-        date = songs.common { it.date },
-        genres = songs.common { it.genres },
-    )
-
-    fun errors(initial: AlbumTagFields, edited: AlbumTagFields) = AlbumTagErrors(
-        title = SongTagError.REQUIRED.takeIf { edited.title?.isBlank() == true },
-        artist = SongTagError.REQUIRED.takeIf { edited.artist != initial.artist && edited.artist?.isBlank() == true },
-        date = if (edited.date == null || edited.date == initial.date) null else SongTagEditor.dateError(edited.date.trim()),
-    )
+    /** Rejects blank album names even if the album name was not edited. */
+    fun errors(initial: MultiSongTagFields, edited: MultiSongTagFields) =
+        MultiSongTagEditor.errors(initial, edited)
+            .copy(album = SongTagError.REQUIRED.takeIf { edited.album?.isBlank() == true })
 
     /**
      * Assigns track numbers starting at 1 in album display order.
@@ -80,26 +49,12 @@ object AlbumTagEditor {
      * Preserves each song's own values for fields that were not edited.
      */
     fun properties(
-        song: AlbumSongTags,
-        initial: AlbumTagFields,
-        edited: AlbumTagFields,
+        song: SongFileTags,
+        initial: MultiSongTagFields,
+        edited: MultiSongTagFields,
         position: TrackPosition?,
     ): Map<String, List<String>> {
-        fun <T> changed(own: T, value: (AlbumTagFields) -> T?): T =
-            value(edited)?.takeIf { it != value(initial) } ?: own
-
-        val fields = song.fields
-        val properties = SongTagEditor.properties(
-            original = song.properties,
-            initial = fields,
-            edited = fields.copy(
-                artist = changed(fields.artist) { it.artist },
-                album = changed(fields.album) { it.title },
-                albumArtist = changed(fields.albumArtist) { it.albumArtist },
-                date = changed(fields.date) { it.date },
-                genres = changed(fields.genres) { it.genres },
-            ),
-        )
+        val properties = MultiSongTagEditor.properties(song, initial, edited)
         return if (position == null) properties else numbered(properties, position)
     }
 
@@ -135,7 +90,4 @@ object AlbumTagEditor {
         }
         return result
     }
-
-    private fun <T> List<AlbumSongTags>.common(value: (SongTagFields) -> T): T? =
-        map { value(it.fields) }.distinct().singleOrNull()
 }

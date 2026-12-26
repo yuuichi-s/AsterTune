@@ -25,16 +25,16 @@ class AlbumTagEditorTest {
     )
 
     private fun tags(id: String, vararg tags: Pair<String, String>) =
-        AlbumSongTags(song(id), File("/music/$id.flac"), tags.associate { (name, value) -> name to listOf(value) })
+        SongFileTags(song(id), File("/music/$id.flac"), tags.associate { (name, value) -> name to listOf(value) })
 
-    private fun save(songs: List<AlbumSongTags>, edit: (AlbumTagFields) -> AlbumTagFields): List<Map<String, List<String>>> {
-        val initial = AlbumTagEditor.fields(songs)
+    private fun save(songs: List<SongFileTags>, edit: (MultiSongTagFields) -> MultiSongTagFields): List<Map<String, List<String>>> {
+        val initial = MultiSongTagEditor.fields(songs)
         return songs.map { AlbumTagEditor.properties(it, initial, edit(initial), null) }
     }
 
     private fun renumber(position: TrackPosition, vararg tags: Pair<String, String>): Map<String, List<String>> {
         val song = tags("a", *tags)
-        val initial = AlbumTagEditor.fields(listOf(song))
+        val initial = MultiSongTagEditor.fields(listOf(song))
         return AlbumTagEditor.properties(song, initial, initial, position)
     }
 
@@ -45,12 +45,12 @@ class AlbumTagEditorTest {
 
     @Test
     fun differentValuesAreCombinedAndKeptUnlessEdited() {
-        val fields = AlbumTagEditor.fields(songs)
-        assertEquals("Album", fields.title)
+        val fields = MultiSongTagEditor.fields(songs)
+        assertEquals("Album", fields.album)
         assertNull(fields.date)
         assertNull(fields.genres)
 
-        val saved = save(songs) { it.copy(title = "New") }
+        val saved = save(songs) { it.copy(album = "New") }
         assertEquals(songs.map { it.properties + ("ALBUM" to listOf("New")) }, saved)
     }
 
@@ -70,7 +70,7 @@ class AlbumTagEditorTest {
             tags("a", "ARTIST" to "One", "ARTISTS" to "One", "GENRE" to "Rock"),
             tags("b", "ARTISTS" to "One"),
         )
-        assertEquals("One", AlbumTagEditor.fields(songs).artist)
+        assertEquals("One", MultiSongTagEditor.fields(songs).artist)
 
         val saved = save(songs) { it.copy(artist = "New") }
         assertEquals(
@@ -86,10 +86,10 @@ class AlbumTagEditorTest {
             tags("b", "ALBUM" to "Album", "ARTIST" to "One feat. Two"),
             tags("c", "ALBUM" to "Album", "ARTIST" to "one"),
         )
-        val initial = AlbumTagEditor.fields(songs)
+        val initial = MultiSongTagEditor.fields(songs)
         assertNull(initial.artist)
-        assertNull(AlbumTagEditor.fields(listOf(songs[0], songs[2])).artist)
-        assertNull(AlbumTagEditor.fields(listOf(songs[0], tags("d"))).artist)
+        assertNull(MultiSongTagEditor.fields(listOf(songs[0], songs[2])).artist)
+        assertNull(MultiSongTagEditor.fields(listOf(songs[0], tags("d"))).artist)
 
         assertTrue(AlbumTagEditor.errors(initial, initial.copy(genres = listOf("Jazz"))).isEmpty)
         val saved = save(songs) { it.copy(genres = listOf("Jazz")) }
@@ -98,11 +98,11 @@ class AlbumTagEditorTest {
 
     @Test
     fun artistCannotBeClearedButCanRemainMissing() {
-        val initial = AlbumTagEditor.fields(listOf(tags("a", "ARTIST" to "One"), tags("b", "ARTIST" to "One")))
+        val initial = MultiSongTagEditor.fields(listOf(tags("a", "ARTIST" to "One"), tags("b", "ARTIST" to "One")))
         assertEquals(SongTagError.REQUIRED, AlbumTagEditor.errors(initial, initial.copy(artist = "")).artist)
 
         val songs = listOf(tags("a", "ALBUM" to "Album"), tags("b", "ALBUM" to "Album"))
-        val missing = AlbumTagEditor.fields(songs)
+        val missing = MultiSongTagEditor.fields(songs)
         assertEquals("", missing.artist)
         assertTrue(AlbumTagEditor.errors(missing, missing.copy(date = "2025")).isEmpty)
         assertEquals(songs.map { it.properties + ("DATE" to listOf("2025")) }, save(songs) { it.copy(date = "2025") })
@@ -179,12 +179,12 @@ class AlbumTagEditorTest {
 
     @Test
     fun albumNameIsRequiredAndEditedDateIsChecked() {
-        val initial = AlbumTagEditor.fields(songs)
+        val initial = MultiSongTagEditor.fields(songs)
         assertTrue(AlbumTagEditor.errors(initial, initial).isEmpty)
-        assertEquals(SongTagError.REQUIRED, AlbumTagEditor.errors(initial, initial.copy(title = " ")).title)
+        assertEquals(SongTagError.REQUIRED, AlbumTagEditor.errors(initial, initial.copy(album = " ")).album)
         assertEquals(SongTagError.DATE_FORMAT, AlbumTagEditor.errors(initial, initial.copy(date = "2024-03")).date)
 
-        val unusualDate = AlbumTagEditor.fields(listOf(songs[1]))
+        val unusualDate = MultiSongTagEditor.fields(listOf(songs[1]))
         assertTrue(AlbumTagEditor.errors(unusualDate, unusualDate).isEmpty)
     }
 

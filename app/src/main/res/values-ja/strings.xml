@@ -319,6 +319,7 @@
     <string name="tag_edit_discard">破棄</string>
     <string name="tag_edit_save_failed">保存できませんでした</string>
     <string name="tag_edit_save_failed_description">ファイルの一部が変更されている場合があります。</string>
+    <string name="edit_songs">複数の曲を編集</string>
     <string name="edit_album">アルバムを編集</string>
     <string name="tag_album_name">アルバム名</string>
     <string name="tag_album_artist_note">※曲ごとに設定されるアーティストとは別の情報です</string>

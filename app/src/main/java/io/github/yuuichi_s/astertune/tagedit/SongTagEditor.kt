@@ -48,8 +48,10 @@ object SongTagEditor {
     private val NUMBER = Regex("[0-9]+")
 
     // Downloaded YouTube songs also have a file path, so check isLocal.
-    fun isEditable(song: SongEntity): Boolean =
-        song.isLocal && song.localPath != null && extension(File(song.localPath)) in EDITABLE_EXTENSIONS
+    fun isEditable(isLocal: Boolean, path: String?): Boolean =
+        isLocal && path != null && extension(File(path)) in EDITABLE_EXTENSIONS
+
+    fun isEditable(song: SongEntity): Boolean = isEditable(song.isLocal, song.localPath)
 
     fun fields(file: File, properties: Map<String, List<String>>) = SongTagFields(
         title = properties.tag("TITLE").lastOrNull()?.trim().orEmpty().ifEmpty { file.nameWithoutExtension },
@@ -167,7 +169,7 @@ object SongTagEditor {
         else -> null
     }
 
-    private fun numberError(value: String): SongTagError? {
+    internal fun numberError(value: String): SongTagError? {
         if (value.isEmpty()) return null
         val number = if (NUMBER.matches(value)) value.toIntOrNull() else null
         return if (number != null && number >= 1) null else SongTagError.NUMBER

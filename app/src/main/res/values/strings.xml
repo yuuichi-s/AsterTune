@@ -386,6 +386,7 @@
     <string name="tag_edit_discard">Discard</string>
     <string name="tag_edit_save_failed">Couldn’t save</string>
     <string name="tag_edit_save_failed_description">Part of the file may have been changed.</string>
+    <string name="edit_songs">Edit multiple songs</string>
     <string name="edit_album">Edit album</string>
     <string name="tag_album_name">Album name</string>
     <string name="tag_album_artist_note">Separate from the artist set for each song</string>

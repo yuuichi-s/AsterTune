@@ -219,6 +219,7 @@ fun FolderScreen(
         )
     ) { mutableStateListOf() }
     val selectedSongs = viewModel.selectedSongs
+    val latestSelectedSongs by viewModel.latestSelectedSongs.collectAsState()
     val onExitSelectionMode = {
         inSelectMode = false
         selection.clear()
@@ -607,7 +608,7 @@ fun FolderScreen(
         FloatingFooter(inSelectMode) {
             val listedIds = listedSongs.mapTo(HashSet()) { it.id }
             val selectedItems = selection.mapNotNull { songId ->
-                listedSongs.find { it.id == songId } ?: selectedSongs[songId]
+                latestSelectedSongs[songId] ?: listedSongs.find { it.id == songId } ?: selectedSongs[songId]
             }
             SelectHeader(
                 navController = navController,

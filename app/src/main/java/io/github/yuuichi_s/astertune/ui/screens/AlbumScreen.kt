@@ -159,6 +159,19 @@ fun AlbumScreen(
         BackHandler(onBack = onExitSelectionMode)
     }
 
+    LaunchedEffect(albumWithSongs, isLocalAlbumMissing) {
+        if (isLocalAlbumMissing) {
+            onExitSelectionMode()
+            return@LaunchedEffect
+        }
+        val localAlbum = albumWithSongs?.takeIf { it.album.isLocal } ?: return@LaunchedEffect
+        val songIds = localAlbum.songs.mapTo(HashSet()) { it.id }
+        val removed = selection.retainAll(songIds)
+        if (songIds.isEmpty() || (removed && selection.isEmpty())) {
+            onExitSelectionMode()
+        }
+    }
+
     val snackbarHostState = LocalSnackbarHostState.current
 
     val downloadUtil = LocalDownloadUtil.current
