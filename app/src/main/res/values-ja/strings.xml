@@ -325,6 +325,7 @@
     <string name="tag_date_note">2024 または 2024-03-15 の形式</string>
     <string name="tag_image">画像</string>
     <string name="tag_edit_multiple_values">複数の値</string>
+    <string name="tag_edit_artist_differs_note">曲によってアーティストが異なるため、変更できません</string>
     <string name="tag_edit_renumber">トラック番号を連番にする</string>
     <string name="tag_edit_renumber_description">アルバム画面に表示されている並び順で連番を適用します</string>
     <string name="tag_edit_renumber_per_disc">ディスクごとに連番を振る</string>

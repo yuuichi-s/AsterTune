@@ -137,6 +137,7 @@ class AlbumEditorViewModel @Inject constructor(
         val genres = if (added.isEmpty()) fields.genres else (fields.genres.orEmpty() + added).distinct()
         AlbumTagFields(
             title = trimIfChanged(fields.title, initial.title),
+            artist = trimIfChanged(fields.artist, initial.artist),
             albumArtist = trimIfChanged(fields.albumArtist, initial.albumArtist),
             date = trimIfChanged(fields.date, initial.date),
             genres = genres,

@@ -65,6 +65,50 @@ class AlbumTagEditorTest {
     }
 
     @Test
+    fun commonArtistIsChangedInEverySong() {
+        val songs = listOf(
+            tags("a", "ARTIST" to "One", "ARTISTS" to "One", "GENRE" to "Rock"),
+            tags("b", "ARTISTS" to "One"),
+        )
+        assertEquals("One", AlbumTagEditor.fields(songs).artist)
+
+        val saved = save(songs) { it.copy(artist = "New") }
+        assertEquals(
+            listOf(mapOf("ARTIST" to listOf("New"), "GENRE" to listOf("Rock")), mapOf("ARTIST" to listOf("New"))),
+            saved
+        )
+    }
+
+    @Test
+    fun differentArtistsAreKeptWhenOtherFieldsAreEdited() {
+        val songs = listOf(
+            tags("a", "ALBUM" to "Album", "ARTIST" to "One"),
+            tags("b", "ALBUM" to "Album", "ARTIST" to "One feat. Two"),
+            tags("c", "ALBUM" to "Album", "ARTIST" to "one"),
+        )
+        val initial = AlbumTagEditor.fields(songs)
+        assertNull(initial.artist)
+        assertNull(AlbumTagEditor.fields(listOf(songs[0], songs[2])).artist)
+        assertNull(AlbumTagEditor.fields(listOf(songs[0], tags("d"))).artist)
+
+        assertTrue(AlbumTagEditor.errors(initial, initial.copy(genres = listOf("Jazz"))).isEmpty)
+        val saved = save(songs) { it.copy(genres = listOf("Jazz")) }
+        assertEquals(songs.map { it.properties + ("GENRE" to listOf("Jazz")) }, saved)
+    }
+
+    @Test
+    fun artistCannotBeClearedButCanRemainMissing() {
+        val initial = AlbumTagEditor.fields(listOf(tags("a", "ARTIST" to "One"), tags("b", "ARTIST" to "One")))
+        assertEquals(SongTagError.REQUIRED, AlbumTagEditor.errors(initial, initial.copy(artist = "")).artist)
+
+        val songs = listOf(tags("a", "ALBUM" to "Album"), tags("b", "ALBUM" to "Album"))
+        val missing = AlbumTagEditor.fields(songs)
+        assertEquals("", missing.artist)
+        assertTrue(AlbumTagEditor.errors(missing, missing.copy(date = "2025")).isEmpty)
+        assertEquals(songs.map { it.properties + ("DATE" to listOf("2025")) }, save(songs) { it.copy(date = "2025") })
+    }
+
+    @Test
     fun clearedValuesAreRemovedFromEverySong() {
         val saved = save(songs) { it.copy(date = "", genres = emptyList()) }
         assertTrue(saved.none { "DATE" in it || "GENRE" in it })

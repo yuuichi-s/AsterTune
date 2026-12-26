@@ -236,6 +236,11 @@ private fun AlbumFields(viewModel: AlbumEditorViewModel) {
         onUndo = { viewModel.fields = fields.copy(title = null) }.takeIf { initial.title == null && fields.title != null }
     ) { viewModel.fields = fields.copy(title = it) }
     TagField(
+        R.string.sort_by_artist, fields.artist.orEmpty(), enabled && initial.artist != null, errors.artist,
+        note = stringResource(R.string.tag_edit_artist_differs_note).takeIf { initial.artist == null },
+        placeholder = multipleValues.takeIf { initial.artist == null }
+    ) { viewModel.fields = fields.copy(artist = it) }
+    TagField(
         R.string.tag_album_artist, fields.albumArtist.orEmpty(), enabled,
         note = stringResource(R.string.tag_album_artist_note),
         placeholder = multipleValues.takeIf { fields.albumArtist == null },
@@ -411,6 +416,7 @@ private fun CommonChanges(viewModel: AlbumEditorViewModel) {
             is ArtworkEdit.Replace -> ChangeText(R.string.tag_image, stringResource(R.string.tag_edit_new_image))
         }
         ValueChange(R.string.tag_album_name, initial.title, edited.title)
+        ValueChange(R.string.sort_by_artist, initial.artist, edited.artist)
         ValueChange(R.string.tag_album_artist, initial.albumArtist, edited.albumArtist)
         ValueChange(R.string.tag_date, initial.date, edited.date)
         ValueChange(R.string.tag_genre, initial.genres?.joinToString("; "), edited.genres?.joinToString("; "))

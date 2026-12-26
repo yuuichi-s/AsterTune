@@ -51,6 +51,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -244,13 +245,15 @@ internal fun TagField(
         SongTagError.NUMBER -> R.string.tag_edit_error_number
         SongTagError.REQUIRED, null -> null
     }?.let { stringResource(it) } ?: note
+    // Keep the note readable when the field is disabled.
+    val supportingColor = if (error == null) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         label = { Text(stringResource(label)) },
         enabled = enabled,
         isError = error != null,
-        supportingText = errorText?.let { { Text(it) } },
+        supportingText = errorText?.let { { Text(it, color = supportingColor) } },
         singleLine = singleLine,
         visualTransformation = placeholderTransformation(placeholder),
         trailingIcon = onUndo?.let { { UndoButton(enabled, it) } },

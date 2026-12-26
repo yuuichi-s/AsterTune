@@ -392,6 +392,7 @@
     <string name="tag_date_note">Format: 2024 or 2024-03-15</string>
     <string name="tag_image">Image</string>
     <string name="tag_edit_multiple_values">Multiple values</string>
+    <string name="tag_edit_artist_differs_note">Can’t be changed because the artist differs between songs</string>
     <string name="tag_edit_renumber">Renumber tracks</string>
     <string name="tag_edit_renumber_description">Numbers the tracks in the order shown on the album screen</string>
     <string name="tag_edit_renumber_per_disc">Number each disc separately</string>

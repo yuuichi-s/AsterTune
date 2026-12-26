@@ -17,6 +17,7 @@ import java.io.File
 /** A null field indicates that its value differs across songs. */
 data class AlbumTagFields(
     val title: String? = "",
+    val artist: String? = "",
     val albumArtist: String? = "",
     val date: String? = "",
     val genres: List<String>? = emptyList(),
@@ -24,6 +25,7 @@ data class AlbumTagFields(
 
 data class AlbumTagErrors(
     val title: SongTagError? = null,
+    val artist: SongTagError? = null,
     val date: SongTagError? = null,
 ) {
     val isEmpty get() = this == AlbumTagErrors()
@@ -44,6 +46,7 @@ object AlbumTagEditor {
 
     fun fields(songs: List<AlbumSongTags>) = AlbumTagFields(
         title = songs.common { it.album },
+        artist = songs.common { it.artist },
         albumArtist = songs.common { it.albumArtist },
         date = songs.common { it.date },
         genres = songs.common { it.genres },
@@ -51,6 +54,7 @@ object AlbumTagEditor {
 
     fun errors(initial: AlbumTagFields, edited: AlbumTagFields) = AlbumTagErrors(
         title = SongTagError.REQUIRED.takeIf { edited.title?.isBlank() == true },
+        artist = SongTagError.REQUIRED.takeIf { edited.artist != initial.artist && edited.artist?.isBlank() == true },
         date = if (edited.date == null || edited.date == initial.date) null else SongTagEditor.dateError(edited.date.trim()),
     )
 
@@ -89,6 +93,7 @@ object AlbumTagEditor {
             original = song.properties,
             initial = fields,
             edited = fields.copy(
+                artist = changed(fields.artist) { it.artist },
                 album = changed(fields.album) { it.title },
                 albumArtist = changed(fields.albumArtist) { it.albumArtist },
                 date = changed(fields.date) { it.date },
