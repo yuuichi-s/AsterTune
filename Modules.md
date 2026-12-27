@@ -28,5 +28,5 @@ Source: https://github.com/FoedusProgramme/Gramophone
 Path: /misc/alacdecoder/src/main/java
 
 Notes:
-- AlacRenderer.getOutputFormat() no longer sets the output channel mask, as the media3 version used here has no Format.channelMask
+- AlacRenderer.getOutputFormat() no longer sets the output channel mask, as the media3 version used when it was added had no Format.channelMask
 - The license text in /app/config/licenses/alacdecoder-bsd-3-clause.json is taken from license.txt of https://github.com/soiaf/Java-Apple-Lossless-decoder at commit afd5bf30ba51a80835f1eb4797c0bfe434e112de

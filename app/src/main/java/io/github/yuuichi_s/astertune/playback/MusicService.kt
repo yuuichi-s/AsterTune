@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
 import androidx.core.net.toUri
 import androidx.datastore.preferences.core.edit
@@ -41,6 +42,7 @@ import androidx.media3.common.Player.REPEAT_MODE_ONE
 import androidx.media3.common.Player.STATE_IDLE
 import androidx.media3.common.Timeline
 import androidx.media3.common.audio.SonicAudioProcessor
+import androidx.media3.common.util.ExperimentalApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException
@@ -58,6 +60,7 @@ import androidx.media3.exoplayer.analytics.PlaybackStatsListener
 import androidx.media3.exoplayer.audio.AudioOffloadSupport
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioOffloadSupportProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.SilenceSkippingAudioProcessor
@@ -70,6 +73,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.MediaLibraryService
 import androidx.media3.session.MediaSession
 import androidx.media3.session.SessionToken
+import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.common.util.concurrent.MoreExecutors
 import com.zionhuang.innertube.YouTube
@@ -440,6 +444,7 @@ class MusicService : MediaLibraryService(),
     /** Refresh attempts per media id, so a song that cannot play at all stops retrying. */
     private val streamRefreshes = HashMap<String, Int>()
 
+    @androidx.annotation.OptIn(ExperimentalApi::class)
     override fun onCreate() {
         if (SERVICE_DEBUG) Log.i(TAG, "Starting MusicService")
         super.onCreate()
@@ -1653,13 +1658,12 @@ class MusicService : MediaLibraryService(),
             return object : NextRenderersFactory(this@MusicService) {
                 override fun buildAudioSink(
                     context: Context,
-                    pcmEncodingRestrictionLifted: Boolean,
-                    enableFloatOutput: Boolean,
-                    enableAudioTrackPlaybackParams: Boolean
+                    enableHighResolutionPcmOutput: Boolean,
+                    enableAudioOutputPlaybackParams: Boolean
                 ): AudioSink {
                     return DefaultAudioSink.Builder(this@MusicService)
-                        .setPcmEncodingRestrictionLifted(pcmEncodingRestrictionLifted)
-                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setEnableHighResolutionPcmOutput(enableHighResolutionPcmOutput)
+                        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                         .setAudioProcessorChain(
                             DefaultAudioSink.DefaultAudioProcessorChain(
                                 arrayOf(loudnessTracker.audioProcessor),
@@ -1667,11 +1671,15 @@ class MusicService : MediaLibraryService(),
                                 SonicAudioProcessor()
                             )
                         )
-                        .setAudioOffloadSupportProvider(
-                            MyAudioOffloadSupportProvider(
-                                DefaultAudioOffloadSupportProvider(context),
-                                !gaplessOffloadAllowed
-                            )
+                        .setAudioOutputProvider(
+                            AudioTrackAudioOutputProvider.Builder(this@MusicService)
+                                .setAudioOffloadSupportProvider(
+                                    MyAudioOffloadSupportProvider(
+                                        DefaultAudioOffloadSupportProvider(context),
+                                        !gaplessOffloadAllowed
+                                    )
+                                )
+                                .build()
                         )
                         .build()
                         .let(loudnessTracker::wrapSink)
@@ -1707,13 +1715,12 @@ class MusicService : MediaLibraryService(),
             return object : DefaultRenderersFactory(this) {
                 override fun buildAudioSink(
                     context: Context,
-                    pcmEncodingRestrictionLifted: Boolean,
-                    enableFloatOutput: Boolean,
-                    enableAudioTrackPlaybackParams: Boolean
+                    enableHighResolutionPcmOutput: Boolean,
+                    enableAudioOutputPlaybackParams: Boolean
                 ): AudioSink {
                     return DefaultAudioSink.Builder(this@MusicService)
-                        .setPcmEncodingRestrictionLifted(pcmEncodingRestrictionLifted)
-                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setEnableHighResolutionPcmOutput(enableHighResolutionPcmOutput)
+                        .setEnableAudioOutputPlaybackParameters(enableAudioOutputPlaybackParams)
                         .setAudioProcessorChain(
                             DefaultAudioSink.DefaultAudioProcessorChain(
                                 arrayOf(loudnessTracker.audioProcessor),
@@ -1721,11 +1728,15 @@ class MusicService : MediaLibraryService(),
                                 SonicAudioProcessor()
                             )
                         )
-                        .setAudioOffloadSupportProvider(
-                            MyAudioOffloadSupportProvider(
-                                DefaultAudioOffloadSupportProvider(context),
-                                !gaplessOffloadAllowed
-                            )
+                        .setAudioOutputProvider(
+                            AudioTrackAudioOutputProvider.Builder(this@MusicService)
+                                .setAudioOffloadSupportProvider(
+                                    MyAudioOffloadSupportProvider(
+                                        DefaultAudioOffloadSupportProvider(context),
+                                        !gaplessOffloadAllowed
+                                    )
+                                )
+                                .build()
                         )
                         .build()
                         .let(loudnessTracker::wrapSink)
@@ -2308,15 +2319,17 @@ class MusicService : MediaLibraryService(),
     }
 
 
-    override fun onUpdateNotification(
+    override fun onUpdateNotificationAsync(
         session: MediaSession,
         startInForegroundRequired: Boolean,
-    ) {
+    ): ListenableFuture<Void?> = Futures.submitAsync({
         // FG keep alive
         if (player.isPlaying || !dataStore.get(KeepAliveKey, false)) {
-            super.onUpdateNotification(session, startInForegroundRequired)
+            super.onUpdateNotificationAsync(session, startInForegroundRequired)
+        } else {
+            Futures.immediateVoidFuture()
         }
-    }
+    }, ContextCompat.getMainExecutor(this))
 
     fun startSleepTimer(minute: Int, fadeEnabled: Boolean, fadeDurationSeconds: Int) {
         sleepTimer.fadeEnabled = fadeEnabled
@@ -2362,7 +2375,9 @@ class MusicService : MediaLibraryService(),
     private fun stopService() {
         selfControllerFuture?.let { MediaController.releaseFuture(it) }
         selfControllerFuture = null
-        pauseAllPlayersAndStopSelf()
+        setForegroundServiceTimeoutMs(0)
+        mediaSession.player.playWhenReady = false
+        stopSelf()
     }
 
     inner class MusicBinder : Binder() {

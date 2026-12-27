@@ -96,9 +96,8 @@ class MediaLibrarySessionCallback internal constructor(
         session: MediaSession,
         controller: MediaSession.ControllerInfo
     ): MediaSession.ConnectionResult {
-        val connectionResult = super.onConnect(session, controller)
         return MediaSession.ConnectionResult.accept(
-            connectionResult.availableSessionCommands.buildUpon()
+            MediaSession.ConnectionResult.DEFAULT_SESSION_AND_LIBRARY_COMMANDS.buildUpon()
                 .add(MediaSessionConstants.CommandToggleLibrary)
                 .add(MediaSessionConstants.CommandToggleLike)
                 .add(MediaSessionConstants.CommandToggleStartRadio)
@@ -106,7 +105,7 @@ class MediaLibrarySessionCallback internal constructor(
                 .add(MediaSessionConstants.CommandToggleRepeatMode)
                 .add(SessionCommand(MusicService.COMMAND_GET_BINDER, Bundle.EMPTY))
                 .build(),
-            connectionResult.availablePlayerCommands
+            MediaSession.ConnectionResult.DEFAULT_PLAYER_COMMANDS
         )
     }
 
