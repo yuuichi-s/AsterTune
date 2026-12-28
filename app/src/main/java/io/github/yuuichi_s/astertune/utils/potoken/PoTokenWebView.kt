@@ -154,7 +154,16 @@ class PoTokenWebView private constructor(context: Context) {
             // leave 10 minutes of margin just to be sure
             expirationInstant = Instant.now().plusSeconds(expirationTimeInSeconds).minus(10, ChronoUnit.MINUTES)
 
-            webView.evaluateJavascript("this.integrityToken = $integrityToken") {
+            webView.evaluateJavascript(
+                """try {
+                    this.mintCallback = createMintCallback(webPoSignalOutput, $integrityToken)
+                    true
+                } catch (error) {
+                    $JS_INTERFACE.onJsInitializationError(error + "\n" + error.stack)
+                    false
+                }"""
+            ) { created ->
+                if (created != "true") return@evaluateJavascript
                 val continuation = initialization ?: return@evaluateJavascript
                 initialization = null
                 if (POTOKEN_DEBUG) Log.d(TAG, "initialization finished, expiration=${expirationTimeInSeconds}s")
@@ -177,7 +186,7 @@ class PoTokenWebView private constructor(context: Context) {
                 """try {
                         identifier = "$identifier"
                         u8Identifier = ${stringToU8(identifier)}
-                        poTokenU8 = obtainPoToken(webPoSignalOutput, integrityToken, u8Identifier)
+                        poTokenU8 = obtainPoToken(mintCallback, u8Identifier)
                         poTokenU8String = poTokenU8.join(",")
                         $JS_INTERFACE.onObtainPoTokenResult(identifier, poTokenU8String)
                     } catch (error) {

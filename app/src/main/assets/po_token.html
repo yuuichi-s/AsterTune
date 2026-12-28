@@ -103,7 +103,7 @@
       })
     }
 
-    function obtainPoToken(webPoSignalOutput, integrityToken, identifier) {
+    function createMintCallback(webPoSignalOutput, integrityToken) {
       const getMinter = webPoSignalOutput[0];
 
       if (!getMinter)
@@ -114,6 +114,10 @@
       if (!(mintCallback instanceof Function))
         throw new Error('APF:Failed');
 
+      return mintCallback;
+    }
+
+    function obtainPoToken(mintCallback, identifier) {
       const result = mintCallback(identifier);
 
       if (!result)

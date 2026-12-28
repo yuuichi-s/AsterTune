@@ -128,6 +128,9 @@ object YTPlayerUtils {
         }
     }
 
+    internal fun streamUrlPoToken(client: YouTubeClient, tokens: PoTokenResult): String =
+        if (client.clientName == "WEB_REMIX") tokens.playerRequestPoToken else tokens.streamingDataPoToken
+
     /** WEB_REMIX's loudness target, used to derive missing loudnessDb values. */
     private const val WEB_REMIX_LOUDNESS_TARGET_LKFS = -7.0
 
@@ -255,7 +258,7 @@ object YTPlayerUtils {
                     continue
                 }
 
-                val streamingPot = poTokenFor(client)?.streamingDataPoToken
+                val streamingPot = poTokenFor(client)?.let { streamUrlPoToken(client, it) }
                 if (streamingPot != null) {
                     streamUrl += "&pot=$streamingPot"
                 }
