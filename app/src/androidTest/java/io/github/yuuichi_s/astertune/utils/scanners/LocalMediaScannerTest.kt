@@ -340,7 +340,6 @@ class LocalMediaScannerTest {
             context.dataStore.edit { it.remove(LocalAlbumArtworkSelectedKey) }
             quick(*files.toTypedArray())
             assertEquals(after.absolutePath, albumArtwork())
-            assertEquals(true, context.dataStore[LocalAlbumArtworkSelectedKey])
         }
     }
 

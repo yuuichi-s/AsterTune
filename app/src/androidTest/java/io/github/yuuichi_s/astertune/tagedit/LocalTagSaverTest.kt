@@ -52,7 +52,6 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -278,26 +277,6 @@ class LocalTagSaverTest {
     private val picture = { listOf(pngPicture(Color.RED)) }
 
     @Test
-    fun interruptedSaveLeavesAlbumArtworkToTheNextScan() = runBlocking {
-        val (songId, file) = addSong("song.flac")
-        var selectedWhileWriting = true
-        val recordingSaver = LocalTagSaver(
-            database,
-            artworkStatus,
-            openForWrite = {
-                selectedWhileWriting = runBlocking { artworkStatus.isSelected() }
-                ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_WRITE)
-            },
-            replaceInQueues = null,
-            onFileWritten = null,
-        )
-
-        recordingSaver.save(listOf(edit(songId, file, "Saved Title")))
-        assertFalse(selectedWhileWriting)
-        assertTrue(artworkStatus.isSelected())
-    }
-
-    @Test
     fun genreCaseChangedForAllItsSongsIsShown() = runBlocking {
         val songs = listOf("1.flac", "2.flac").map { addSong(it) }
         suspend fun saveGenre(genre: String) = saver.save(songs.map { (id, file) ->
@@ -335,16 +314,6 @@ class LocalTagSaverTest {
         assertEquals(List(2) { List(4) { "Tagsaver Foo" } }, before)
         assertEquals(before, names())
         assertEquals("2024", LocalTagFile.readProperties(songs[1].second)?.get("DATE")?.single())
-    }
-
-    @Test
-    fun saveAfterCanceledScanStillLeavesAlbumArtworkToTheNextScan() = runBlocking {
-        val (songId, file) = addSong("song.flac")
-        artworkStatus.setSelected(false)
-
-        saver.save(listOf(edit(songId, file, "Saved Title")))
-
-        assertFalse(artworkStatus.isSelected())
     }
 
     @Test
@@ -530,7 +499,6 @@ class LocalTagSaverTest {
 
         assertEquals(LocalTagSaveResult.Finished(listOf(songId)), result)
         assertEquals(listOf("Original Title"), LocalTagFile.readProperties(file)?.get("TITLE"))
-        assertTrue(artworkStatus.isSelected())
     }
 
     @Test

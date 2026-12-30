@@ -152,7 +152,6 @@ class SongSortTest {
      * Expected keys for local-song sorting.
      *
      * Missing dates sort first ascending, missing play counts as 0, and missing track numbers last.
-     * The first two record current behavior; the last is intended.
      */
     private enum class LocalSongKey : SortKey<Song> {
         IN_LIBRARY {

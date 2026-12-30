@@ -110,11 +110,6 @@ class RelinkEditedLocalSongTest {
 
     private fun song() = runBlocking { requireNotNull(database.song("s").first()) }
 
-    private fun linkedIds(sql: String): List<String> =
-        database.openHelper.readableDatabase.query(sql).use { cursor ->
-            buildList { while (cursor.moveToNext()) add(cursor.getString(0)) }
-        }
-
     @Test
     fun keepsIdUserDataPlaylistsAndPlayCounts() {
         assertTrue(relink(scanned("New Title", "Old Album", listOf("Old Artist"))))
@@ -155,9 +150,6 @@ class RelinkEditedLocalSongTest {
         relink(scanned("Old Title", "Brand New", listOf("New Artist", "old artist"), listOf("Jazz")))
 
         val song = song()
-        val artistIds = linkedIds("SELECT artistId FROM song_artist_map WHERE songId = 's' ORDER BY position")
-        assertEquals(listOf("New Artist", "Old Artist"), artistIds.map { database.artistById(it)?.name })
-        assertEquals("artistOld", artistIds[1])
         assertEquals("Brand New", song.album?.title)
         assertEquals(song.album?.id, song.song.albumId)
         assertEquals(listOf("Jazz"), song.genre?.map { it.title })

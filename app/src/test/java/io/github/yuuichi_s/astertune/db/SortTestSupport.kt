@@ -73,8 +73,6 @@ internal suspend fun <T, S> sortFailures(
             val label = "$name $sortType descending=$descending"
             setFailure(label, rows.map(id), expectedIds)?.let { failures += it }
 
-            // A null key sorts first ascending. Reversing the result places it last descending.
-            // This placement records current behavior rather than a spec.
             val key = sortKey(sortType)
             val ascending = if (descending) rows.asReversed() else rows
             val keys = ascending.filter { key.appliesTo(it) }.map { key.key(it) }
@@ -261,6 +259,7 @@ internal val baseSongs = listOf(
         // Downloaded without being added to the library.
         SongEntity(id = "ytm-lima", title = "Lima", localPath = null, dateDownload = day(31)),
         artists = listOf("UCsingle03" to 0),
+        playCounts = listOf(50),
     ),
     TestSong(
         SongEntity(

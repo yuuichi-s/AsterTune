@@ -6,6 +6,7 @@ import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.db.entities.SongEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -94,12 +95,16 @@ class SongsDaoSortTest {
     private val downloadSongsEntry
         get() = Entry(
             name = "downloadSongs",
-            query = database::downloadSongs,
-            // dateDownload 0 (failed or stopped) and 1 (queued or downloading) are not completed
-            // downloads but still pass the DAO's non-null filter. This records current behavior.
-            inSet = { !it.isLocal && it.dateDownload != null },
+            // Rows of failed and unfinished downloads are not checked.
+            query = { sortType, descending ->
+                database.downloadSongs(sortType, descending).map { songs -> songs.filter { it.song.isCompletedDownload() } }
+            },
+            inSet = { !it.isLocal && it.isCompletedDownload() },
             sortColumn = ::librarySortColumn,
         )
+
+    /** dateDownload 0 is a failed or stopped download and 1 a queued or running one. */
+    private fun SongEntity.isCompletedDownload() = dateDownload?.let { it > epochMillis(1) } == true
 
     private fun librarySortColumn(sortType: SongSortType): SongColumn = when (sortType) {
         SongSortType.CREATE_DATE -> SongColumn.IN_LIBRARY

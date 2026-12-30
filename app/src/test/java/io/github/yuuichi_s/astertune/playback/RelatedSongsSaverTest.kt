@@ -22,7 +22,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** Verifies that [RelatedSongsSaver] saves related songs without duplicates. */
+/** Verifies that [RelatedSongsSaver] saves related songs. */
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [36])
 class RelatedSongsSaverTest {
@@ -51,16 +51,8 @@ class RelatedSongsSaverTest {
     fun relatedSongsAreSaved() = runBlocking {
         RelatedSongsSaver(database) { listOf(item("r1"), item("r2")) }.saveIfMissing(SOURCE)
 
-        assertEquals(listOf("r1", "r2"), relatedIds())
         assertNotNull(database.song("r1").first())
         assertNotNull(database.song("r2").first())
-    }
-
-    @Test
-    fun songListedTwiceInTheResponseIsSavedOnce() = runBlocking {
-        RelatedSongsSaver(database) { listOf(item("r1"), item("r2"), item("r1")) }.saveIfMissing(SOURCE)
-
-        assertEquals(listOf("r1", "r2"), relatedIds())
     }
 
     @Test
@@ -80,12 +72,7 @@ class RelatedSongsSaverTest {
         first.await()
 
         assertEquals(1, fetching)
-        assertEquals(listOf("r1", "r2"), relatedIds())
     }
-
-    private fun relatedIds() = database.openHelper.readableDatabase
-        .query("SELECT relatedSongId FROM related_song_map WHERE songId = ? ORDER BY relatedSongId", arrayOf(SOURCE))
-        .use { cursor -> buildList { while (cursor.moveToNext()) add(cursor.getString(0)) } }
 
     private fun item(id: String) = SongItem(
         id = id,

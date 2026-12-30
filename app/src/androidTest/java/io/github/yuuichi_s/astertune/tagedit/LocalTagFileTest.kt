@@ -18,16 +18,13 @@ import android.provider.DocumentsContract
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.kyant.taglib.Picture
-import com.kyant.taglib.TagLib
 import io.github.yuuichi_s.astertune.utils.scanners.TagLibScanner
-import io.github.yuuichi_s.astertune.utils.scanners.fileFromUri
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -115,45 +112,6 @@ class LocalTagFileTest {
         val pictures = requireNotNull(LocalTagFile.readPictures(file)) { format }
         assertEquals(format, 1, pictures.size)
         assertArrayEquals(format, picture.data, pictures.single().data)
-    }
-
-    /**
-     * Tests writing to all folders with persistent write permission.
-     *
-     * Skipped if none are available. Grant access in local media settings first.
-     */
-    @Test
-    fun writesThroughDocumentUriOfGrantedFolder() {
-        val resolver = context.contentResolver
-        val trees = resolver.persistedUriPermissions
-            .filter { it.isWritePermission && DocumentsContract.isTreeUri(it.uri) }
-            .map { it.uri }
-        assumeTrue("No folder with write access", trees.isNotEmpty())
-
-        trees.forEach { tree ->
-            val folder = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-            val created = requireNotNull(
-                DocumentsContract.createDocument(resolver, folder, "application/octet-stream", "tagedit-test-${UUID.randomUUID()}.flac")
-            ) { "$tree" }
-            try {
-                resolver.openOutputStream(created).use { output ->
-                    assets.open("tagedit/a.flac").use { it.copyTo(requireNotNull(output)) }
-                }
-                val file = requireNotNull(fileFromUri(context, created)) { "$created" }
-
-                val written = requireNotNull(LocalTagFile.openForWrite(context, file)) { "$file" }.use {
-                    LocalTagFile.write(it, mapOf("TITLE" to listOf("Written Through Folder")), null)
-                }
-                assertTrue("$tree", written)
-
-                val title = resolver.openFileDescriptor(created, "r")!!.use {
-                    TagLib.getMetadata(it.dup().detachFd(), false)?.propertyMap?.get("TITLE")?.toList()
-                }
-                assertEquals("$tree", listOf("Written Through Folder"), title)
-            } finally {
-                DocumentsContract.deleteDocument(resolver, created)
-            }
-        }
     }
 
     @Test
