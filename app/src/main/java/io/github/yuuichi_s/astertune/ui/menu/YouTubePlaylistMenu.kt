@@ -48,7 +48,6 @@ import io.github.yuuichi_s.astertune.LocalPlayerConnection
 import io.github.yuuichi_s.astertune.LocalPlaylistSongCounts
 import io.github.yuuichi_s.astertune.LocalSyncUtils
 import io.github.yuuichi_s.astertune.R
-import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.extensions.isInternetConnected
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
@@ -58,9 +57,10 @@ import io.github.yuuichi_s.astertune.ui.component.items.YouTubeListItem
 import io.github.yuuichi_s.astertune.ui.dialog.AddToPlaylistDialog
 import io.github.yuuichi_s.astertune.ui.dialog.AddToQueueDialog
 import io.github.yuuichi_s.astertune.ui.dialog.DefaultDialog
+import io.github.yuuichi_s.astertune.ui.utils.rememberHidesVideos
+import io.github.yuuichi_s.astertune.ui.utils.rememberPlaylistVideoSettings
 import io.github.yuuichi_s.astertune.utils.getDownloadState
 import io.github.yuuichi_s.astertune.utils.hidesVideos
-import io.github.yuuichi_s.astertune.utils.rememberPreference
 import io.github.yuuichi_s.astertune.utils.removeDownloadsConfirmText
 import io.github.yuuichi_s.astertune.utils.visibleSongItems
 import kotlinx.coroutines.CoroutineScope
@@ -99,9 +99,10 @@ fun YouTubePlaylistMenu(
     val syncUtils = LocalSyncUtils.current
     val playlistSongCounts = LocalPlaylistSongCounts.current
     val pendingBookmarks by syncUtils.pendingPlaylistBookmarks.collectAsState()
-    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
-    val visibleSongs = remember(playlist, songs, hidePlaylistVideos) {
-        songs?.visibleSongItems(playlist.hidesVideos(hidePlaylistVideos))
+    val videoSettings = rememberPlaylistVideoSettings()
+    val hideVideos = rememberHidesVideos(playlist, videoSettings)
+    val visibleSongs = remember(songs, hideVideos) {
+        songs?.visibleSongItems(hideVideos)
     }
 
     val loadedSongs = visibleSongs?.takeUnless { it.isEmpty() && hasMoreSongs }
@@ -116,7 +117,7 @@ fun YouTubePlaylistMenu(
         return withContext(Dispatchers.IO) {
             YouTube.playlist(playlist.id).completed()
                 .onSuccess { playlistSongCounts.record(it.playlist, it.songs) }
-                .map { it.songs.visibleSongItems(it.playlist.hidesVideos(hidePlaylistVideos)) }
+                .map { it.songs.visibleSongItems(it.playlist.hidesVideos(videoSettings)) }
         }
     }
 
@@ -305,7 +306,7 @@ fun YouTubePlaylistMenu(
             content = {
                 Text(
                     text = stringResource(
-                        removeDownloadsConfirmText(playlist.hidesVideos(hidePlaylistVideos)),
+                        removeDownloadsConfirmText(hideVideos),
                         playlist.title
                     ),
                     style = MaterialTheme.typography.bodyLarge,

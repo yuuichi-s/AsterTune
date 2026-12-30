@@ -95,7 +95,6 @@ import io.github.yuuichi_s.astertune.LocalDownloadUtil
 import io.github.yuuichi_s.astertune.LocalPlayerConnection
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.constants.GridThumbnailHeight
-import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.ListItemHeight
 import io.github.yuuichi_s.astertune.constants.ListThumbnailSize
 import io.github.yuuichi_s.astertune.constants.ThumbnailCornerRadius
@@ -109,12 +108,12 @@ import io.github.yuuichi_s.astertune.playback.queues.ListQueue
 import io.github.yuuichi_s.astertune.ui.component.PlayingIndicator
 import io.github.yuuichi_s.astertune.ui.component.PlayingIndicatorBox
 import io.github.yuuichi_s.astertune.ui.utils.rememberHiddenVideosSongCount
+import io.github.yuuichi_s.astertune.ui.utils.rememberHidesVideos
+import io.github.yuuichi_s.astertune.ui.utils.rememberPlaylistVideoSettings
 import io.github.yuuichi_s.astertune.utils.LocalArtworkPath
 import io.github.yuuichi_s.astertune.utils.getDownloadState
-import io.github.yuuichi_s.astertune.utils.hidesVideos
 import io.github.yuuichi_s.astertune.utils.joinByBullet
 import io.github.yuuichi_s.astertune.utils.makeTimeString
-import io.github.yuuichi_s.astertune.utils.rememberPreference
 import io.github.yuuichi_s.astertune.utils.reportException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -454,8 +453,7 @@ fun YouTubeListItem(
 /** Shows the count of rows shown in place of YouTube's text when videos are hidden. */
 @Composable
 private fun youTubePlaylistSubtitle(item: PlaylistItem): String? {
-    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
-    if (!item.hidesVideos(hidePlaylistVideos)) {
+    if (!rememberHidesVideos(item, rememberPlaylistVideoSettings())) {
         return joinByBullet(item.author?.name, item.songCountText)
     }
     val count = rememberHiddenVideosSongCount(item.id)

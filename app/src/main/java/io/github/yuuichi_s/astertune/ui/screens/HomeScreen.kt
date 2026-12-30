@@ -57,8 +57,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,11 +135,14 @@ import io.github.yuuichi_s.astertune.ui.menu.YouTubeArtistMenu
 import io.github.yuuichi_s.astertune.ui.menu.YouTubePlaylistMenu
 import io.github.yuuichi_s.astertune.ui.menu.YouTubeSongMenu
 import io.github.yuuichi_s.astertune.ui.utils.SnapLayoutInfoProvider
+import io.github.yuuichi_s.astertune.utils.HomePlaylistState
 import io.github.yuuichi_s.astertune.utils.rememberPreference
 import io.github.yuuichi_s.astertune.viewmodels.HomeViewModel
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.random.Random
@@ -167,11 +172,23 @@ fun HomeScreen(
     val homePage by viewModel.homePage.collectAsState()
     val explorePage by viewModel.explorePage.collectAsState()
     val recentActivity by viewModel.recentActivity.collectAsState()
+    val homePlaylistStates by viewModel.homePlaylistStates.collectAsState()
+    val isHiddenOnHome: (YTItem) -> Boolean = {
+        it is PlaylistItem && homePlaylistStates[it.id] == HomePlaylistState.HIDDEN
+    }
+
+    val shownRecentActivity = remember(recentActivity, homePlaylistStates) {
+        recentActivity?.filterNot {
+            it.type == RecentActivityType.PLAYLIST &&
+                    homePlaylistStates[it.id] == HomePlaylistState.HIDDEN
+        }
+    }
 
     val selectedChip by viewModel.selectedChip.collectAsState()
 
     val allLocalItems by viewModel.allLocalItems.collectAsState()
     val allYtItems by viewModel.allYtItems.collectAsState()
+    val shownYtItems = remember(allYtItems, homePlaylistStates) { allYtItems.filterNot(isHiddenOnHome) }
 
     val isLoading by viewModel.isLoading.collectAsState()
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -195,6 +212,7 @@ fun HomeScreen(
     val showMood by rememberPreference(HomeMoodKey, true)
 
     val scope = rememberCoroutineScope()
+    var diceJob by remember { mutableStateOf<Job?>(null) }
     val lazylistState = rememberLazyListState()
 
     LaunchedEffect(showChips) {
@@ -242,7 +260,10 @@ fun HomeScreen(
                                         )
                                     )
                                 } else {
-                                    playerConnection.playQueue(YouTubeQueue.radio(song), isRadio = true)
+                                    playerConnection.playQueue(
+                                        YouTubeQueue.radio(song),
+                                        isRadio = true
+                                    )
                                 }
                             }
                         },
@@ -330,6 +351,9 @@ fun HomeScreen(
     }
 
     val ytGridItem: @Composable (YTItem) -> Unit = { item ->
+        if (item is PlaylistItem && homePlaylistStates[item.id] == HomePlaylistState.UNCHECKED) {
+            LaunchedEffect(item.id) { viewModel.checkPlaylist(item.id) }
+        }
         YouTubeGridItem(
             item = item,
             isActive = item.id in listOf(mediaMetadata?.album?.id, mediaMetadata?.id),
@@ -465,8 +489,8 @@ fun HomeScreen(
         val listPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues()
 
         val recentLayout = recentActivityLayout(maxWidth, listPadding)
-        val recentPages = remember(recentActivity, recentLayout.columns) {
-            recentActivity.orEmpty().chunked(RecentRows * recentLayout.columns)
+        val recentPages = remember(shownRecentActivity, recentLayout.columns) {
+            shownRecentActivity.orEmpty().chunked(RecentRows * recentLayout.columns)
         }
         // Keep pager state outside the list item to retain the current page while off screen.
         val recentPagerState = rememberPagerState { recentPages.size }
@@ -498,8 +522,10 @@ fun HomeScreen(
                 }
             }
 
+            // Sections whose items are all hidden stay as empty items to keep the scroll positions below them.
             if (isLoggedIn && !recentActivity.isNullOrEmpty()) {
                 item(key = "recent_activity_title") {
+                    if (shownRecentActivity.isNullOrEmpty()) return@item
                     NavigationTitle(
                         title = stringResource(R.string.recent_activity),
                         modifier = Modifier.animateItem()
@@ -507,6 +533,7 @@ fun HomeScreen(
                 }
 
                 item(key = "recent_activity") {
+                    if (shownRecentActivity.isNullOrEmpty()) return@item
                     RecentActivityPager(
                         pages = recentPages,
                         layout = recentLayout,
@@ -514,6 +541,10 @@ fun HomeScreen(
                         queuePlaylistId = queuePlaylistId,
                         isPlaying = isPlaying,
                         onItemClick = ::openRecentActivity,
+                        uncheckedPlaylistIds = homePlaylistStates.filterValues {
+                            it == HomePlaylistState.UNCHECKED
+                        }.keys,
+                        onCheckPlaylist = viewModel::checkPlaylist,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -657,7 +688,10 @@ fun HomeScreen(
             }
 
             accountPlaylists?.takeIf { showAccountPlaylists && it.isNotEmpty() }?.let { accountPlaylists ->
+                val shownPlaylists = accountPlaylists.filterNot(isHiddenOnHome)
+
                 item(key = "account_playlists_title") {
+                    if (shownPlaylists.isEmpty()) return@item
                     NavigationTitle(
                         title = stringResource(R.string.your_youtube_playlists),
                         onClick = {
@@ -668,6 +702,7 @@ fun HomeScreen(
                 }
 
                 item(key = "account_playlists") {
+                    if (shownPlaylists.isEmpty()) return@item
                     LazyRow(
                         contentPadding = WindowInsets.systemBars
                             .only(WindowInsetsSides.Horizontal)
@@ -675,7 +710,7 @@ fun HomeScreen(
                         modifier = Modifier.animateItem()
                     ) {
                         items(
-                            items = accountPlaylists,
+                            items = shownPlaylists,
                             key = { it.id },
                         ) { item ->
                             ytGridItem(item)
@@ -685,7 +720,10 @@ fun HomeScreen(
             }
 
             similarRecommendations?.takeIf { showSimilarTo }?.forEach {
+                val shownItems = it.items.filterNot(isHiddenOnHome)
+
                 item {
+                    if (shownItems.isEmpty()) return@item
                     NavigationTitle(
                         label = stringResource(R.string.similar_to),
                         title = it.title.title,
@@ -717,13 +755,14 @@ fun HomeScreen(
                 }
 
                 item {
+                    if (shownItems.isEmpty()) return@item
                     LazyRow(
                         contentPadding = WindowInsets.systemBars
                             .only(WindowInsetsSides.Horizontal)
                             .asPaddingValues(),
                         modifier = Modifier.animateItem()
                     ) {
-                        items(it.items) { item ->
+                        items(shownItems) { item ->
                             ytGridItem(item)
                         }
                     }
@@ -731,7 +770,10 @@ fun HomeScreen(
             }
 
             homePage?.sections?.takeIf { showYtmSections }?.forEach {
+                val shownItems = it.items.filterNot(isHiddenOnHome)
+
                 item {
+                    if (shownItems.isEmpty()) return@item
                     NavigationTitle(
                         title = it.title,
                         label = it.label,
@@ -771,7 +813,8 @@ fun HomeScreen(
 
                 if (it.isListStyle) {
                     item {
-                        val songs = remember(it.items) { it.items.filterIsInstance<SongItem>() }
+                        if (shownItems.isEmpty()) return@item
+                        val songs = remember(shownItems) { shownItems.filterIsInstance<SongItem>() }
                         val songIds = remember(songs) { songs.map { song -> song.id } }
                         val rows = min(4, songs.size)
                         // Don't carry the scroll position over to a different shelf.
@@ -799,6 +842,7 @@ fun HomeScreen(
                     }
                 } else {
                     item {
+                        if (shownItems.isEmpty()) return@item
                         val itemIds = remember(it.items) { it.items.map { item -> item.id } }
                         // Don't carry the scroll position over to a different shelf.
                         key(it.title, itemIds) {
@@ -809,7 +853,7 @@ fun HomeScreen(
                                     .asPaddingValues(),
                                 modifier = Modifier.animateItem()
                             ) {
-                                items(it.items) { item ->
+                                items(shownItems) { item ->
                                     ytGridItem(item)
                                 }
                             }
@@ -896,12 +940,14 @@ fun HomeScreen(
         )
 
         HideOnScrollFAB(
-            visible = allLocalItems.isNotEmpty() || allYtItems.isNotEmpty(),
+            visible = allLocalItems.isNotEmpty() || shownYtItems.isNotEmpty(),
             lazyListState = lazylistState,
             icon = Icons.Rounded.Casino,
             onClick = {
+                // Only the last press plays, so an earlier press still checking playlists is dropped.
+                diceJob?.cancel()
                 val local = when {
-                    allLocalItems.isNotEmpty() && allYtItems.isNotEmpty() -> Random.nextFloat() < 0.5
+                    allLocalItems.isNotEmpty() && shownYtItems.isNotEmpty() -> Random.nextFloat() < 0.5
                     allLocalItems.isNotEmpty() -> true
                     else -> false
                 }
@@ -913,8 +959,8 @@ fun HomeScreen(
                         )
 
                         is Album -> {
-                            scope.launch(Dispatchers.IO) {
-                                val songs = database.albumSongs(luckyItem.id).first()
+                            diceJob = scope.launch {
+                                val songs = withContext(Dispatchers.IO) { database.albumSongs(luckyItem.id).first() }
                                 playerConnection.playQueue(
                                     ListQueue(
                                         title = luckyItem.title,
@@ -927,8 +973,12 @@ fun HomeScreen(
                         is Artist -> {}
                         is Playlist -> {}
                     }
-                } else {
-                    when (val luckyItem = allYtItems.random()) {
+                } else diceJob = scope.launch {
+                    val luckyItem = shownYtItems.shuffled().firstOrNull {
+                        it !is PlaylistItem || viewModel.isShownOnHome(it)
+                    }
+                    when (luckyItem) {
+                        null -> {}
                         is SongItem -> playerConnection.playQueue(
                             YouTubeQueue.radio(luckyItem.toMediaMetadata()),
                             isRadio = true
@@ -1029,6 +1079,8 @@ private fun RecentActivityPager(
     queuePlaylistId: String?,
     isPlaying: Boolean,
     onItemClick: (RecentActivityEntity) -> Unit,
+    uncheckedPlaylistIds: Set<String>,
+    onCheckPlaylist: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
@@ -1048,6 +1100,9 @@ private fun RecentActivityPager(
                 pages[page].chunked(layout.columns).forEach { rowItems ->
                     Row(horizontalArrangement = Arrangement.spacedBy(RecentTileSpacing)) {
                         rowItems.forEach { item ->
+                            if (item.type == RecentActivityType.PLAYLIST && item.id in uncheckedPlaylistIds) {
+                                LaunchedEffect(item.id) { onCheckPlaylist(item.id) }
+                            }
                             RecentActivityTile(
                                 item = item,
                                 size = layout.tileSize,

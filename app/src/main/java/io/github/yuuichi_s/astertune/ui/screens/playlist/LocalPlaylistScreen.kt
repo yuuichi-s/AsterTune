@@ -60,6 +60,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -98,7 +99,6 @@ import io.github.yuuichi_s.astertune.constants.AlbumCornerRadius
 import io.github.yuuichi_s.astertune.constants.AlbumThumbnailSize
 import io.github.yuuichi_s.astertune.constants.CONTENT_TYPE_HEADER
 import io.github.yuuichi_s.astertune.constants.CONTENT_TYPE_SONG
-import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.ListThumbnailSize
 import io.github.yuuichi_s.astertune.constants.PlaylistEditLockKey
 import io.github.yuuichi_s.astertune.constants.PlaylistSongSortDescendingKey
@@ -128,6 +128,7 @@ import io.github.yuuichi_s.astertune.ui.component.items.SongListItem
 import io.github.yuuichi_s.astertune.ui.dialog.DefaultDialog
 import io.github.yuuichi_s.astertune.ui.dialog.TextFieldDialog
 import io.github.yuuichi_s.astertune.ui.utils.getNSongsString
+import io.github.yuuichi_s.astertune.ui.utils.rememberPlaylistVideoSettings
 import io.github.yuuichi_s.astertune.utils.getDownloadState
 import io.github.yuuichi_s.astertune.utils.hidesVideos
 import io.github.yuuichi_s.astertune.utils.joinByBullet
@@ -165,8 +166,8 @@ fun LocalPlaylistScreen(
     val snackbarHostState = LocalSnackbarHostState.current
 
     val playlistWithSongs by viewModel.playlistWithSongs.collectAsState()
-    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
-    val hideVideos = playlistWithSongs.first?.playlist?.hidesVideos(hidePlaylistVideos) == true
+    val hideVideos = playlistWithSongs.first?.playlist?.hidesVideos(rememberPlaylistVideoSettings()) == true
+    val currentHideVideos by rememberUpdatedState(hideVideos)
     val allSongs = playlistWithSongs.second
     val visibleSongs = remember(allSongs, hideVideos) { allSongs.visiblePlaylistSongs(hideVideos) }
 
@@ -403,7 +404,8 @@ fun LocalPlaylistScreen(
             val songs = database.playlistSongs(viewModel.playlistId).first()
             if (moveSave === save && pendingMove == null) {
                 mutableSongs.clear()
-                mutableSongs.addAll(sortPlaylistSongs(songs, sortType, sortDescending))
+                mutableSongs.addAll(sortPlaylistSongs(songs, sortType, sortDescending)
+                    .visiblePlaylistSongs(currentHideVideos))
             }
         }
         if (moveSave === save) moveSave = null

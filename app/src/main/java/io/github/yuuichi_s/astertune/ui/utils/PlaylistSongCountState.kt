@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import io.github.yuuichi_s.astertune.LocalDatabase
 import io.github.yuuichi_s.astertune.LocalPlaylistSongCounts
+import io.github.yuuichi_s.astertune.utils.PlaylistVideoSettings
 import io.github.yuuichi_s.astertune.utils.visibleSongCount
 import kotlinx.coroutines.flow.map
 
@@ -40,5 +41,5 @@ fun rememberHiddenVideosSongCount(id: String): Int? {
         .collectAsState(initial = null)
     val rows = saved ?: return null
     val savedPlaylist = rows.firstOrNull()?.takeIf { it.songCount > 0 }
-    return savedPlaylist?.visibleSongCount(hidePlaylistVideos = true) ?: rememberFetchedSongCount(id)
+    return savedPlaylist?.visibleSongCount(PlaylistVideoSettings.All) ?: rememberFetchedSongCount(id)
 }

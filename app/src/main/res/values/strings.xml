@@ -363,6 +363,8 @@
     <string name="filters">Filters</string>
     <string name="hide_playlist_videos">Show only songs in playlists</string>
     <string name="hide_playlist_videos_description">Show only songs in playlists created by other users and in official playlists</string>
+    <string name="hide_own_playlist_videos">Show only songs in your playlists</string>
+    <string name="hide_own_playlist_videos_description">Show only songs in playlists you created</string>
     <string name="playlist_hidden_count">%1$d hidden</string>
     <string name="remove_visible_downloads_confirm">Remove only the visible songs in “%1$s” from your downloads?</string>
 
