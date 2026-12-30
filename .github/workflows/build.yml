@@ -1,9 +1,6 @@
 name: Build debug APK
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - canary
   pull_request:
     branches:
       - '**'
