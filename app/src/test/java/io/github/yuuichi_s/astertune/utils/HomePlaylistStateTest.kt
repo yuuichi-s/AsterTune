@@ -9,8 +9,11 @@
 package io.github.yuuichi_s.astertune.utils
 
 import android.app.Application
+import androidx.datastore.preferences.core.mutablePreferencesOf
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.pages.PlaylistPage
+import io.github.yuuichi_s.astertune.constants.HideOwnPlaylistVideosKey
+import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.createEmptyTestDatabase
 import io.github.yuuichi_s.astertune.db.entities.Playlist
@@ -58,7 +61,7 @@ class HomePlaylistStateTest {
     }
 
     private fun state(id: String, saved: Playlist?, settings: PlaylistVideoSettings, firstPageHasSongs: Map<String, Boolean> = emptyMap()) =
-        homePlaylistState(id, isEditable = false, saved, settings, emptyMap(), firstPageHasSongs)
+        homePlaylistState(id, saved?.playlist?.isEditable == true, saved, settings, emptyMap(), firstPageHasSongs)
 
     @Test
     fun savedPlaylistsOfOnlyVideosAreHiddenUnderTheSettingOfTheirOwner() = runBlocking {
@@ -144,5 +147,52 @@ class HomePlaylistStateTest {
         // Items in YouTube Music sections come without the owner.
         assertEquals(HomePlaylistState.HIDDEN, homePlaylistState("PLown", false, own, ownOnly, emptyMap(), emptyMap()))
         assertEquals(HomePlaylistState.SHOWN, homePlaylistState("PLown", false, own, othersOnly, emptyMap(), emptyMap()))
+    }
+
+    @Test
+    fun unsavedPlaylistMarkedAsYoursIsHiddenUnderTheSettingForYourPlaylists() {
+        val firstPageHasSongs = mapOf("PLown" to false)
+
+        assertEquals(HomePlaylistState.HIDDEN, homePlaylistState("PLown", true, null, ownOnly, emptyMap(), firstPageHasSongs))
+        assertEquals(HomePlaylistState.SHOWN, homePlaylistState("PLown", true, null, othersOnly, emptyMap(), firstPageHasSongs))
+    }
+
+    private fun preferences(settings: PlaylistVideoSettings) = mutablePreferencesOf(
+        HidePlaylistVideosKey to settings.othersPlaylists,
+        HideOwnPlaylistVideosKey to settings.ownPlaylists,
+    )
+
+    @Test
+    fun hiddenPlaylistsStayHiddenUntilTheyAreShownAgain() {
+        val preferences = preferences(othersOnly)
+
+        preferences.updateHiddenHomePlaylists(
+            othersOnly,
+            mapOf(
+                "PLa" to HomePlaylistState.HIDDEN,
+                "PLb" to HomePlaylistState.HIDDEN,
+                "PLc" to HomePlaylistState.SHOWN,
+                "PLd" to HomePlaylistState.UNCHECKED,
+            ),
+        )
+        assertEquals(setOf("PLa", "PLb"), preferences.hiddenHomePlaylists())
+
+        // "PLb" has left Home.
+        preferences.updateHiddenHomePlaylists(othersOnly, mapOf("PLa" to HomePlaylistState.SHOWN))
+        assertEquals(setOf("PLb"), preferences.hiddenHomePlaylists())
+    }
+
+    @Test
+    fun hiddenPlaylistsAreForgottenWhenTheSettingsChange() {
+        val preferences = preferences(othersOnly)
+        preferences.updateHiddenHomePlaylists(othersOnly, mapOf("PLa" to HomePlaylistState.HIDDEN))
+
+        preferences[HideOwnPlaylistVideosKey] = true
+        assertEquals(emptySet<String>(), preferences.hiddenHomePlaylists())
+
+        preferences.updateHiddenHomePlaylists(PlaylistVideoSettings.All, mapOf("PLb" to HomePlaylistState.HIDDEN))
+        // States worked out under the old settings do not replace those of the current settings.
+        preferences.updateHiddenHomePlaylists(othersOnly, mapOf("PLc" to HomePlaylistState.HIDDEN))
+        assertEquals(setOf("PLb"), preferences.hiddenHomePlaylists())
     }
 }

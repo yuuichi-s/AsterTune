@@ -32,7 +32,6 @@ class PlaylistSongCountsTest {
         val own = playlist.copy(isEditable = true)
         val counts = PlaylistSongCounts({ Result.success(PlaylistPage(own, songs, null, null)) }, this)
 
-        // Counts are used only while the playlist hides its videos.
         assertEquals(2, counts.get("PL"))
     }
 

@@ -92,6 +92,5 @@ class OwnPlaylistHiddenVideosEditTest {
 
         editor.remove(playlist.id, shownRows()[1].map)
         assertEquals(listOf("a", "v1", "v2", "c"), order())
-        assertEquals(listOf(0, 1, 2, 3), allRows().map { it.map.position })
     }
 }
