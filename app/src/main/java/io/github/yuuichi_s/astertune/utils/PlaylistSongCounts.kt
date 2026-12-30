@@ -83,7 +83,9 @@ class PlaylistSongCounts(
 
     /** Stores the count from [songs], which must be the whole [playlist] as YouTube returns it. */
     fun record(playlist: PlaylistItem, songs: List<SongItem>) {
-        _counts.update { it + (playlist.id to songs.visibleRows(playlist.hidesVideos(hidePlaylistVideos = true)).size) }
+        _counts.update {
+            it + (playlist.id to songs.visibleRows(playlist.hidesVideos(PlaylistVideoSettings.All)).size)
+        }
         stale.update { it - playlist.id }
     }
 

@@ -53,7 +53,6 @@ import io.github.yuuichi_s.astertune.LocalDownloadUtil
 import io.github.yuuichi_s.astertune.LocalNetworkConnected
 import io.github.yuuichi_s.astertune.LocalPlayerConnection
 import io.github.yuuichi_s.astertune.R
-import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.db.entities.Playlist
 import io.github.yuuichi_s.astertune.extensions.toMediaItem
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
@@ -64,10 +63,10 @@ import io.github.yuuichi_s.astertune.ui.dialog.AddToPlaylistDialog
 import io.github.yuuichi_s.astertune.ui.dialog.AddToQueueDialog
 import io.github.yuuichi_s.astertune.ui.dialog.DefaultDialog
 import io.github.yuuichi_s.astertune.ui.dialog.TextFieldDialog
+import io.github.yuuichi_s.astertune.ui.utils.rememberPlaylistVideoSettings
 import io.github.yuuichi_s.astertune.utils.getDownloadState
 import io.github.yuuichi_s.astertune.utils.hidesVideos
 import io.github.yuuichi_s.astertune.utils.lmScannerCoroutine
-import io.github.yuuichi_s.astertune.utils.rememberPreference
 import io.github.yuuichi_s.astertune.utils.removeDownloadsConfirmText
 import io.github.yuuichi_s.astertune.utils.reportException
 import io.github.yuuichi_s.astertune.utils.syncCoroutine
@@ -94,8 +93,7 @@ fun PlaylistMenu(
         database.playlistSongs(playlist.id)
     }.collectAsState(initial = emptyList())
 
-    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
-    val hideVideos = (dbPlaylist ?: playlist).playlist.hidesVideos(hidePlaylistVideos)
+    val hideVideos = (dbPlaylist ?: playlist).playlist.hidesVideos(rememberPlaylistVideoSettings())
     val visibleSongs = remember(allSongs, hideVideos) {
         allSongs.visiblePlaylistSongs(hideVideos).map { it.song }
     }

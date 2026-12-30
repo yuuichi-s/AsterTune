@@ -1,6 +1,8 @@
 package io.github.yuuichi_s.astertune.viewmodels
 
 import android.content.Context
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.zionhuang.innertube.YouTube
@@ -16,14 +18,24 @@ import io.github.yuuichi_s.astertune.constants.InnerTubeCookieKey
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.entities.Album
 import io.github.yuuichi_s.astertune.db.entities.LocalItem
+import io.github.yuuichi_s.astertune.db.entities.RecentActivityEntity
+import io.github.yuuichi_s.astertune.db.entities.RecentActivityType
 import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.db.withLocalItemUpdates
 import io.github.yuuichi_s.astertune.models.SimilarRecommendation
+import io.github.yuuichi_s.astertune.utils.HomePlaylistState
+import io.github.yuuichi_s.astertune.utils.PlaylistSongChecks
 import io.github.yuuichi_s.astertune.utils.PlaylistSongCounts
+import io.github.yuuichi_s.astertune.utils.PlaylistVideoSettings
 import io.github.yuuichi_s.astertune.utils.SyncUtils
 import io.github.yuuichi_s.astertune.utils.dataStore
+import io.github.yuuichi_s.astertune.utils.hiddenHomePlaylists
+import io.github.yuuichi_s.astertune.utils.homePlaylistState
+import io.github.yuuichi_s.astertune.utils.playlistShownOnHome
+import io.github.yuuichi_s.astertune.utils.playlistVideoSettings
 import io.github.yuuichi_s.astertune.utils.reportException
 import io.github.yuuichi_s.astertune.utils.syncCoroutine
+import io.github.yuuichi_s.astertune.utils.updateHiddenHomePlaylists
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -38,19 +50,27 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
+
+// Stays under the SQLite limit on bound parameters.
+private const val SAVED_PLAYLISTS_QUERY_SIZE = 500
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
-    @ApplicationContext context: Context,
+    @ApplicationContext private val context: Context,
     val database: MusicDatabase,
     val syncUtils: SyncUtils,
     private val playlistSongCounts: PlaylistSongCounts,
+    private val playlistSongChecks: PlaylistSongChecks,
 ) : ViewModel() {
     val isRefreshing = MutableStateFlow(false)
     val isLoading = MutableStateFlow(false)
@@ -78,6 +98,112 @@ class HomeViewModel @Inject constructor(
         recommendations?.flatMap { it.items }.orEmpty() +
                 page?.sections?.flatMap { it.items }.orEmpty()
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val homePlaylists = combine(
+        recentActivity,
+        accountPlaylists,
+        similarRecommendations,
+        homePage,
+        ::homePlaylistEditability,
+    ).distinctUntilChanged()
+
+    /**
+     * State of each playlist on Home and of those saved as hidden, keyed by YouTube playlist ID.
+     * Playlists not in the map are shown.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val homePlaylistStates: StateFlow<Map<String, HomePlaylistState>> = combine(
+        homePlaylists,
+        context.dataStore.data.map { it.playlistVideoSettings() }.distinctUntilChanged(),
+        ::Pair,
+    )
+        .flatMapLatest { (editable, settings) ->
+            if (settings == PlaylistVideoSettings.None) return@flatMapLatest flowOf(emptyMap())
+            val hiddenBefore = context.dataStore.data.first().hiddenHomePlaylists()
+            val hiddenStates = hiddenBefore.associateWith { HomePlaylistState.HIDDEN }
+            if (editable.isEmpty()) return@flatMapLatest flowOf(hiddenStates)
+
+            // Hidden playlists are not drawn, so they are checked again here.
+            hiddenBefore.filter { it in editable }.forEach(playlistSongChecks::request)
+            val saved = combine(
+                editable.keys.chunked(SAVED_PLAYLISTS_QUERY_SIZE)
+                    .map(database::playlistsByBrowseIds)
+            ) {
+                it.flatMap { chunk -> chunk }.groupBy { playlist -> playlist.playlist.browseId }
+                    .mapValues { (_, playlists) -> playlists.maxBy { playlist -> playlist.songCount } }
+            }
+
+            combine(
+                saved,
+                playlistSongCounts.counts,
+                playlistSongChecks.firstPageHasSongs,
+            ) { savedById, counts, firstPageHasSongs ->
+                editable.mapValues { (id, isEditable) ->
+                    val state = homePlaylistState(
+                        id,
+                        isEditable,
+                        savedById[id],
+                        settings,
+                        counts,
+                        firstPageHasSongs
+                    )
+                    if (state == HomePlaylistState.UNCHECKED && id in hiddenBefore) HomePlaylistState.HIDDEN else state
+                }
+            }.transform { states ->
+                emit(hiddenStates + states)
+                try {
+                    context.dataStore.edit { it.updateHiddenHomePlaylists(settings, states) }
+                } catch (e: IOException) {
+                    reportException(e)
+                }
+            }
+        }
+        .flowOn(Dispatchers.Default)
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            runBlocking(Dispatchers.IO) { context.dataStore.data.first() }.savedHomePlaylistStates()
+        )
+
+    private fun Preferences.savedHomePlaylistStates(): Map<String, HomePlaylistState> =
+        if (playlistVideoSettings() == PlaylistVideoSettings.None) emptyMap()
+        else hiddenHomePlaylists().associateWith { HomePlaylistState.HIDDEN }
+
+    /** Checks the first page of the playlist [id] shown on Home. */
+    fun checkPlaylist(id: String) = playlistSongChecks.request(id)
+
+    /** Whether [playlist] on Home is shown under the current settings, after checking its first page when needed. */
+    suspend fun isShownOnHome(playlist: PlaylistItem): Boolean {
+        val editable = homePlaylistEditability(
+            recentActivity.value,
+            accountPlaylists.value,
+            similarRecommendations.value,
+            homePage.value,
+        )[playlist.id] ?: playlist.isEditable
+        val saved = database.playlistsByBrowseIds(listOf(playlist.id)).first().maxByOrNull { it.songCount }
+        return playlistShownOnHome(
+            id = playlist.id,
+            isEditable = editable,
+            saved = saved,
+            settings = context.dataStore.data.first().playlistVideoSettings(),
+            fetchedCounts = { playlistSongCounts.counts.value },
+            firstPageHasSongs = { playlistSongChecks.firstPageHasSongs.value },
+            check = { playlistSongChecks.check(playlist.id) },
+        )
+    }
+
+    /** Whether YouTube marked each playlist on Home as the user's own, keyed by YouTube playlist ID. */
+    private fun homePlaylistEditability(
+        recent: List<RecentActivityEntity>?,
+        account: List<PlaylistItem>?,
+        similar: List<SimilarRecommendation>?,
+        page: HomePage?,
+    ): Map<String, Boolean> = buildMap {
+        recent?.filter { it.type == RecentActivityType.PLAYLIST }?.forEach { put(it.id, false) }
+        (account.orEmpty() + similar?.flatMap { it.items }.orEmpty() + page?.sections?.flatMap { it.items }.orEmpty())
+            .filterIsInstance<PlaylistItem>()
+            .forEach { put(it.id, it.isEditable || this[it.id] == true) }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun <T : LocalItem> Flow<List<T>?>.withLocalItemUpdates(): StateFlow<List<T>?> =

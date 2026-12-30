@@ -28,11 +28,12 @@ class PlaylistSongCountsTest {
     private fun page(songs: List<SongItem>) = Result.success(PlaylistPage(playlist, songs, null, null))
 
     @Test
-    fun ownPlaylistCountsEveryRow() = runBlocking {
+    fun ownPlaylistCountsTheRowsShownWithoutVideos() = runBlocking {
         val own = playlist.copy(isEditable = true)
         val counts = PlaylistSongCounts({ Result.success(PlaylistPage(own, songs, null, null)) }, this)
 
-        assertEquals(4, counts.get("PL"))
+        // Counts are used only while the playlist hides its videos.
+        assertEquals(2, counts.get("PL"))
     }
 
     @Test

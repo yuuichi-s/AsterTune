@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.yuuichi_s.astertune.R
-import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.ListThumbnailSize
 import io.github.yuuichi_s.astertune.constants.ThumbnailCornerRadius
 import io.github.yuuichi_s.astertune.db.entities.Playlist
@@ -51,9 +50,10 @@ import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
 import io.github.yuuichi_s.astertune.ui.component.items.Icon.PlaylistIcon
 import io.github.yuuichi_s.astertune.ui.utils.getNSongsString
 import io.github.yuuichi_s.astertune.ui.utils.rememberFetchedSongCount
+import io.github.yuuichi_s.astertune.ui.utils.rememberPlaylistVideoSettings
+import io.github.yuuichi_s.astertune.utils.PlaylistVideoSettings
 import io.github.yuuichi_s.astertune.utils.getThumbnailModel
 import io.github.yuuichi_s.astertune.utils.needsFetchedSongCount
-import io.github.yuuichi_s.astertune.utils.rememberPreference
 import io.github.yuuichi_s.astertune.utils.shownSongCount
 import io.github.yuuichi_s.astertune.utils.visibleDownloadCount
 import kotlin.math.roundToInt
@@ -123,16 +123,16 @@ fun AutoPlaylistGridItem(
 )
 
 @Composable
-private fun rememberShownSongCount(playlist: Playlist, hidePlaylistVideos: Boolean): Int? {
+private fun rememberShownSongCount(playlist: Playlist, videoSettings: PlaylistVideoSettings): Int? {
     val browseId = playlist.playlist.browseId
     val fetchedCount =
-        if (browseId != null && playlist.needsFetchedSongCount(hidePlaylistVideos)) {
+        if (browseId != null && playlist.needsFetchedSongCount(videoSettings)) {
             rememberFetchedSongCount(browseId)
         } else {
             null
         }
 
-    return playlist.shownSongCount(hidePlaylistVideos, fetchedCount)
+    return playlist.shownSongCount(videoSettings, fetchedCount)
 }
 
 @Composable
@@ -142,9 +142,9 @@ fun PlaylistListItem(
     showBadges: Boolean = false,
     trailingContent: @Composable RowScope.() -> Unit = {},
 ) {
-    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
-    val downloadCount = playlist.visibleDownloadCount(hidePlaylistVideos)
-    val songCount = rememberShownSongCount(playlist, hidePlaylistVideos)
+    val videoSettings = rememberPlaylistVideoSettings()
+    val downloadCount = playlist.visibleDownloadCount(videoSettings)
+    val songCount = rememberShownSongCount(playlist, videoSettings)
 
     ListItem(
         title = playlist.playlist.name,
@@ -197,9 +197,9 @@ fun PlaylistGridItem(
     modifier: Modifier = Modifier,
     fillMaxWidth: Boolean = false,
 ) {
-    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
-    val downloadCount = playlist.visibleDownloadCount(hidePlaylistVideos)
-    val songCount = rememberShownSongCount(playlist, hidePlaylistVideos)
+    val videoSettings = rememberPlaylistVideoSettings()
+    val downloadCount = playlist.visibleDownloadCount(videoSettings)
+    val songCount = rememberShownSongCount(playlist, videoSettings)
 
     GridItem(
         title = playlist.playlist.name,

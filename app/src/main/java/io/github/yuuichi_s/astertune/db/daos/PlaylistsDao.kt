@@ -19,6 +19,7 @@ import io.github.yuuichi_s.astertune.db.entities.PlaylistEntity
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSong
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSongMap
 import io.github.yuuichi_s.astertune.extensions.reversed
+import io.github.yuuichi_s.astertune.utils.PlaylistVideoSettings
 import io.github.yuuichi_s.astertune.utils.visibleDownloadCount
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -68,6 +69,21 @@ interface PlaylistsDao {
         GROUP BY p.id
     """)
     fun playlistByBrowseId(browseId: String): Flow<Playlist?>
+
+    @Transaction
+    @Query("""
+        SELECT
+            p.*,
+            COUNT(psm.playlistId) AS songCount,
+            SUM(CASE WHEN s.dateDownload IS NOT NULL THEN 1 ELSE 0 END) AS downloadCount,
+            $VIDEO_COUNTS
+        FROM playlist p
+            LEFT JOIN playlist_song_map psm ON p.id = psm.playlistId
+            LEFT JOIN song s ON psm.songId = s.id
+        WHERE p.browseId IN (:browseIds)
+        GROUP BY p.id
+    """)
+    fun playlistsByBrowseIds(browseIds: List<String>): Flow<List<Playlist>>
 
     @Query("SELECT * FROM playlist WHERE browseId = :browseId ORDER BY bookmarkedAt DESC LIMIT 1")
     fun playlistEntityByBrowseId(browseId: String): PlaylistEntity?
@@ -163,8 +179,7 @@ interface PlaylistsDao {
      * 1 -> local playlists (WHERE p.isLocal AND p.bookmarkedAt IS NOT NULL)
      * 2 -> editable playlists (WHERE p.isEditable AND p.bookmarkedAt IS NOT NULL)
      *
-     * When [countVisibleDownloadsOnly] is true, the downloaded filter counts only the downloads
-     * shown while playlist videos are hidden.
+     * The downloaded filter counts only the downloads shown under [videoSettings].
      */
     fun playlists(
         filter: PlaylistFilter,
@@ -172,7 +187,7 @@ interface PlaylistsDao {
         descending: Boolean,
         variant: Int = 0,
         localSongsOnly: Boolean = false,
-        countVisibleDownloadsOnly: Boolean = false,
+        videoSettings: PlaylistVideoSettings = PlaylistVideoSettings.None,
     ): Flow<List<Playlist>> {
         val orderBy = when (sortType) {
             PlaylistSortType.CREATE_DATE -> "p.rowId ASC"
@@ -211,11 +226,8 @@ interface PlaylistsDao {
         """)
 
         return _getPlaylists(query).map { playlists ->
-            if (!countVisibleDownloadsOnly) {
-                return@map playlists.reversed(descending)
-            }
             playlists
-                .filter { filter != PlaylistFilter.DOWNLOADED || it.visibleDownloadCount(hidePlaylistVideos = true) > 0 }
+                .filter { filter != PlaylistFilter.DOWNLOADED || it.visibleDownloadCount(videoSettings) > 0 }
                 .reversed(descending)
         }
     }

@@ -100,7 +100,6 @@ import io.github.yuuichi_s.astertune.LocalSnackbarHostState
 import io.github.yuuichi_s.astertune.LocalSyncUtils
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.constants.AlbumThumbnailSize
-import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.SwipeToQueueKey
 import io.github.yuuichi_s.astertune.constants.ThumbnailCornerRadius
 import io.github.yuuichi_s.astertune.constants.TopBarInsets
@@ -124,6 +123,7 @@ import io.github.yuuichi_s.astertune.ui.dialog.DefaultDialog
 import io.github.yuuichi_s.astertune.ui.menu.YouTubePlaylistMenu
 import io.github.yuuichi_s.astertune.ui.menu.YouTubeSongMenu
 import io.github.yuuichi_s.astertune.ui.utils.getNSongsString
+import io.github.yuuichi_s.astertune.ui.utils.rememberPlaylistVideoSettings
 import io.github.yuuichi_s.astertune.utils.getDownloadState
 import io.github.yuuichi_s.astertune.utils.hidesVideos
 import io.github.yuuichi_s.astertune.utils.isPlaylistVideo
@@ -161,8 +161,7 @@ fun OnlinePlaylistScreen(
 
     val playlist by viewModel.playlist.collectAsState()
     val allSongs by viewModel.playlistSongs.collectAsState()
-    val hidePlaylistVideos by rememberPreference(HidePlaylistVideosKey, false)
-    val hideVideos = playlist?.hidesVideos(hidePlaylistVideos) == true
+    val hideVideos = playlist?.hidesVideos(rememberPlaylistVideoSettings()) == true
     val visibleRows = remember(allSongs, hideVideos) { allSongs.visibleRows(hideVideos) }
     val visibleSongs = remember(visibleRows) { visibleRows.map { it.value } }
     val hiddenCount = allSongs.size - visibleSongs.size

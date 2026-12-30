@@ -26,7 +26,6 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.yuuichi_s.astertune.R
 import io.github.yuuichi_s.astertune.constants.AndroidAutoTab
 import io.github.yuuichi_s.astertune.constants.AndroidAutoTabsKey
-import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.MediaSessionConstants
 import io.github.yuuichi_s.astertune.constants.SongSortType
 import io.github.yuuichi_s.astertune.db.MusicDatabase
@@ -41,6 +40,7 @@ import io.github.yuuichi_s.astertune.models.QueueState
 import io.github.yuuichi_s.astertune.utils.PlaylistSongCounts
 import io.github.yuuichi_s.astertune.utils.dataStore
 import io.github.yuuichi_s.astertune.utils.hidesVideos
+import io.github.yuuichi_s.astertune.utils.playlistVideoSettings
 import io.github.yuuichi_s.astertune.utils.reportException
 import io.github.yuuichi_s.astertune.utils.shownSongCount
 import io.github.yuuichi_s.astertune.utils.visiblePlaylistSongs
@@ -249,10 +249,10 @@ class MediaLibrarySessionCallback internal constructor(
         MusicService.PLAYLIST -> combine(
             database.likedSongsCount(),
             downloads,
-            context.dataStore.data.map { it[HidePlaylistVideosKey] == true },
+            context.dataStore.data.map { it.playlistVideoSettings() },
             database.playlistInLibraryAsc(),
             playlistSongCounts.counts,
-        ) { likedSongCount, downloads, hidePlaylistVideos, playlists, fetchedCounts ->
+        ) { likedSongCount, downloads, videoSettings, playlists, fetchedCounts ->
             listOf(
                 browsableMediaItem(
                     "${MusicService.PLAYLIST}/${PlaylistEntity.LIKED_PLAYLIST_ID}",
@@ -270,7 +270,7 @@ class MediaLibrarySessionCallback internal constructor(
                 )
             ) + playlists.map { playlist ->
                 val fetchedCount = playlist.playlist.browseId?.let { fetchedCounts[it] }
-                val songCount = playlist.shownSongCount(hidePlaylistVideos, fetchedCount)
+                val songCount = playlist.shownSongCount(videoSettings, fetchedCount)
                 browsableMediaItem(
                     "${MusicService.PLAYLIST}/${playlist.id}",
                     playlist.playlist.name,
@@ -347,15 +347,12 @@ class MediaLibrarySessionCallback internal constructor(
         subscriptions.update { it - controller }
     }
 
-    private suspend fun readHidePlaylistVideos(): Boolean =
-        context.dataStore.data.first()[HidePlaylistVideosKey] == true
-
     private suspend fun playlistSongs(playlistId: String): List<Song> = when (playlistId) {
         PlaylistEntity.LIKED_PLAYLIST_ID -> database.likedSongs(SongSortType.CREATE_DATE, true).first()
         PlaylistEntity.DOWNLOADED_PLAYLIST_ID -> database.downloadNoLocalSongs().first()
         else -> {
-            val hidePlaylistVideos = readHidePlaylistVideos()
-            val hideVideos = database.playlist(playlistId).first()?.playlist?.hidesVideos(hidePlaylistVideos) == true
+            val videoSettings = context.dataStore.data.first().playlistVideoSettings()
+            val hideVideos = database.playlist(playlistId).first()?.playlist?.hidesVideos(videoSettings) == true
             database.playlistSongs(playlistId).first().visiblePlaylistSongs(hideVideos).map { it.song }
         }
     }

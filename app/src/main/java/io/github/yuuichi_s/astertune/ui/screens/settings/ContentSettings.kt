@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import io.github.yuuichi_s.astertune.R
+import io.github.yuuichi_s.astertune.constants.HideOwnPlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.HidePlaylistVideosKey
 import io.github.yuuichi_s.astertune.constants.SettingsGroupSpacing
 import io.github.yuuichi_s.astertune.ui.component.PreferenceEntry
@@ -39,6 +40,7 @@ fun ContentSettings(
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
     val (hidePlaylistVideos, onHidePlaylistVideosChange) = rememberPreference(HidePlaylistVideosKey, false)
+    val (hideOwnPlaylistVideos, onHideOwnPlaylistVideosChange) = rememberPreference(HideOwnPlaylistVideosKey, false)
 
     SettingsScaffold(
         title = stringResource(R.string.content),
@@ -65,6 +67,13 @@ fun ContentSettings(
                 icon = { Icon(Icons.Rounded.VideocamOff, null) },
                 checked = hidePlaylistVideos,
                 onCheckedChange = onHidePlaylistVideosChange
+            )
+            SwitchPreference(
+                title = { Text(stringResource(R.string.hide_own_playlist_videos)) },
+                description = stringResource(R.string.hide_own_playlist_videos_description),
+                icon = { Icon(Icons.Rounded.VideocamOff, null) },
+                checked = hideOwnPlaylistVideos,
+                onCheckedChange = onHideOwnPlaylistVideosChange
             )
         }
     }
