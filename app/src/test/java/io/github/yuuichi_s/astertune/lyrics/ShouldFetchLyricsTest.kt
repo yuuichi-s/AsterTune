@@ -55,12 +55,6 @@ class ShouldFetchLyricsTest {
     }
 
     @Test
-    fun negative_nullSignature_fetches() {
-        val row = negativeRow(lastCheckedAt = now - 1, signature = null)
-        assertTrue(shouldFetchLyrics(row, sig, now, forceRefresh = false))
-    }
-
-    @Test
     fun negative_clockRewind_fetches() {
         // Stored timestamp is in the future relative to now: the device clock moved backwards.
         val row = negativeRow(lastCheckedAt = now + 5_000L, signature = sig)

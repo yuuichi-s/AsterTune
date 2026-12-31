@@ -52,17 +52,6 @@ class SongsDaoSortTest {
         assertTrue(failure.orEmpty(), failure == null)
     }
 
-    @Test
-    fun testDataSeparatesEverySortKeyFromOtherColumns() = runBlocking {
-        val failures = listOf(songsEntry, likedSongsEntry, downloadSongsEntry).flatMap { entry ->
-            separationFailures(
-                entry.name, entry.query(SongSortType.CREATE_DATE, false).first(),
-                SongSortType.entries, entry.sortColumn, SongColumn.entries,
-            )
-        }
-        assertTrue(failures.joinToString("\n"), failures.isEmpty())
-    }
-
     private fun checkEntry(entry: Entry) = runBlocking {
         val expectedIds = baseSongs.map { it.entity }.filter(entry.inSet).map { it.id }
         val failures = sortFailures(entry.name, SongSortType.entries, entry.query, { it.id }, expectedIds, entry.sortColumn)

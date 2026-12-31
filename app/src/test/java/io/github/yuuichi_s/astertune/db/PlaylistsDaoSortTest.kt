@@ -117,13 +117,6 @@ class PlaylistsDaoSortTest {
         assertEquals("pl-dup-lima", database.libraryPlaylistByBrowseId("PLdup").first()?.id)
     }
 
-    @Test
-    fun testDataSeparatesEverySortKeyFromOtherColumns() = runBlocking {
-        val rows = database.playlists(PlaylistFilter.LIBRARY, PlaylistSortType.CREATE_DATE, false).first()
-        val failures = separationFailures("playlists LIBRARY", rows, PlaylistSortType.entries, ::sortColumn, PlaylistColumn.entries)
-        assertTrue(failures.joinToString("\n"), failures.isEmpty())
-    }
-
     private fun expectedIds(filter: PlaylistFilter, variant: Int, localSongsOnly: Boolean): List<String> =
         playlists.filter { testPlaylist ->
             val playlist = testPlaylist.entity

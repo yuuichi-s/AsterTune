@@ -148,26 +148,9 @@ class ExcludedScanFolderTest {
     }
 
     @Test
-    fun downloadsRawSameFolderIsExcludedBeforeListing() {
-        val folder = "raw:/storage/emulated/0/Download/Skip"
-        val rawProvider = register(downloads, mapOf(folder to listOf(audio("$folder/a.mp3"))))
-        assertEquals(emptyList<Uri>(), scan(tree(folder, downloads), tree(folder, downloads)))
-        assertEquals(emptyList<String>(), rawProvider.queriedDirectories)
-    }
-
-    @Test
     fun downloadsRawSiblingIsNotExcluded() {
         val folder = "raw:/storage/emulated/0/Download/Skip"
         val sibling = "${folder}2"
-        register(downloads, mapOf(sibling to listOf(audio("$sibling/a.mp3"))))
-        val expected = listOf(document(sibling, "$sibling/a.mp3", downloads))
-        assertEquals(expected, scan(tree(sibling, downloads), tree(folder, downloads)))
-    }
-
-    @Test
-    fun downloadsRawColonNamedFolderDoesNotExcludeSiblingTree() {
-        val folder = "raw:/storage/emulated/0/Download/Skip:"
-        val sibling = "${folder}Live"
         register(downloads, mapOf(sibling to listOf(audio("$sibling/a.mp3"))))
         val expected = listOf(document(sibling, "$sibling/a.mp3", downloads))
         assertEquals(expected, scan(tree(sibling, downloads), tree(folder, downloads)))

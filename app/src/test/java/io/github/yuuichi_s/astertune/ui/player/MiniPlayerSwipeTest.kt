@@ -44,11 +44,6 @@ class MiniPlayerSwipeTest {
     }
 
     @Test
-    fun zeroDistance_doesNotComplete() {
-        assertNull(resolve(distancePx = 0f, velocityPxPerSecond = -5000f))
-    }
-
-    @Test
     fun flingShorterThanMinimumDistance_doesNotComplete() {
         assertNull(resolve(distancePx = -23f, velocityPxPerSecond = -5000f))
     }

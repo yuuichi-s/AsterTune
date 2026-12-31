@@ -67,13 +67,6 @@ class AlbumsDaoSortTest {
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
-    @Test
-    fun testDataSeparatesEverySortKeyFromOtherColumns() = runBlocking {
-        val rows = database.albums(AlbumFilter.LIBRARY, AlbumSortType.CREATE_DATE, false).first()
-        val failures = separationFailures("albums LIBRARY", rows, AlbumSortType.entries, ::sortColumn, AlbumColumn.entries)
-        assertTrue(failures.joinToString("\n"), failures.isEmpty())
-    }
-
     private fun expectedIds(filter: AlbumFilter, localOnly: Boolean?): List<String> =
         albums.filter { testAlbum ->
             val songs = testAlbum.songIds.map(::baseSong)

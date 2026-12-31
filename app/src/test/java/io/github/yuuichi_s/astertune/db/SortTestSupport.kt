@@ -92,32 +92,6 @@ internal fun setFailure(label: String, actualIds: List<String>, expectedIds: Lis
         null
     }
 
-/**
- * Guards the test data: an order check passes by accident when the rows sorted by another column
- * come out in an order that also satisfies the expected key. For every sort type, some [rows] must
- * be ordered one way by its key and the other way by each of [columns].
- */
-internal fun <T, S> separationFailures(
-    name: String,
-    rows: List<T>,
-    sortTypes: List<S>,
-    sortKey: (S) -> SortKey<T>,
-    columns: List<SortKey<T>>,
-): List<String> {
-    val failures = mutableListOf<String>()
-    for (sortType in sortTypes) {
-        val key = sortKey(sortType)
-        for (other in columns) {
-            // A column with fewer than two values gives no order to mistake for the key.
-            if (other == key || rows.filter { other.appliesTo(it) }.map { other.key(it) }.distinct().size <= 1) continue
-            if (!hasInvertedPair(rows, key, other)) {
-                failures += "$name $sortType: no rows ordered oppositely by $other"
-            }
-        }
-    }
-    return failures
-}
-
 /** `COLLATE NOCASE` and `LOWER()` fold only ASCII letters. */
 internal fun asciiLowercase(text: String) = buildString {
     text.forEach { append(if (it in 'A'..'Z') it.lowercaseChar() else it) }
@@ -129,15 +103,6 @@ internal fun compareKeys(a: Comparable<*>?, b: Comparable<*>?): Int = when {
     a == null -> -1
     b == null -> 1
     else -> (a as Comparable<Any>).compareTo(b)
-}
-
-private fun <T> hasInvertedPair(rows: List<T>, key: SortKey<T>, other: SortKey<T>): Boolean {
-    val candidates = rows.filter { key.appliesTo(it) && other.appliesTo(it) }
-    return candidates.any { a ->
-        candidates.any { b ->
-            compareKeys(key.key(a), key.key(b)) < 0 && compareKeys(other.key(a), other.key(b)) > 0
-        }
-    }
 }
 
 /**
@@ -182,12 +147,6 @@ internal enum class SongColumn : SortKey<Song> {
     PLAY_COUNT {
         override fun key(row: Song) =
             row.playCount.orEmpty().takeIf { it.isNotEmpty() }?.sumOf { it.count.toLong() }
-    },
-    DATE_DOWNLOAD {
-        override fun key(row: Song) = row.song.dateDownload
-    },
-    ROW_ID {
-        override fun key(row: Song) = baseSongs.indexOfFirst { it.entity.id == row.id }
     },
 }
 

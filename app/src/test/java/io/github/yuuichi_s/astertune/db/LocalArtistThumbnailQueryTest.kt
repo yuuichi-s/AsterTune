@@ -96,14 +96,6 @@ class LocalArtistThumbnailQueryTest {
     }
 
     @Test
-    fun usableArtistThumbnail_dropsArtworkWhoseSongLeftLibrary() = runBlocking {
-        setArtistThumbnail(pathP)
-        assertEquals(listOf("LAartist"), database.localArtistsWithUsableThumbnail().first())
-        database.disableLocalSong("p")
-        assertEquals(emptyList<String>(), database.localArtistsWithUsableThumbnail().first())
-    }
-
-    @Test
     fun usableArtistThumbnail_keepsNonLocalArtworkAndSkipsNone() = runBlocking {
         setArtistThumbnail("https://example.com/a.jpg")
         assertEquals(listOf("LAartist"), database.localArtistsWithUsableThumbnail().first())

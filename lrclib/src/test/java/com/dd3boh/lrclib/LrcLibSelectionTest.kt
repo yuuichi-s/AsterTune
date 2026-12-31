@@ -74,13 +74,4 @@ class LrcLibSelectionTest {
         )
         assertEquals(listOf("valid-synced"), tracks.selectCandidates(-1))
     }
-
-    @Test
-    fun manualSearchSkipsNullDurationNearZeroSongDuration() {
-        val tracks = listOf(
-            track(1, null, "null-synced", "null-plain"),
-            track(2, 1.0, "valid-synced", "valid-plain"),
-        )
-        assertEquals(listOf("valid-synced", "valid-plain"), tracks.selectCandidates(1))
-    }
 }

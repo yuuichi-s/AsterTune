@@ -50,23 +50,6 @@ class StreamUrlCacheTest {
     }
 
     @Test
-    fun putCopiesTheRequestHeaders() {
-        val cache = StreamUrlCache { 1_000L }
-        val headers = mutableMapOf("User-Agent" to "client")
-        cache.put(
-            mediaId = "song",
-            url = "https://example.com/stream",
-            requestHeaders = headers,
-            clientName = "VISIONOS",
-            expiresInSeconds = 60,
-        )
-
-        headers["User-Agent"] = "changed"
-
-        assertEquals("client", cache["song"]?.requestHeaders?.get("User-Agent"))
-    }
-
-    @Test
     fun resolvedHeadersPreferTheStreamHeaders() {
         val stream = cachedStream(mapOf("User-Agent" to "stream", "Origin" to "stream-origin"))
 

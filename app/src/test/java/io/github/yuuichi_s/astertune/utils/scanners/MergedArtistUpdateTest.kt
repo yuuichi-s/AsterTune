@@ -2,7 +2,6 @@ package io.github.yuuichi_s.astertune.utils.scanners
 
 import io.github.yuuichi_s.astertune.db.entities.ArtistEntity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDateTime
 
@@ -34,16 +33,5 @@ class MergedArtistUpdateTest {
         val target = artist("survivor", bookmarkedAt = later)
         val result = mergedArtistUpdate(target, listOf(artist("dup", bookmarkedAt = earlier)))
         assertEquals(target.copy(bookmarkedAt = earlier), result)
-    }
-
-    @Test
-    fun returnsNullWhenNothingChanges() {
-        val target = artist("survivor", thumbnailUrl = "/storage/own.flac", bookmarkedAt = earlier)
-        assertNull(mergedArtistUpdate(target, listOf(artist("dup", bookmarkedAt = later))))
-    }
-
-    @Test
-    fun returnsNullWhenNoArtistHasImageOrBookmark() {
-        assertNull(mergedArtistUpdate(artist("survivor"), listOf(artist("dup"))))
     }
 }

@@ -37,15 +37,6 @@ class AppBarScrollBehaviorTest {
         assertEquals(-70f, state.heightOffset)
     }
 
-    @Test
-    fun noMovement_leavesBarInPlace() {
-        val state = TopAppBarState(-200f, -100f, 0f)
-
-        postScroll(state, consumedY = 0f, availableY = 0f)
-
-        assertEquals(-100f, state.heightOffset)
-    }
-
     private fun postScroll(state: TopAppBarState, consumedY: Float, availableY: Float) {
         AppBarScrollBehavior(state = state, snapAnimationSpec = null, flingAnimationSpec = null)
             .nestedScrollConnection

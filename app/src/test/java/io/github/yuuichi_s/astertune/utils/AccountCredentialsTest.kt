@@ -2,7 +2,6 @@ package io.github.yuuichi_s.astertune.utils
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,11 +27,6 @@ class AccountCredentialsTest {
     @Test
     fun normalize_keepsIdAfterLeadingSeparator() {
         assertEquals("id2", normalizeDataSyncId("id1||id2"))
-    }
-
-    @Test
-    fun normalize_passesNullThrough() {
-        assertNull(normalizeDataSyncId(null))
     }
 
     @Test

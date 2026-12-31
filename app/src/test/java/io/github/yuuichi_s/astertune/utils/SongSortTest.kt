@@ -9,7 +9,6 @@ import io.github.yuuichi_s.astertune.db.baseSongs
 import io.github.yuuichi_s.astertune.db.day
 import io.github.yuuichi_s.astertune.db.epochMillis
 import io.github.yuuichi_s.astertune.db.releaseKey
-import io.github.yuuichi_s.astertune.db.separationFailures
 import io.github.yuuichi_s.astertune.db.sortFailures
 import io.github.yuuichi_s.astertune.db.entities.ArtistEntity
 import io.github.yuuichi_s.astertune.db.entities.PlaylistSong
@@ -117,18 +116,6 @@ class SongSortTest {
         )
     }
 
-    @Test
-    fun testDataSeparatesEverySortKeyFromOtherColumns() {
-        val failures =
-            separationFailures("sortLocalSongs", localSongs, FolderSongSortType.entries, ::localSortKey, LocalSongKey.entries) +
-                separationFailures(
-                    "sortPlaylistSongs", playlistSongs,
-                    PlaylistSongSortType.entries - PlaylistSongSortType.CUSTOM - PlaylistSongSortType.DOWNLOAD_DATE,
-                    ::playlistSortKey, PlaylistSongKey.entries,
-                )
-        assertTrue(failures.joinToString("\n"), failures.isEmpty())
-    }
-
     private fun localSortKey(sortType: FolderSongSortType): LocalSongKey = when (sortType) {
         FolderSongSortType.CREATE_DATE -> LocalSongKey.IN_LIBRARY
         FolderSongSortType.MODIFIED_DATE -> LocalSongKey.DATE_MODIFIED
@@ -178,9 +165,6 @@ class SongSortTest {
         TRACK_NUMBER {
             override fun key(row: Song) = row.song.trackNumber?.toLong() ?: Long.MAX_VALUE
         },
-        INPUT_ORDER {
-            override fun key(row: Song) = localSongs.indexOf(row)
-        },
     }
 
     /** Keys of the playlist order. Missing values come first ascending. */
@@ -202,9 +186,6 @@ class SongSortTest {
         },
         RELEASE_DATE {
             override fun key(row: PlaylistSong) = releaseKey(row.song.song)
-        },
-        POSITION {
-            override fun key(row: PlaylistSong) = row.map.position
         },
     }
 

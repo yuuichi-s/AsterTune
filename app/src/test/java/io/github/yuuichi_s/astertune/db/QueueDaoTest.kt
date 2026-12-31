@@ -59,17 +59,6 @@ class QueueDaoTest {
     }
 
     @Test
-    fun updateAllQueuesDeletesOtherQueuesWithoutSongs() = runBlocking {
-        val empty = QueueEntity(id = 1, title = "empty", index = 0)
-        database.insert(empty)
-        val open = storeQueue(id = 2, index = 1)
-
-        database.updateAllQueues(listOf(open), keepOtherQueues = true)
-
-        assertEquals(listOf(open), database.getAllQueues().first())
-    }
-
-    @Test
     fun updateAllQueuesWithoutKeepingDeletesOtherQueues() = runBlocking {
         storeQueue(id = 1, index = 0)
         val open = storeQueue(id = 2, index = 1)

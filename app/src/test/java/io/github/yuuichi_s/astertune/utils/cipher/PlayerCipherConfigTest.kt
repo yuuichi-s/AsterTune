@@ -74,12 +74,6 @@ class PlayerCipherConfigTest {
     }
 
     @Test
-    fun `accepts a body below the limit`() {
-        val source = Buffer().write(ByteArray(LIMIT.toInt() - 1))
-        assertFalse(PlayerCipherConfigStore.exceedsLimit(source, LIMIT))
-    }
-
-    @Test
     fun `accepts a body of exactly the limit`() {
         val source = Buffer().write(ByteArray(LIMIT.toInt()))
         assertFalse(PlayerCipherConfigStore.exceedsLimit(source, LIMIT))

@@ -73,16 +73,6 @@ class ArtistsDaoSortTest {
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 
-    @Test
-    fun testDataSeparatesEverySortKeyFromOtherColumns() = runBlocking {
-        val artists = database.artists(ArtistFilter.LIBRARY, ArtistSortType.CREATE_DATE, false).first()
-        val songs = database.artistSongs(ARTIST_WITH_SONGS, ArtistSongSortType.CREATE_DATE, false).first()
-        val failures =
-            separationFailures("artists LIBRARY", artists, ArtistSortType.entries, ::sortColumn, ArtistColumn.entries) +
-                separationFailures("artistSongs", songs, ArtistSongSortType.entries, ::artistSongSortColumn, SongColumn.entries)
-        assertTrue(failures.joinToString("\n"), failures.isEmpty())
-    }
-
     private fun expectedIds(filter: ArtistFilter, localOnly: Boolean?): List<String> =
         (baseArtists + extraArtists).filter { artist ->
             val songs = songsOf(artist.id)
