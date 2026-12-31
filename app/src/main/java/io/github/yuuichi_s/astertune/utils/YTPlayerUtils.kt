@@ -35,6 +35,8 @@ import okhttp3.OkHttpClient
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 
+class LiveStreamException : Exception("Live streams are not supported")
+
 object YTPlayerUtils {
 
     private const val TAG = "YTPlayerUtils"
@@ -242,7 +244,9 @@ object YTPlayerUtils {
 
             // process current client response
             if (streamPlayerResponse?.playabilityStatus?.status == "OK") {
-                format = findFormat(streamPlayerResponse, audioQuality, connectivityManager)
+                format = findFormat(streamPlayerResponse, audioQuality) {
+                    connectivityManager.isActiveNetworkMetered
+                }
                 if (format == null) {
                     Log.w(TAG, "[$videoId] [${client.clientName}] OK but no audio format found")
                     continue
@@ -334,20 +338,25 @@ object YTPlayerUtils {
         return YouTube.player(videoId, playlistId, WEB_REMIX, signatureTimestamp, webPlayerPot)
     }
 
-    private fun findFormat(
+    internal fun findFormat(
         playerResponse: PlayerResponse,
         audioQuality: AudioQuality,
-        connectivityManager: ConnectivityManager,
-    ): PlayerResponse.StreamingData.Format? =
-        playerResponse.streamingData?.adaptiveFormats
-            ?.filter { it.isAudio }
+        isNetworkMetered: () -> Boolean,
+    ): PlayerResponse.StreamingData.Format? {
+        val format = playerResponse.streamingData?.adaptiveFormats
+            ?.filter { it.isAudio && it.contentLength != null }
             ?.maxByOrNull {
                 it.bitrate * when (audioQuality) {
-                    AudioQuality.AUTO -> if (connectivityManager.isActiveNetworkMetered) -1 else 1
+                    AudioQuality.AUTO -> if (isNetworkMetered()) -1 else 1
                     AudioQuality.HIGH -> 1
                     AudioQuality.LOW -> -1
                 } + (if (it.mimeType.startsWith("audio/webm")) 10240 else 0) // prefer opus stream
             }
+        if (format == null && playerResponse.videoDetails?.isLive == true) {
+            throw LiveStreamException()
+        }
+        return format
+    }
 
     /**
      * Checks if the stream url returns a successful status.

@@ -76,6 +76,8 @@ import com.zionhuang.innertube.models.YTItem
 import kotlinx.coroutines.launch
 import java.net.URLDecoder
 
+private const val LOADING_KEY_PREFIX = "loading/"
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OnlineSearchResult(
@@ -107,9 +109,10 @@ fun OnlineSearchResult(
 
     LaunchedEffect(lazyListState) {
         snapshotFlow {
-            lazyListState.layoutInfo.visibleItemsInfo.any { it.key == "loading" }
-        }.collect { shouldLoadMore ->
-            if (!shouldLoadMore) return@collect
+            lazyListState.layoutInfo.visibleItemsInfo
+                .firstOrNull { (it.key as? String)?.startsWith(LOADING_KEY_PREFIX) == true }?.key
+        }.collect { loadingKey ->
+            if (loadingKey == null) return@collect
             viewModel.loadMore()
         }
     }
@@ -247,8 +250,9 @@ fun OnlineSearchResult(
                 ytItemContent(item, itemsPage?.items.orEmpty())
             }
 
-            if (itemsPage?.continuation != null) {
-                item(key = "loading") {
+            itemsPage?.continuation?.let { continuation ->
+                // The key changes per page so that a placeholder still on screen loads the next page.
+                item(key = LOADING_KEY_PREFIX + continuation) {
                     ShimmerHost {
                         repeat(3) {
                             ListItemPlaceHolder()
@@ -257,7 +261,7 @@ fun OnlineSearchResult(
                 }
             }
 
-            if (itemsPage?.items?.isEmpty() == true) {
+            if (itemsPage?.items?.isEmpty() == true && itemsPage?.continuation == null) {
                 item {
                     EmptyPlaceholder(
                         icon = Icons.Rounded.Search,

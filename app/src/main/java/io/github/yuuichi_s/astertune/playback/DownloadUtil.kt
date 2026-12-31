@@ -129,21 +129,19 @@ class DownloadUtil @Inject constructor(
         }.getOrThrow()
         val format = playbackData.format
 
-        database.query {
-            upsert(
-                FormatEntity(
-                    id = mediaId,
-                    itag = format.itag,
-                    mimeType = format.mimeType.split(";")[0],
-                    codecs = format.mimeType.split("codecs=")[1].removeSurrounding("\""),
-                    bitrate = format.bitrate,
-                    sampleRate = format.audioSampleRate,
-                    contentLength = format.contentLength!!,
-                    loudnessDb = playbackData.audioConfig?.loudnessDb,
-                    playbackTrackingUrl = playbackData.playbackTracking?.videostatsPlaybackUrl?.baseUrl
-                )
-            )
-        }
+        // Built here so that a failure becomes a download failure.
+        val formatEntity = FormatEntity(
+            id = mediaId,
+            itag = format.itag,
+            mimeType = format.mimeType.split(";")[0],
+            codecs = format.mimeType.split("codecs=")[1].removeSurrounding("\""),
+            bitrate = format.bitrate,
+            sampleRate = format.audioSampleRate,
+            contentLength = format.contentLength!!,
+            loudnessDb = playbackData.audioConfig?.loudnessDb,
+            playbackTrackingUrl = playbackData.playbackTracking?.videostatsPlaybackUrl?.baseUrl
+        )
+        database.query { upsert(formatEntity) }
 
         val streamUrl = playbackData.streamUrl.let {
             // Specify range to avoid YouTube's throttling

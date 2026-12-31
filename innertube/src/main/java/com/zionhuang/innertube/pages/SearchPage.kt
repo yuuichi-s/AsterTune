@@ -19,6 +19,7 @@ data class SearchResult(
 
 object SearchPage {
     fun toYTItem(renderer: MusicResponsiveListItemRenderer): YTItem? {
+        if (renderer.isLive) return null
         val secondaryRuns = renderer.flexColumns.getOrNull(1)
             ?.musicResponsiveListItemFlexColumnRenderer?.text?.runs
             ?: return null

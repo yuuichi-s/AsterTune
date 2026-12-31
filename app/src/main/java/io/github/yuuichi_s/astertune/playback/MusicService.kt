@@ -147,6 +147,7 @@ import io.github.yuuichi_s.astertune.playback.queues.Queue
 import io.github.yuuichi_s.astertune.playback.queues.YouTubeQueue
 import io.github.yuuichi_s.astertune.utils.CoilBitmapLoader
 import io.github.yuuichi_s.astertune.utils.LastFmScrobbler
+import io.github.yuuichi_s.astertune.utils.LiveStreamException
 import io.github.yuuichi_s.astertune.utils.NetworkConnectivityObserver
 import io.github.yuuichi_s.astertune.utils.SyncUtils
 import io.github.yuuichi_s.astertune.utils.YTPlayerUtils
@@ -1599,6 +1600,14 @@ class MusicService : MediaLibraryService(),
                 when (throwable) {
                     is PlaybackException -> throw throwable
 
+                    is LiveStreamException -> {
+                        throw PlaybackException(
+                            getString(R.string.error_no_stream),
+                            throwable,
+                            ERROR_CODE_NO_STREAM
+                        )
+                    }
+
                     is ConnectException, is UnknownHostException -> {
                         throw PlaybackException(
                             getString(R.string.error_no_internet),
@@ -1624,21 +1633,19 @@ class MusicService : MediaLibraryService(),
             }
             val format = playbackData.format
 
-            database.query {
-                upsert(
-                    FormatEntity(
-                        id = mediaId,
-                        itag = format.itag,
-                        mimeType = format.mimeType.split(";")[0],
-                        codecs = format.mimeType.split("codecs=")[1].removeSurrounding("\""),
-                        bitrate = format.bitrate,
-                        sampleRate = format.audioSampleRate,
-                        contentLength = format.contentLength!!,
-                        loudnessDb = playbackData.audioConfig?.loudnessDb,
-                        playbackTrackingUrl = playbackData.playbackTracking?.videostatsPlaybackUrl?.baseUrl
-                    )
-                )
-            }
+            // Built here so that a failure becomes a playback error.
+            val formatEntity = FormatEntity(
+                id = mediaId,
+                itag = format.itag,
+                mimeType = format.mimeType.split(";")[0],
+                codecs = format.mimeType.split("codecs=")[1].removeSurrounding("\""),
+                bitrate = format.bitrate,
+                sampleRate = format.audioSampleRate,
+                contentLength = format.contentLength!!,
+                loudnessDb = playbackData.audioConfig?.loudnessDb,
+                playbackTrackingUrl = playbackData.playbackTracking?.videostatsPlaybackUrl?.baseUrl
+            )
+            database.query { upsert(formatEntity) }
             offloadScope.launch { recoverSong(mediaId, playbackData) }
 
             val stream = songUrlCache.put(

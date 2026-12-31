@@ -94,6 +94,7 @@ data class PlayerResponse(
         val author: String? = null,
         val channelId: String? = null,
         val lengthSeconds: String? = null,
+        val isLive: Boolean? = null,
         val musicVideoType: String? = null,
         val viewCount: String? = null,
         val thumbnail: Thumbnails? = null,

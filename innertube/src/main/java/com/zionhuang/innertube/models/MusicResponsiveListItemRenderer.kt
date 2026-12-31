@@ -32,6 +32,9 @@ data class MusicResponsiveListItemRenderer(
     val isUnplayable: Boolean
         get() = musicItemRendererDisplayPolicy == "MUSIC_ITEM_RENDERER_DISPLAY_POLICY_GREY_OUT"
 
+    val isLive: Boolean
+        get() = badges.isLive
+
     val isSong: Boolean
         get() = navigationEndpoint == null || navigationEndpoint.watchEndpoint != null || navigationEndpoint.watchPlaylistEndpoint != null
     val isPlaylist: Boolean
