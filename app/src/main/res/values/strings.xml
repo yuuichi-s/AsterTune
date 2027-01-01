@@ -207,6 +207,7 @@
     <string name="playlist_add_rejected">YouTube did not add any songs</string>
     <string name="playlist_edit_failed">Could not edit the playlist</string>
     <string name="playlist_edit_partial">Playlist updated on this device. Could not complete the update on YouTube.</string>
+    <string name="playlist_syncing">Playlist is syncing. Try again after it finishes.</string>
     <string name="playlist_synced_duplicates_note">YouTube may omit duplicate songs.</string>
     <string name="undo">Undo</string>
 

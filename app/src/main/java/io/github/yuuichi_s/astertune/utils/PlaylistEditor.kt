@@ -44,7 +44,6 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
-import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -76,6 +75,8 @@ private fun <T> movedBefore(rows: List<T>, row: T, successor: T?): List<T>? {
  * Saves to the database are ordered by a per-playlist save lock that is never held while
  * communicating with YouTube. Changes to YouTube are sent one at a time per playlist, in the
  * order they were saved. Additions are sent first and saved before the next change is sent.
+ *
+ * Songs are not added, removed, or moved while the playlist is being synced.
  */
 @Singleton
 class PlaylistEditor @Inject constructor(
@@ -84,7 +85,8 @@ class PlaylistEditor @Inject constructor(
 ) {
     private val saveLocks = ConcurrentHashMap<String, Mutex>()
     private val lastSends = ConcurrentHashMap<String, Job>()
-    private val additions = ConcurrentHashMap<String, Additions>()
+    private val activeAdditions = ConcurrentHashMap<String, AtomicInteger>()
+    private val activeSyncs = ConcurrentHashMap<String, AtomicInteger>()
     private val sendScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     suspend fun bookmark(
@@ -126,9 +128,7 @@ class PlaylistEditor @Inject constructor(
                         if (addedIds.size == pending.size) {
                             completed()
                         } else {
-                            val issue = PlaylistEditResult.Issue(
-                                IllegalStateException("Some source songs are no longer in the database"),
-                            )
+                            val issue = PlaylistEditResult.Issue(IllegalStateException())
                             val status = if (addedIds.isEmpty()) {
                                 PlaylistEditResult.Status.FAILED
                             } else {
@@ -146,7 +146,7 @@ class PlaylistEditor @Inject constructor(
 
             val remoteSongs = pending.filterNot { it.isLocal }
             if (remoteSongs.isEmpty()) {
-                fail(R.string.playlist_add_local_to_synced_note, "Local songs cannot be added to a synced playlist")
+                fail(R.string.playlist_add_local_to_synced_note)
             }
             val result = addToYouTube(playlistId, writableBrowseId(playlist), remoteSongs)
             if (remoteSongs.size < pending.size && result.status == PlaylistEditResult.Status.COMPLETED) {
@@ -159,6 +159,7 @@ class PlaylistEditor @Inject constructor(
 
     suspend fun remove(playlistId: String, row: PlaylistSongMap): PlaylistEditResult = perform {
         val edit = locally(playlistId) {
+            requireNotSyncing(playlistId)
             val playlist = playlistEntity(playlistId)
             val removed = save {
                 val rows = songMapsToPlaylist(playlistId, 0)
@@ -195,6 +196,7 @@ class PlaylistEditor @Inject constructor(
         val edit = try {
             attempt {
                 locally(playlistId) {
+                    requireNotSyncing(playlistId)
                     val playlist = playlistEntity(playlistId)
                     val move = save {
                         val rows = songMapsToPlaylist(playlistId, 0)
@@ -228,10 +230,7 @@ class PlaylistEditor @Inject constructor(
         }
     }
 
-    /**
-     * Replaces the playlist's songs with those on YouTube. Fails without saving when an addition
-     * to the playlist is being sent, or starts while the songs are fetched.
-     */
+    /** Replaces the playlist's songs with those on YouTube. Fails while an addition to the playlist is being sent. */
     suspend fun refresh(playlistId: String, fromLibrarySync: Boolean = false): PlaylistEditResult = perform {
         withContext(Dispatchers.IO) {
             val playlist = playlistEntity(playlistId)
@@ -239,20 +238,29 @@ class PlaylistEditor @Inject constructor(
             if (fromLibrarySync && !playlist.isEditable && database.playlistSongCount(playlistId) == 0) {
                 return@withContext unchanged()
             }
-            val additions = additionsFor(playlistId)
-            val startedBeforeFetch = lockFor(playlistId).withLock {
-                if (additions.active.get() > 0) null else additions.started.get()
-            } ?: return@withContext additionOverlapped()
-            val songs = fetchSongs(browseId)
-            val saved = locally(playlistId) {
-                save {
-                    if (additions.started.get() != startedBeforeFetch) return@save false
-                    replacePlaylistSongs(playlistId, songs)
-                    updateRemoteSongCount(browseId, songs.size)
-                    true
+            val syncs = activeSyncs.counter(playlistId)
+            syncs.incrementAndGet()
+            try {
+                lockFor(playlistId).withLock {
+                    check(activeAdditions.counter(playlistId).get() == 0)
                 }
+                val songs = fetchSongs(browseId)
+                locally(playlistId) {
+                    save {
+                        replacePlaylistSongs(playlistId, songs)
+                        updateRemoteSongCount(browseId, songs.size)
+                    }
+                }
+                completed()
+            } finally {
+                syncs.decrementAndGet()
             }
-            if (saved) completed() else additionOverlapped()
+        }
+    }
+
+    private fun requireNotSyncing(playlistId: String) {
+        if (activeSyncs.counter(playlistId).get() > 0) {
+            fail(R.string.playlist_syncing)
         }
     }
 
@@ -265,10 +273,10 @@ class PlaylistEditor @Inject constructor(
         browseId: String,
         songs: List<MediaMetadata>,
     ): PlaylistEditResult {
-        val additions = additionsFor(playlistId)
+        val additions = activeAdditions.counter(playlistId)
         val sending = lockFor(playlistId).withLock {
-            additions.started.incrementAndGet()
-            additions.active.incrementAndGet()
+            requireNotSyncing(playlistId)
+            additions.incrementAndGet()
             enqueueSend(playlistId) {
                 try {
                     val (sent, failure) = sendAdditions(browseId, songs.map { it.id })
@@ -282,7 +290,7 @@ class PlaylistEditor @Inject constructor(
                     }
                     entries.size to failure
                 } finally {
-                    additions.active.decrementAndGet()
+                    additions.decrementAndGet()
                 }
             }
         }
@@ -290,7 +298,7 @@ class PlaylistEditor @Inject constructor(
         if (added == songs.size) return completed()
 
         val issue = failure ?: PlaylistEditResult.Issue(
-            IllegalStateException("YouTube did not add some of the songs"),
+            IllegalStateException(),
             R.string.playlist_add_rejected,
         )
         val status = if (added == 0) PlaylistEditResult.Status.FAILED else PlaylistEditResult.Status.PARTIAL_FAILURE
@@ -363,33 +371,34 @@ class PlaylistEditor @Inject constructor(
         val setVideoId = row.setVideoId
         return checkNotNull(firstOrNull {
             if (!playlist.isLocal && setVideoId != null) it.setVideoId == setVideoId else it.id == row.id
-        }) { "Playlist row no longer exists" }
+        })
     }
 
     private suspend fun playlistEntity(playlistId: String): PlaylistEntity =
-        checkNotNull(database.playlist(playlistId).first()?.playlist) { "Playlist no longer exists" }
+        checkNotNull(database.playlist(playlistId).first()?.playlist)
 
     private fun writableBrowseId(playlist: PlaylistEntity): String {
         check(playlist.isEditable && context.isUserLoggedIn() &&
             context.dataStore[YtmSyncModeKey].toEnum(SyncMode.RW) == SyncMode.RW
-        ) { "Playlist is not writable on YouTube" }
+        )
         requireNetwork()
         return checkNotNull(playlist.browseId?.takeIf { it.isNotBlank() })
     }
 
     private fun requireNetwork() {
-        if (!context.isInternetConnected()) fail(R.string.error_no_internet, "No network connection")
+        if (!context.isInternetConnected()) fail(R.string.error_no_internet)
     }
 
-    private fun fail(messageRes: Int, message: String): Nothing =
-        throw EditFailure(PlaylistEditResult.Issue(IllegalStateException(message), messageRes))
+    private fun fail(messageRes: Int): Nothing =
+        throw EditFailure(PlaylistEditResult.Issue(IllegalStateException(), messageRes))
 
     private suspend fun <T> save(messageRes: Int? = null, block: MusicDatabase.() -> T): T =
         attempt(messageRes) { database.awaitTransaction(block) }
 
     private fun lockFor(playlistId: String): Mutex = saveLocks.computeIfAbsent(playlistId) { Mutex() }
 
-    private fun additionsFor(playlistId: String): Additions = additions.computeIfAbsent(playlistId) { Additions() }
+    private fun ConcurrentHashMap<String, AtomicInteger>.counter(playlistId: String): AtomicInteger =
+        computeIfAbsent(playlistId) { AtomicInteger() }
 
     /** Runs [block] on the IO dispatcher under the playlist's save lock. */
     private suspend fun <T> locally(playlistId: String, block: suspend () -> T): T =
@@ -439,18 +448,7 @@ class PlaylistEditor @Inject constructor(
 
     private fun unchanged() = PlaylistEditResult(PlaylistEditResult.Status.UNCHANGED)
 
-    private fun additionOverlapped() = PlaylistEditResult(
-        PlaylistEditResult.Status.FAILED,
-        PlaylistEditResult.Issue(IllegalStateException("An addition to the playlist overlapped the sync")),
-    )
-
     private class EditFailure(val issue: PlaylistEditResult.Issue) : Exception(issue.cause)
-
-    /** Additions to one playlist being sent, and the number started so far. */
-    private class Additions {
-        val active = AtomicInteger()
-        val started = AtomicLong()
-    }
 
     /** A saved edit and, when YouTube must also change, its queued send. */
     private class LocalEdit(val result: PlaylistEditResult, val sending: Deferred<Unit>? = null)

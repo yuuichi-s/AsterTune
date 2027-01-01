@@ -160,6 +160,7 @@
     <string name="playlist_add_rejected">YouTubeに曲を追加できませんでした</string>
     <string name="playlist_edit_failed">再生リストを編集できませんでした</string>
     <string name="playlist_edit_partial">端末内の再生リストを更新しました。YouTube側の更新は完了していません。</string>
+    <string name="playlist_syncing">再生リストを同期中です。同期が終わってからもう一度お試しください。</string>
     <string name="playlist_synced_duplicates_note">YouTubeでは重複する曲が省かれることがあります。</string>
     <string name="undo">元に戻す</string>
     <string name="lyrics_not_found">歌詞が見つかりません</string>
