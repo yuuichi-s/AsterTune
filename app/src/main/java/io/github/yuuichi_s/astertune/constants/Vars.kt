@@ -92,6 +92,9 @@ val scannerWhitelistExts = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
     listOf("opus", "dsf", "dff", "xm", "mod", "tta", "ape", "wv")
 }
 
+/** MIME types of M3U playlists and of AIFF and WMA audio, which the player cannot read. */
+val scannerExcludedMimeTypes = setOf("audio/x-mpegurl", "audio/x-aiff", "audio/x-ms-wma")
+
 
 /**
  * Debug

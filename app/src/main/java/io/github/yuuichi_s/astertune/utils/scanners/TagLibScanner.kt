@@ -224,7 +224,6 @@ class TagLibScanner : MetadataScanner {
         MediaFormat.MIMETYPE_AUDIO_EAC3 -> "eac3"
         MediaFormat.MIMETYPE_AUDIO_AMR_NB -> "amr-nb"
         MediaFormat.MIMETYPE_AUDIO_AMR_WB -> "amr-wb"
-        "audio/x-ms-wma" -> "wma"
         else -> null
     }
 

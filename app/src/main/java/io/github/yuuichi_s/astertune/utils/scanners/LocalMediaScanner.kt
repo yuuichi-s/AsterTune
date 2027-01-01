@@ -27,6 +27,7 @@ import io.github.yuuichi_s.astertune.constants.SYNC_SCANNER
 import io.github.yuuichi_s.astertune.constants.ScanPathsKey
 import io.github.yuuichi_s.astertune.constants.ScannerM3uMatchCriteria
 import io.github.yuuichi_s.astertune.constants.ScannerMatchCriteria
+import io.github.yuuichi_s.astertune.constants.scannerExcludedMimeTypes
 import io.github.yuuichi_s.astertune.constants.scannerWhitelistExts
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.entities.AlbumEntity
@@ -1132,14 +1133,14 @@ class LocalMediaScanner(context: Context) {
                         val songsHere = ArrayList<DocumentFile>()
                         scanDfRecursive(file, songsHere, failOnListingError = true) {
                             // Allow: audio mime, or certain audio exts
-                            // Disallow: x-mpegurl (m3u)
+                            // Disallow: playlists and unplayable audio mimes
                             val mime = it.type ?: return@scanDfRecursive false
                             if (!mime.startsWith("audio")) {
                                 if (it.name?.substringAfterLast('.') !in scannerWhitelistExts) {
                                     return@scanDfRecursive false
                                 }
                             }
-                            if (mime == "audio/x-mpegurl") {
+                            if (mime in scannerExcludedMimeTypes) {
                                 return@scanDfRecursive false
                             }
 
