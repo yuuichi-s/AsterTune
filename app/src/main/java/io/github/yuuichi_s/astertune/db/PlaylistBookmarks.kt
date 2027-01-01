@@ -58,7 +58,7 @@ internal suspend fun MusicDatabase.savePlaylistBookmark(
         browseId = playlist.id,
         isEditable = playlist.isEditable,
         thumbnailUrl = thumbnail,
-        remoteSongCount = playlist.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+        remoteSongCount = playlist.songCount,
         playEndpointParams = playlist.playEndpoint?.params,
         shuffleEndpointParams = playlist.shuffleEndpoint?.params,
         radioEndpointParams = playlist.radioEndpoint?.params,

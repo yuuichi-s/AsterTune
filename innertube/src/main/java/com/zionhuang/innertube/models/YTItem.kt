@@ -58,6 +58,8 @@ data class PlaylistItem(
     val shuffleEndpoint: WatchEndpoint?,
     val radioEndpoint: WatchEndpoint?,
     val isEditable: Boolean = false,
+    /** Null when [songCountText] may be a view count. */
+    val songCount: Int? = null,
 ) : YTItem() {
     override val explicit: Boolean
         get() = false

@@ -69,6 +69,7 @@ fun CreatePlaylistDialog(
                             browseId = browseId,
                             bookmarkedAt = LocalDateTime.now(),
                             isEditable = true,
+                            remoteSongCount = 0,
                             isLocal = !syncedPlaylist // && check that all songs are non-local
                         )
                     )

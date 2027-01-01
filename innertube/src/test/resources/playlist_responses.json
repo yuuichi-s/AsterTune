@@ -274,5 +274,137 @@
         }
       }
     ]
+  },
+  "headerWithViewCount": {
+    "responseContext": {},
+    "contents": {
+      "twoColumnBrowseResultsRenderer": {
+        "tabs": [
+          {
+            "tabRenderer": {
+              "content": {
+                "sectionListRenderer": {
+                  "contents": [
+                    {
+                      "musicResponsiveHeaderRenderer": {
+                        "buttons": [],
+                        "title": {
+                          "runs": [
+                            {
+                              "text": "Playlist"
+                            }
+                          ]
+                        },
+                        "subtitle": {
+                          "runs": [
+                            {
+                              "text": "Playlist"
+                            }
+                          ]
+                        },
+                        "secondSubtitle": {
+                          "runs": [
+                            {
+                              "text": "73M views"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "3,062 tracks"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "8 days"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "secondaryContents": {
+          "sectionListRenderer": {
+            "contents": [
+              {
+                "musicPlaylistShelfRenderer": {
+                  "playlistId": "PL",
+                  "collapsedItemCount": 0
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "headerWithoutViewCount": {
+    "responseContext": {},
+    "contents": {
+      "twoColumnBrowseResultsRenderer": {
+        "tabs": [
+          {
+            "tabRenderer": {
+              "content": {
+                "sectionListRenderer": {
+                  "contents": [
+                    {
+                      "musicResponsiveHeaderRenderer": {
+                        "buttons": [],
+                        "title": {
+                          "runs": [
+                            {
+                              "text": "Playlist"
+                            }
+                          ]
+                        },
+                        "subtitle": {
+                          "runs": [
+                            {
+                              "text": "Playlist"
+                            }
+                          ]
+                        },
+                        "secondSubtitle": {
+                          "runs": [
+                            {
+                              "text": "54 songs"
+                            },
+                            {
+                              "text": " • "
+                            },
+                            {
+                              "text": "3 hours, 38 minutes"
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        ],
+        "secondaryContents": {
+          "sectionListRenderer": {
+            "contents": [
+              {
+                "musicPlaylistShelfRenderer": {
+                  "playlistId": "PL",
+                  "collapsedItemCount": 0
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
   }
 }

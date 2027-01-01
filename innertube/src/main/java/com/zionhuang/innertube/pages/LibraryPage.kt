@@ -11,6 +11,7 @@ import com.zionhuang.innertube.models.Run
 import com.zionhuang.innertube.models.SongItem
 import com.zionhuang.innertube.models.YTItem
 import com.zionhuang.innertube.models.oddElements
+import com.zionhuang.innertube.utils.parseSongCount
 import com.zionhuang.innertube.utils.parseTime
 
 data class LibraryPage(
@@ -54,7 +55,8 @@ data class LibraryPage(
                     // YouTube Music adds "Edit playlist" to the menu only for playlists the account owns.
                     isEditable = renderer.menu?.menuRenderer?.items?.any {
                         it.menuNavigationItemRenderer?.icon?.iconType == "EDIT"
-                    } == true
+                    } == true,
+                    songCount = renderer.subtitle?.runs?.lastOrNull()?.text?.parseSongCount()
                 )
 
                 renderer.isArtist -> ArtistItem(

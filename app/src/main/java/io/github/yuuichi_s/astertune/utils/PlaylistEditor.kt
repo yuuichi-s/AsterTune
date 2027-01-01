@@ -165,6 +165,9 @@ class PlaylistEditor @Inject constructor(
                 val current = rows.currentRow(playlist, row)
                 delete(current)
                 updatePlaylistPositions(rows.filterNot { it.id == current.id })
+                if (!playlist.isLocal && playlist.isEditable) {
+                    playlist.browseId?.let { updateRemoteSongCount(it, rows.size - 1) }
+                }
                 current
             }
 
@@ -245,6 +248,7 @@ class PlaylistEditor @Inject constructor(
                 save {
                     if (additions.started.get() != startedBeforeFetch) return@save false
                     replacePlaylistSongs(playlistId, songs)
+                    updateRemoteSongCount(browseId, songs.size)
                     true
                 }
             }

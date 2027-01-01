@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.net.ConnectException
@@ -53,6 +54,9 @@ class OnlinePlaylistViewModel @Inject constructor(
 
     init {
         viewModelScope.launch(Dispatchers.IO) { pager.loadFirstPage() }
+        viewModelScope.launch(Dispatchers.IO) {
+            pager.playlist.mapNotNull { it?.songCount }.collect { database.updateRemoteSongCount(playlistId, it) }
+        }
     }
 
     fun loadMoreSongs(hideVideos: Boolean) {

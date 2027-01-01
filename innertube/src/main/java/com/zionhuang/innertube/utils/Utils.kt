@@ -74,6 +74,9 @@ fun String.parseTime(): Int? {
     return null
 }
 
+/** Reads the number in a song count such as "1,234 songs". */
+fun String.parseSongCount(): Int? = filter(Char::isDigit).toIntOrNull()
+
 fun isPrivateId(browseId: String): Boolean {
     return browseId.contains("privately")
 }

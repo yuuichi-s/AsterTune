@@ -91,10 +91,10 @@ internal fun Playlist.visibleDownloadCount(settings: PlaylistVideoSettings): Int
 internal fun Playlist.needsFetchedSongCount(settings: PlaylistVideoSettings): Boolean =
     songCount == 0 && playlist.hidesVideos(settings)
 
-/** Count shown for the playlist. [fetchedCount] is the count from the whole YouTube playlist. */
+/** Count shown for the playlist, null if unknown. [fetchedCount] is the count from the whole YouTube playlist. */
 internal fun Playlist.shownSongCount(settings: PlaylistVideoSettings, fetchedCount: Int?): Int? = when {
     needsFetchedSongCount(settings) -> fetchedCount
-    songCount == 0 -> playlist.remoteSongCount ?: 0
+    songCount == 0 && !playlist.isLocal -> playlist.remoteSongCount
     else -> visibleSongCount(settings)
 }
 

@@ -257,13 +257,16 @@ interface PlaylistsDao {
             browseId = playlistItem.id,
             isEditable = playlistItem.isEditable,
             thumbnailUrl = playlistItem.thumbnail?.takeIf { it.isNotBlank() } ?: playlistEntity.thumbnailUrl,
-            remoteSongCount = playlistItem.songCountText?.let { Regex("""\d+""").find(it)?.value?.toIntOrNull() },
+            remoteSongCount = playlistItem.songCount ?: playlistEntity.remoteSongCount,
             playEndpointParams = playlistItem.playEndpoint?.params,
             shuffleEndpointParams = playlistItem.shuffleEndpoint?.params,
             radioEndpointParams = playlistItem.radioEndpoint?.params?.takeIf { it.isNotBlank() }
                 ?: playlistEntity.radioEndpointParams
         ))
     }
+
+    @Query("UPDATE playlist SET remoteSongCount = :songCount WHERE browseId = :browseId")
+    fun updateRemoteSongCount(browseId: String, songCount: Int)
 
     /**
      * Appends the songs still in the database and returns their IDs in the order added.

@@ -9,7 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Tests that an empty playlist is read as zero songs and an unreadable playlist response is an error. */
+/** Reading the songs and song count from playlist responses, and rejecting unreadable ones. */
 class PlaylistResponseTest {
 
     private val json = Json {
@@ -39,6 +39,14 @@ class PlaylistResponseTest {
 
         assertEquals(listOf("v1"), page.songs.map { it.id })
         assertEquals("next-songs", page.songsContinuation)
+    }
+
+    @Test
+    fun songCountInTheHeaderIsReadInsteadOfTheViewCount() {
+        fun songCount(name: String) = YouTube.parsePlaylistPage("PL", response(name)).playlist.songCount
+
+        assertEquals(3062, songCount("headerWithViewCount"))
+        assertEquals(54, songCount("headerWithoutViewCount"))
     }
 
     @Test

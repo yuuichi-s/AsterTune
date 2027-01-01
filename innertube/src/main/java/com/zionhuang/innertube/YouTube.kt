@@ -34,6 +34,7 @@ import com.zionhuang.innertube.models.response.NextResponse
 import com.zionhuang.innertube.models.response.PlayerResponse
 import com.zionhuang.innertube.models.response.SearchResponse
 import com.zionhuang.innertube.models.response.TimedText3Response
+import com.zionhuang.innertube.models.splitBySeparator
 import com.zionhuang.innertube.pages.AlbumPage
 import com.zionhuang.innertube.pages.ArtistItemsContinuationPage
 import com.zionhuang.innertube.pages.ArtistItemsPage
@@ -56,6 +57,7 @@ import com.zionhuang.innertube.pages.SearchResult
 import com.zionhuang.innertube.pages.SearchSuggestionPage
 import com.zionhuang.innertube.pages.SearchSummary
 import com.zionhuang.innertube.pages.SearchSummaryPage
+import com.zionhuang.innertube.utils.parseSongCount
 import io.ktor.client.call.body
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.client.request.parameter
@@ -407,7 +409,10 @@ object YouTube {
                 radioEndpoint = header?.buttons?.getOrNull(2)?.menuRenderer?.items?.find {
                     it.menuNavigationItemRenderer?.icon?.iconType == "MIX"
                 }?.menuNavigationItemRenderer?.navigationEndpoint?.watchPlaylistEndpoint,
-                isEditable = editable
+                isEditable = editable,
+                // The song count comes right before the duration, after the view count if there is one.
+                songCount = header?.secondSubtitle?.runs?.splitBySeparator()
+                    ?.let { it.getOrNull(it.size - 2) }?.firstOrNull()?.text?.parseSongCount()
             ),
             songs = playlistShelf.contents.getItems().mapNotNull {
                 PlaylistPage.fromMusicResponsiveListItemRenderer(it)
