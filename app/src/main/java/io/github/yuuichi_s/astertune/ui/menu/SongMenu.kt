@@ -198,7 +198,8 @@ fun SongMenu(
         }
         GridMenuItem(
             icon = Icons.Rounded.Edit,
-            title = R.string.edit
+            title = R.string.edit,
+            enabled = !song.song.isLocal || SongTagEditor.isEditable(song.song)
         ) {
             if (SongTagEditor.isEditable(song.song)) {
                 onDismiss()
