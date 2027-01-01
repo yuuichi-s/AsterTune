@@ -244,7 +244,7 @@ fun AlbumMenu(
                 )
             },
             title = R.string.refetch,
-            enabled = isNetworkConnected
+            enabled = isNetworkConnected && !album.album.isLocal
         ) {
             refetchIconDegree -= 360
             scope.launch(Dispatchers.IO) {
@@ -257,7 +257,8 @@ fun AlbumMenu(
         }
         GridMenuItem(
             icon = Icons.Rounded.Share,
-            title = R.string.share
+            title = R.string.share,
+            enabled = !album.album.isLocal
         ) {
             onDismiss()
             val intent = Intent().apply {
