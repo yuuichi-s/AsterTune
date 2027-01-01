@@ -24,15 +24,29 @@ import coil3.fetch.Fetcher
 import coil3.fetch.ImageFetchResult
 import coil3.request.Options
 import coil3.size.Scale
+import io.github.yuuichi_s.astertune.tagedit.LocalTagFile
+import io.github.yuuichi_s.astertune.tagedit.SongTagEditor
+import java.io.File
 import kotlin.math.roundToInt
 
+/** Extensions of the formats whose embedded artwork [MediaMetadataRetriever] does not return. */
+private val TAGLIB_ARTWORK_EXTENSIONS = setOf("wav", "mka", "aac")
+
+/** Reads the artwork embedded in the audio file at [path], or returns null if it cannot be read. */
+private fun readEmbeddedArtwork(path: String): ByteArray? {
+    val file = File(path)
+    return if (file.extension.lowercase() in TAGLIB_ARTWORK_EXTENSIONS) {
+        LocalTagFile.readPictures(file)?.let { SongTagEditor.shownPicture(file, it)?.data }
+    } else {
+        readArtworkWithRetriever(path)
+    }
+}
+
 /**
- * Reads the artwork embedded in the audio file at [path], or returns null if it cannot be read.
- *
  * [MediaMetadataRetriever] does not implement `AutoCloseable` below API 29,
  * so it is released in a `finally` block instead of with `use`.
  */
-private fun readEmbeddedArtwork(path: String): ByteArray? = try {
+private fun readArtworkWithRetriever(path: String): ByteArray? = try {
     val retriever = MediaMetadataRetriever()
     try {
         retriever.setDataSource(path)
