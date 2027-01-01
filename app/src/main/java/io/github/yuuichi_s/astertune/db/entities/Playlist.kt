@@ -2,7 +2,6 @@ package io.github.yuuichi_s.astertune.db.entities
 
 import androidx.compose.runtime.Immutable
 import androidx.room.Embedded
-import androidx.room.Junction
 import androidx.room.Relation
 
 @Immutable
@@ -14,17 +13,11 @@ data class Playlist(
     val videoCount: Int,
     val videoDownloadCount: Int,
     @Relation(
-        entity = SongEntity::class,
-        entityColumn = "id",
+        entity = PlaylistSongMapPreview::class,
+        entityColumn = "playlistId",
         parentColumn = "id",
-        projection = ["thumbnailUrl"],
-        associateBy = Junction(
-            value = PlaylistSongMapPreview::class,
-            parentColumn = "playlistId",
-            entityColumn = "songId"
-        )
     )
-    val songThumbnails: List<String?>, //  TODO: Remove during next db update
+    private val previewSongs: List<PlaylistPreviewSong>,
 ) : LocalItem() {
     override val id: String
         get() = playlist.id
@@ -37,6 +30,6 @@ data class Playlist(
         get() {
             return if (playlist.thumbnailUrl != null)
                 listOf(playlist.thumbnailUrl)
-            else songThumbnails.filterNotNull()
+            else previewSongs.sortedBy { it.map.position }.mapNotNull { it.thumbnailUrl }
         }
 }

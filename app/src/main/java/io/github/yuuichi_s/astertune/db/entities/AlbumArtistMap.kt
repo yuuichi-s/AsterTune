@@ -26,3 +26,8 @@ data class AlbumArtistMap(
     @ColumnInfo(index = true) val artistId: String,
     val order: Int,
 )
+
+internal fun List<ArtistEntity>.inAlbumOrder(maps: List<AlbumArtistMap>): List<ArtistEntity> {
+    val positions = maps.associate { it.artistId to it.order }
+    return sortedBy { positions[it.id] }
+}
