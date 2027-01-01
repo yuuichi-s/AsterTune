@@ -12,6 +12,7 @@ import android.app.Application
 import androidx.media3.common.C
 import io.github.yuuichi_s.astertune.db.MusicDatabase
 import io.github.yuuichi_s.astertune.db.createEmptyTestDatabase
+import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.QueueState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
@@ -143,6 +144,32 @@ class QueueControllerClosingTest {
 
         assertEquals(emptyList<String>(), host.songIds)
         assertEquals(QueueState.Attachment.DISMISSED, controller.queueState.attachment)
+    }
+
+    @Test
+    fun reopenedAppShowsPreviousSongUnlessPlayerWasClosed() {
+        saveQueueStoppedOnSecondSong()
+
+        assertEquals("b", songShownAfterRestart(closed = false))
+        assertNull(songShownAfterRestart(closed = true))
+    }
+
+    private fun songShownAfterRestart(closed: Boolean): String? {
+        host = FakeQueueControllerHost(database)
+        controller = QueueController(host, maxQueues = 5, random = Random(1))
+        if (closed) controller.execute(QueueCommand.RestoreClosed)
+        openStoredQueues()
+        return runBlocking { OpenQueues(controller).songToShowInEmptyPlayer() }?.id
+    }
+
+    private class OpenQueues(private val controller: QueueController) : SessionQueues {
+        override suspend fun loadedQueueState() = controller.queueState
+        override suspend fun queueToResume(forPlayback: Boolean) =
+            controller.queueState.currentQueue?.let { MusicService.QueueToResume(it, open = true) }
+
+        override suspend fun loadOpenQueue(queueId: Long) = null
+        override suspend fun loadCurrentQueue() = null
+        override suspend fun addControllerQueue(title: String, songs: List<MediaMetadata?>, startIndex: Int) = null
     }
 
     private fun assertClosed() {

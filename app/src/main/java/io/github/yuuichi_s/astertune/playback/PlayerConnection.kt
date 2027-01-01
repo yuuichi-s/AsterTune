@@ -30,6 +30,7 @@ import io.github.yuuichi_s.astertune.extensions.getCurrentQueueIndex
 import io.github.yuuichi_s.astertune.extensions.getQueueWindows
 import io.github.yuuichi_s.astertune.extensions.metadata
 import io.github.yuuichi_s.astertune.models.MediaMetadata
+import io.github.yuuichi_s.astertune.models.QueueState
 import io.github.yuuichi_s.astertune.playback.queues.Queue
 import io.github.yuuichi_s.astertune.utils.reportException
 import kotlinx.coroutines.Dispatchers
@@ -139,7 +140,7 @@ class PlayerConnection(
         repeatMode.value = player.repeatMode
 
         scope.launch {
-            val resumeSong = service.queueToResume(forPlayback = false)?.queue?.currentSong()
+            val resumeSong = service.songToShowInEmptyPlayer()
             mediaMetadata.value = player.currentMetadata ?: resumeSong
         }
     }
@@ -274,4 +275,9 @@ class PlayerConnection(
         Log.i(TAG, "Stopping player and uninitializing queue")
         service.closePlayer()
     }
+}
+
+internal suspend fun SessionQueues.songToShowInEmptyPlayer(): MediaMetadata? {
+    val song = queueToResume(forPlayback = false)?.queue?.currentSong()
+    return song.takeIf { loadedQueueState().attachment != QueueState.Attachment.DISMISSED }
 }
