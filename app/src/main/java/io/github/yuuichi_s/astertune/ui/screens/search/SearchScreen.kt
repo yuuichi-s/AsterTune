@@ -305,7 +305,7 @@ fun SearchBarContainer(
                             .size(48.dp)
                             .clip(CircleShape)
                             .clickable {
-                                navController.navigate("settings")
+                                navController.navigate(Screens.SETTINGS_ROUTE)
                             }
                     ) {
                         Icon(
@@ -378,10 +378,10 @@ fun SearchBarContainer(
             scrollBehavior = scrollBehavior,
             windowInsets = iconRowInset,
             localLibEnable = localLibEnable,
-            onHistoryClick = { navController.navigate("history") },
-            onStatsClick = { navController.navigate("stats") },
+            onHistoryClick = { navController.navigate(Screens.HISTORY_ROUTE) },
+            onStatsClick = { navController.navigate(Screens.STATS_ROUTE) },
             onScannerClick = { navController.navigate("settings/local") },
-            onAccountClick = { navController.navigate("settings") },
+            onAccountClick = { navController.navigate(Screens.SETTINGS_ROUTE) },
             onSearchClick = { onSearchActiveChange(true) },
         )
     }

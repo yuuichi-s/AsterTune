@@ -194,6 +194,7 @@ import io.github.yuuichi_s.astertune.ui.theme.AsterTuneTheme
 import io.github.yuuichi_s.astertune.ui.theme.DefaultThemeColor
 import io.github.yuuichi_s.astertune.ui.theme.rememberUseDarkTheme
 import io.github.yuuichi_s.astertune.ui.utils.appBarScrollBehavior
+import io.github.yuuichi_s.astertune.ui.utils.switchTab
 import io.github.yuuichi_s.astertune.utils.AccountImageFetcher
 import io.github.yuuichi_s.astertune.utils.ActivityLauncherHelper
 import io.github.yuuichi_s.astertune.utils.NetworkConnectivityObserver
@@ -584,10 +585,10 @@ class MainActivity : ComponentActivity() {
                                     composable(Screens.Player.route) {
                                         PlayerScreen(navController, bottomPadding = getNavPadding())
                                     }
-                                    composable("history") {
+                                    composable(Screens.HISTORY_ROUTE) {
                                         HistoryScreen(navController)
                                     }
-                                    composable("stats") {
+                                    composable(Screens.STATS_ROUTE) {
                                         StatsScreen(navController)
                                     }
                                     composable("mood_and_genres") {
@@ -769,7 +770,7 @@ class MainActivity : ComponentActivity() {
                                     ) {
                                         SongsEditorScreen(navController)
                                     }
-                                    composable("settings") {
+                                    composable(Screens.SETTINGS_ROUTE) {
                                         SettingsScreen(navController, scrollBehavior)
                                     }
                                     composable("settings/appearance") {
@@ -827,6 +828,23 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
+                            fun onTabClick(screen: Screens) {
+                                if (playerBottomSheetState.isExpanded) {
+                                    playerBottomSheetState.collapseSoft()
+                                }
+
+                                val isCurrentTab = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true
+                                if (isCurrentTab) {
+                                    navController.currentBackStackEntry?.savedStateHandle?.set("scrollToTop", true)
+                                    scrollBehavior.state.heightOffset = 0f
+                                    scrollBehavior.state.contentOffset = 0f
+                                } else {
+                                    navController.switchTab(screen.route)
+                                }
+
+                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
+                            }
+
                             val navbar: @Composable() (() -> Unit) = @Composable {
                                 val navigationBarHeight by animateDpAsState(
                                     targetValue = NavigationBarHeight,
@@ -882,45 +900,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                             },
-                                            onClick = {
-                                                if (playerBottomSheetState.isExpanded) {
-                                                    playerBottomSheetState.collapseSoft()
-                                                }
-
-                                                val isCurrentTab = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true
-                                                val isInCurrentTabStack = !isCurrentTab && runCatching { navController.getBackStackEntry(screen.route) }.isSuccess
-
-                                                if (isCurrentTab) {
-                                                    navController.currentBackStackEntry?.savedStateHandle?.set("scrollToTop", true)
-                                                    scrollBehavior.state.heightOffset = 0f
-                                                    scrollBehavior.state.contentOffset = 0f
-                                                } else if (screen.route == Screens.Home.route && isInCurrentTabStack) {
-                                                    // Keep the Home entry and its lifecycle for the chip BackHandler
-                                                    navController.popBackStack(screen.route, inclusive = false, saveState = true)
-                                                } else if (screen.route == Screens.Home.route) {
-                                                    navController.navigate(screen.route) {
-                                                        popUpTo(navController.graph.startDestinationId) {
-                                                            saveState = true
-                                                        }
-                                                        launchSingleTop = true
-                                                    }
-                                                } else if (isInCurrentTabStack) {
-                                                    navController.navigate(screen.route) {
-                                                        popUpTo(screen.route)
-                                                        launchSingleTop = true
-                                                    }
-                                                } else {
-                                                    navController.navigate(screen.route) {
-                                                        popUpTo(navController.graph.startDestinationId) {
-                                                            saveState = true
-                                                        }
-                                                        launchSingleTop = true
-                                                        restoreState = true
-                                                    }
-                                                }
-
-                                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                            }
+                                            onClick = { onTabClick(screen) }
                                         )
                                     }
                                 }
@@ -986,44 +966,7 @@ class MainActivity : ComponentActivity() {
                                                     )
                                                 }
                                             },
-                                            onClick = {
-                                                if (playerBottomSheetState.isExpanded) {
-                                                    playerBottomSheetState.collapseSoft()
-                                                }
-                                                val isCurrentTab = navBackStackEntry?.destination?.hierarchy?.any { it.route == screen.route } == true
-                                                val isInCurrentTabStack = !isCurrentTab && runCatching { navController.getBackStackEntry(screen.route) }.isSuccess
-
-                                                if (isCurrentTab) {
-                                                    navController.currentBackStackEntry?.savedStateHandle?.set("scrollToTop", true)
-                                                    scrollBehavior.state.heightOffset = 0f
-                                                    scrollBehavior.state.contentOffset = 0f
-                                                } else if (screen.route == Screens.Home.route && isInCurrentTabStack) {
-                                                    // Keep the Home entry and its lifecycle for the chip BackHandler
-                                                    navController.popBackStack(screen.route, inclusive = false, saveState = true)
-                                                } else if (screen.route == Screens.Home.route) {
-                                                    navController.navigate(screen.route) {
-                                                        popUpTo(navController.graph.startDestinationId) {
-                                                            saveState = true
-                                                        }
-                                                        launchSingleTop = true
-                                                    }
-                                                } else if (isInCurrentTabStack) {
-                                                    navController.navigate(screen.route) {
-                                                        popUpTo(screen.route)
-                                                        launchSingleTop = true
-                                                    }
-                                                } else {
-                                                    navController.navigate(screen.route) {
-                                                        popUpTo(navController.graph.startDestinationId) {
-                                                            saveState = true
-                                                        }
-                                                        launchSingleTop = true
-                                                        restoreState = true
-                                                    }
-                                                }
-
-                                                haptic.performHapticFeedback(HapticFeedbackType.ContextClick)
-                                            }
+                                            onClick = { onTabClick(screen) }
                                         )
                                     }
                                 }

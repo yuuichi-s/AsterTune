@@ -46,6 +46,10 @@ sealed class Screens(
     }
 
     companion object {
+        const val SETTINGS_ROUTE = "settings"
+        const val HISTORY_ROUTE = "history"
+        const val STATS_ROUTE = "stats"
+
         /*
         Screens
          */
