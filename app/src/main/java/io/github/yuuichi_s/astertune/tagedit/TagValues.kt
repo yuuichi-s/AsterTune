@@ -52,6 +52,8 @@ object TagValues {
         return ReleaseDate(year, date)
     }
 
+    fun splitGenres(text: String): List<String> = text.split(';').map { it.trim() }.filter { it.isNotEmpty() }
+
     /** A comparison key for local artist, album, and genre names. */
     fun localNameKey(name: String): String = name.lowercase()
 }

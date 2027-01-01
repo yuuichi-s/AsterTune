@@ -28,6 +28,7 @@ import io.github.yuuichi_s.astertune.tagedit.LocalTagFile
 import io.github.yuuichi_s.astertune.tagedit.LocalTagSaveResult
 import io.github.yuuichi_s.astertune.tagedit.SongTagEditor
 import io.github.yuuichi_s.astertune.tagedit.SongTagFields
+import io.github.yuuichi_s.astertune.tagedit.TagValues
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
@@ -68,7 +69,7 @@ class SongEditorViewModel @Inject constructor(
     var genreInput by mutableStateOf("")
 
     private val edited by derivedStateOf {
-        fields.copy(genres = (fields.genres + SongTagEditor.splitGenres(genreInput)).distinct())
+        fields.copy(genres = (fields.genres + TagValues.splitGenres(genreInput)).distinct())
             .takeIf { genreInput.isNotBlank() } ?: fields
     }
     val errors by derivedStateOf { SongTagEditor.errors(initial, edited) }

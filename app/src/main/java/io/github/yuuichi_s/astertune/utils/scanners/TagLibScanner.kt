@@ -97,8 +97,8 @@ class TagLibScanner : MetadataScanner {
                         "ALBUM", "album" -> albumName = it
                         "TITLE", "title" -> rawTitle = it
                         "GENRE", "genre" -> {
-                            it.split(ARTIST_SEPARATORS).forEach { genreVal ->
-                                genresList.add(GenreEntity(GenreEntity.generateGenreId(), genreVal.trim(), isLocal = true))
+                            TagValues.splitGenres(it).forEach { genre ->
+                                genresList.add(GenreEntity(GenreEntity.generateGenreId(), genre, isLocal = true))
                             }
                         }
                         "DATE", "date" -> dateValues.add(it)
@@ -144,7 +144,7 @@ class TagLibScanner : MetadataScanner {
 
             // deduplicate
             artistList = artistList.filterNot { it.name.isBlank() }.distinctBy { it.name.lowercase() } as ArrayList<ArtistEntity>
-            genresList = genresList.filterNot { it.title.isBlank() }.distinctBy { it.title.lowercase() } as ArrayList<GenreEntity>
+            genresList = genresList.distinctBy { it.title.lowercase() } as ArrayList<GenreEntity>
 
             return SongTempData(
                 Song(

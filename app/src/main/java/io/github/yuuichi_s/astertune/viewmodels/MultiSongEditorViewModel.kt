@@ -29,6 +29,7 @@ import io.github.yuuichi_s.astertune.tagedit.MultiSongTagErrors
 import io.github.yuuichi_s.astertune.tagedit.MultiSongTagFields
 import io.github.yuuichi_s.astertune.tagedit.SongFileTags
 import io.github.yuuichi_s.astertune.tagedit.SongTagEditor
+import io.github.yuuichi_s.astertune.tagedit.TagValues
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -92,7 +93,7 @@ abstract class MultiSongEditorViewModel(
     }
 
     val edited by derivedStateOf {
-        val added = SongTagEditor.splitGenres(genreInput)
+        val added = TagValues.splitGenres(genreInput)
         val genres = if (added.isEmpty()) fields.genres else (fields.genres.orEmpty() + added).distinct()
         MultiSongTagFields(
             artist = trimIfChanged(fields.artist, initial.artist),

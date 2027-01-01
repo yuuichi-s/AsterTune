@@ -59,14 +59,12 @@ object SongTagEditor {
         album = properties.tag("ALBUM").lastOrNull().orEmpty(),
         albumArtist = properties.joined("ALBUMARTIST"),
         composer = properties.joined("COMPOSER"),
-        genres = properties.tag("GENRE").flatMap(::splitGenres),
+        genres = properties.tag("GENRE").flatMap(TagValues::splitGenres),
         date = properties.tag("DATE").firstOrNull().orEmpty(),
         trackNumber = shownNumber(properties.tag("TRACKNUMBER")),
         discNumber = shownNumber(properties.tag("DISCNUMBER")),
         comment = properties.tag("COMMENT").joinToString("\n"),
     )
-
-    fun splitGenres(text: String): List<String> = text.split(';').map { it.trim() }.filter { it.isNotEmpty() }
 
     /** Always checks the title and artist, but checks dates and numbers only when edited. */
     fun errors(initial: SongTagFields, edited: SongTagFields) = SongTagErrors(
