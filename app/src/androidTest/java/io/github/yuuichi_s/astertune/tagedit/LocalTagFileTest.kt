@@ -38,7 +38,7 @@ class LocalTagFileTest {
     private lateinit var context: Context
     private lateinit var directory: File
 
-    private val formats = listOf("flac", "mp3", "m4a", "ogg", "opus")
+    private val formats = listOf("flac", "mp3", "m4a", "ogg", "opus", "mka", "wav")
 
     private val edits = mapOf(
         "TITLE" to listOf("Edited Title"),

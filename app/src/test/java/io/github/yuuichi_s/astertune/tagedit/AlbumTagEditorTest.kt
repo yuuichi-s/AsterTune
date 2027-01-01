@@ -192,7 +192,7 @@ class AlbumTagEditorTest {
     fun onlyLocalAlbumsWithSupportedSongsAreEditable() {
         val local = AlbumEntity(id = "a", title = "a", songCount = 1, duration = 0, isLocal = true)
         assertTrue(AlbumTagEditor.isEditable(local, listOf(song("a"), song("b"))))
-        assertFalse(AlbumTagEditor.isEditable(local, listOf(song("a"), song("b", path = "/music/b.wav"))))
+        assertFalse(AlbumTagEditor.isEditable(local, listOf(song("a"), song("b", path = "/music/b.amr"))))
         assertFalse(AlbumTagEditor.isEditable(local, emptyList()))
         assertFalse(AlbumTagEditor.isEditable(local.copy(isLocal = false), listOf(song("a"))))
     }

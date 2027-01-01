@@ -89,7 +89,7 @@ class MultiSongTagEditorTest {
 
         val flac = song("/music/a.flac")
         assertTrue(MultiSongTagEditor.isEditable(listOf(flac, song("/music/b.MP3"))))
-        assertFalse(MultiSongTagEditor.isEditable(listOf(flac, song("/music/b.wav"))))
+        assertFalse(MultiSongTagEditor.isEditable(listOf(flac, song("/music/b.amr"))))
         assertFalse(MultiSongTagEditor.isEditable(listOf(flac, song("/downloads/b.m4a", isLocal = false))))
         assertFalse(MultiSongTagEditor.isEditable(emptyList()))
     }

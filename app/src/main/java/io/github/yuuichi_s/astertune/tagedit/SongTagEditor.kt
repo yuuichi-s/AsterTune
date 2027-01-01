@@ -40,7 +40,7 @@ data class SongTagErrors(
 
 /** Maps file tags to editor fields, validates edits, and prepares tags and artwork for saving. */
 object SongTagEditor {
-    private val EDITABLE_EXTENSIONS = setOf("flac", "mp3", "m4a", "ogg", "opus")
+    private val EDITABLE_EXTENSIONS = setOf("flac", "mp3", "m4a", "ogg", "opus", "mka", "wav", "aac")
     private const val SEPARATOR = "; "
     private const val FRONT_COVER = "Front Cover"
     private val YEAR = Regex("[0-9]{4}")
@@ -123,7 +123,7 @@ object SongTagEditor {
     /**
      * Returns the embedded pictures with [image] as the new cover.
      *
-     * Replaces the first picture in M4A files and all front covers in other
+     * Replaces the first picture in M4A and MKA files and all front covers in other
      * formats. Preserves the remaining pictures.
      */
     fun picturesWithCover(file: File, pictures: List<Picture>, image: EmbeddableImage): List<Picture> {
@@ -131,7 +131,7 @@ object SongTagEditor {
         val others = pictures.filter { it.pictureType != FRONT_COVER }
         return when (extension(file)) {
             "flac" -> others + cover
-            "m4a" -> listOf(cover) + pictures.drop(1)
+            "m4a", "mka" -> listOf(cover) + pictures.drop(1)
             else -> listOf(cover) + others
         }
     }

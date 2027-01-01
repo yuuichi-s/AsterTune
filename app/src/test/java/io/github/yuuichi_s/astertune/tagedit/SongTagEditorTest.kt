@@ -147,9 +147,11 @@ class SongTagEditorTest {
             assertEquals(extension, new, SongTagEditor.shownPicture(file, pictures))
             assertEquals(extension, listOf(new), SongTagEditor.picturesWithCover(file, emptyList(), image))
         }
-        // M4A does not record picture types, so its first picture is replaced.
+        // M4A and MKA do not record picture types, so their first picture is replaced.
         val untyped = listOf(front.copy(pictureType = ""), back.copy(pictureType = ""))
-        assertEquals(listOf(new, untyped[1]), SongTagEditor.picturesWithCover(File("/music/a.m4a"), untyped, image))
+        listOf("m4a", "mka").forEach {
+            assertEquals(it, listOf(new, untyped[1]), SongTagEditor.picturesWithCover(File("/music/a.$it"), untyped, image))
+        }
     }
 
     @Test
@@ -163,8 +165,8 @@ class SongTagEditorTest {
         fun editable(path: String?, isLocal: Boolean = true) =
             SongTagEditor.isEditable(SongEntity(id = "id", title = "Title", isLocal = isLocal, localPath = path))
 
-        listOf("flac", "mp3", "m4a", "ogg", "opus", "FLAC").forEach { assertTrue(it, editable("/music/a.$it")) }
-        assertFalse(editable("/music/a.wav"))
+        listOf("flac", "mp3", "m4a", "ogg", "opus", "mka", "wav", "aac", "FLAC").forEach { assertTrue(it, editable("/music/a.$it")) }
+        assertFalse(editable("/music/a.amr"))
         assertFalse(editable("/downloads/a.m4a", isLocal = false))
         assertFalse(editable(null))
     }

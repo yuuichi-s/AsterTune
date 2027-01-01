@@ -12,10 +12,21 @@ import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.system.Os
+import android.system.OsConstants
 import com.kyant.taglib.Picture
 import com.kyant.taglib.TagLib
 import io.github.yuuichi_s.astertune.utils.scanners.fileFromUri
 import java.io.File
+
+/**
+ * Moves to the start of the file before another TagLib call.
+ *
+ * TagLib reads some formats from the current position, which duplicated descriptors share.
+ */
+internal fun ParcelFileDescriptor.rewind() {
+    Os.lseek(fileDescriptor, 0, OsConstants.SEEK_SET)
+}
 
 /** Reads and writes the tags and embedded pictures of local song files with TagLib. */
 object LocalTagFile {
@@ -47,7 +58,9 @@ object LocalTagFile {
             HashMap(properties.mapValues { it.value.toTypedArray() })
         )
         if (!tagsSaved) return false
-        return pictures == null || TagLib.savePictures(pfd.dup().detachFd(), pictures.toTypedArray())
+        if (pictures == null) return true
+        pfd.rewind()
+        return TagLib.savePictures(pfd.dup().detachFd(), pictures.toTypedArray())
     }
 
     /** Opens [file] using persistent folder write permissions, or returns null on failure. */
