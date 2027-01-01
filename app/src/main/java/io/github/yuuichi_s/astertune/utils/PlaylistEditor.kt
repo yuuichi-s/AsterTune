@@ -230,7 +230,10 @@ class PlaylistEditor @Inject constructor(
         }
     }
 
-    /** Replaces the playlist's songs with those on YouTube. Fails while an addition to the playlist is being sent. */
+    /**
+     * Replaces the playlist's songs with those on YouTube.
+     * Fails while an addition to the playlist is being sent.
+     **/
     suspend fun refresh(playlistId: String, fromLibrarySync: Boolean = false): PlaylistEditResult = perform {
         withContext(Dispatchers.IO) {
             val playlist = playlistEntity(playlistId)

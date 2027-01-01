@@ -114,7 +114,6 @@ object SongTagEditor {
         return result
     }
 
-    /** Returns the embedded picture to display in the song editor. */
     fun shownPicture(file: File, pictures: List<Picture>): Picture? = when (extension(file)) {
         "flac" -> pictures.lastOrNull()
         "ogg", "opus" -> pictures.firstOrNull { it.pictureType == FRONT_COVER } ?: pictures.firstOrNull()
