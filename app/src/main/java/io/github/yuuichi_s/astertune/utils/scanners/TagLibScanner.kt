@@ -12,6 +12,8 @@ package io.github.yuuichi_s.astertune.utils.scanners
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.ParcelFileDescriptor
+import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import io.github.yuuichi_s.astertune.constants.DEBUG_SAVE_OUTPUT
 import io.github.yuuichi_s.astertune.constants.EXTRACTOR_DEBUG
@@ -73,6 +75,8 @@ class TagLibScanner : MetadataScanner {
             val sampleRate = audioProperties.sampleRate
             val bitrate = audioProperties.bitrate * 1000
 
+            // TagLib reads some formats from the current position, which duplicated descriptors share.
+            Os.lseek(fd.fileDescriptor, 0, OsConstants.SEEK_SET)
             val metadata = TagLib.getMetadata(fd = fd.dup().detachFd(), readPictures = false)
                 ?: throw RuntimeException("TagLib failed to read metadata for: ${file.absolutePath}")
 
