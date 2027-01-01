@@ -46,9 +46,6 @@ internal fun createTestDatabase(): MusicDatabase {
 /** A value a query could sort by, written from the spec rather than copied from the queries. */
 internal interface SortKey<T> {
     fun key(row: T): Comparable<*>?
-
-    /** Rows the key is checked on; the others may appear anywhere in the list. */
-    fun appliesTo(row: T): Boolean = true
 }
 
 /**
@@ -75,7 +72,7 @@ internal suspend fun <T, S> sortFailures(
 
             val key = sortKey(sortType)
             val ascending = if (descending) rows.asReversed() else rows
-            val keys = ascending.filter { key.appliesTo(it) }.map { key.key(it) }
+            val keys = ascending.map { key.key(it) }
             if (keys.zipWithNext().any { (a, b) -> compareKeys(a, b) > 0 }) {
                 failures += "$label: ${rows.map(id)} is not ordered by $key $keys"
             }
@@ -136,13 +133,9 @@ internal enum class SongColumn : SortKey<Song> {
         override fun key(row: Song) = asciiLowercase(row.song.title)
     },
 
-    /**
-     * Checked only for songs with one artist: the order in which several artist names are
-     * concatenated is not defined by SQLite.
-     */
+    /** The first artist in saved order. */
     ARTIST {
-        override fun key(row: Song) = asciiLowercase(row.artists.single().name)
-        override fun appliesTo(row: Song) = row.artists.size == 1
+        override fun key(row: Song) = row.artists.firstOrNull()?.name?.let(::asciiLowercase)
     },
     PLAY_COUNT {
         override fun key(row: Song) =
@@ -185,7 +178,7 @@ internal val baseArtists = listOf(
     ArtistEntity(id = "UCsingle08", name = "Quebec"),
     ArtistEntity(id = "LAloc00001", name = "November", isLocal = true),
     ArtistEntity(id = "LAloc00002", name = "Whiskey", isLocal = true),
-    ArtistEntity(id = "LAloc00003", name = "Xenon", isLocal = true),
+    ArtistEntity(id = "LAloc00003", name = "Zulu Echo", isLocal = true),
     ArtistEntity(id = "LAloc00004", name = "Golf", isLocal = true),
     ArtistEntity(id = "LAloc00005", name = "Charlie", isLocal = true),
     ArtistEntity(id = "LAloc00006", name = "Alfred", isLocal = true),
@@ -193,9 +186,9 @@ internal val baseArtists = listOf(
     ArtistEntity(id = "UCdated_02", name = "Lemon"),
     ArtistEntity(id = "UCdated_03", name = "Kiwi"),
     // Id order, name order and position order all differ.
-    ArtistEntity(id = "UCmulti_a", name = "Yankee"),
+    ArtistEntity(id = "UCmulti_a", name = "Bravo"),
     ArtistEntity(id = "UCmulti_b", name = "Zulu"),
-    ArtistEntity(id = "UCmulti_c", name = "Xray"),
+    ArtistEntity(id = "UCmulti_c", name = "Delta"),
 )
 
 /** Shared song fixtures; `ytm-dated-*` intentionally carry release and modified dates. */

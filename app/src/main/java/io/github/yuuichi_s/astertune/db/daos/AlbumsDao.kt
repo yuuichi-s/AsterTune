@@ -453,10 +453,12 @@ interface AlbumsDao : ArtistsDao {
             AlbumSortType.CREATE_DATE -> "album.rowId ASC"
             AlbumSortType.NAME -> "album.title COLLATE NOCASE ASC"
             AlbumSortType.ARTIST -> """(
-                                        SELECT LOWER(GROUP_CONCAT(name, ''))
-                                        FROM artist
-                                        WHERE id IN (SELECT artistId FROM album_artist_map WHERE albumId = album.id)
-                                        ORDER BY name
+                                        SELECT LOWER(artist.name)
+                                        FROM album_artist_map
+                                            JOIN artist ON artist.id = album_artist_map.artistId
+                                        WHERE album_artist_map.albumId = album.id
+                                        ORDER BY album_artist_map.`order`
+                                        LIMIT 1
                                     ) COLLATE NOCASE ASC"""
             AlbumSortType.YEAR -> "album.year ASC"
             AlbumSortType.SONG_COUNT -> "album.songCount ASC"

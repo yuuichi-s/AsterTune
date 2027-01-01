@@ -96,14 +96,9 @@ class AlbumsDaoSortTest {
             override fun key(row: Album) = asciiLowercase(row.album.title)
         },
 
-        /**
-         * Checked only for albums with at most one artist: the order in which several artist names
-         * are concatenated is not defined by SQLite. Local albums have no album_artist_map rows, so
-         * their key is null.
-         */
+        /** The first artist in saved order, or null for local albums in this fixture. */
         ARTIST {
-            override fun key(row: Album) = row.artists.singleOrNull()?.name?.let(::asciiLowercase)
-            override fun appliesTo(row: Album) = row.artists.size <= 1
+            override fun key(row: Album) = row.artists.firstOrNull()?.name?.let(::asciiLowercase)
         },
         YEAR {
             override fun key(row: Album) = row.album.year

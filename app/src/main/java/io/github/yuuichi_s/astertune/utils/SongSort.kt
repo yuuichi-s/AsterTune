@@ -29,13 +29,15 @@ fun sortLocalSongs(
         // numberToAlpha() cannot order the negative values of release dates before 1970.
         FolderSongSortType.RELEASE_DATE -> compareBy(nullsFirst<Long>()) { it.song.getDateLong() }
         FolderSongSortType.NAME -> compareBy { it.song.title.lowercase() }
-        FolderSongSortType.ARTIST -> compareBy { it.artists.joinToString { artist -> artist.name }.lowercase() }
+        FolderSongSortType.ARTIST -> compareBy { it.firstArtistKey() }
         FolderSongSortType.PLAY_COUNT -> compareBy { numberToAlpha((it.playCount?.sumOf { pc -> pc.count })?.toLong() ?: 0L) }
         FolderSongSortType.TRACK_NUMBER -> compareBy { numberToAlpha(it.song.trackNumber?.toLong() ?: Long.MAX_VALUE) }
     }
     val sorted = songs.sortedWith(comparator)
     return if (descending) sorted.reversed() else sorted
 }
+
+private fun Song.firstArtistKey() = artists.firstOrNull()?.name?.lowercase()
 
 internal fun sortLocalAlbumSongs(songs: List<Song>): List<Song> =
     songs.sortedWith(
@@ -61,9 +63,7 @@ fun sortPlaylistSongs(
     when (sortType) {
         PlaylistSongSortType.CUSTOM -> songs
         PlaylistSongSortType.NAME -> songs.sortedBy { it.song.song.title.lowercase() }
-        PlaylistSongSortType.ARTIST -> songs.sortedBy { song ->
-            song.song.artists.joinToString { it.name }.lowercase()
-        }
+        PlaylistSongSortType.ARTIST -> songs.sortedBy { it.song.firstArtistKey() }
         PlaylistSongSortType.ADDED_DATE -> songs.sortedBy { it.song.song.inLibrary }
         PlaylistSongSortType.MODIFIED_DATE -> songs.sortedBy { it.song.song.dateModified }
         PlaylistSongSortType.RELEASE_DATE -> songs.sortedBy { it.song.song.getDateLong() }

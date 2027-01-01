@@ -154,10 +154,9 @@ class SongSortTest {
             override fun key(row: Song) = row.song.title.lowercase()
         },
 
-        /** Checked only for songs with one artist, as in the DAO tests. */
+        /** The first artist in saved order. */
         ARTIST {
-            override fun key(row: Song) = row.artists.single().name.lowercase()
-            override fun appliesTo(row: Song) = row.artists.size == 1
+            override fun key(row: Song) = row.artists.firstOrNull()?.name?.lowercase()
         },
         PLAY_COUNT {
             override fun key(row: Song) = row.playCount.orEmpty().sumOf { it.count.toLong() }
@@ -173,10 +172,9 @@ class SongSortTest {
             override fun key(row: PlaylistSong) = row.song.song.title.lowercase()
         },
 
-        /** Checked only for songs with one artist, as in the DAO tests. */
+        /** The first artist in saved order. */
         ARTIST {
-            override fun key(row: PlaylistSong) = row.song.artists.single().name.lowercase()
-            override fun appliesTo(row: PlaylistSong) = row.song.artists.size == 1
+            override fun key(row: PlaylistSong) = row.song.artists.firstOrNull()?.name?.lowercase()
         },
         IN_LIBRARY {
             override fun key(row: PlaylistSong) = row.song.song.inLibrary

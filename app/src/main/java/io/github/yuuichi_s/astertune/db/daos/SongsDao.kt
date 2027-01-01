@@ -27,6 +27,15 @@ import java.time.ZoneOffset
 private const val RELEASE_DATE_ORDER =
     "COALESCE(date, CASE WHEN year IS NOT NULL THEN strftime('%s', printf('%04d-01-01', year)) * 1000 END)"
 
+private const val FIRST_ARTIST_ORDER = """(
+            SELECT LOWER(artist.name)
+            FROM song_artist_map
+                JOIN artist ON artist.id = song_artist_map.artistId
+            WHERE song_artist_map.songId = song.id
+            ORDER BY song_artist_map.position
+            LIMIT 1
+        ) COLLATE NOCASE"""
+
 @Dao
 interface SongsDao {
 
@@ -137,12 +146,7 @@ interface SongsDao {
     @Query("""
         SELECT * FROM song 
         WHERE inLibrary IS NOT NULL 
-        ORDER BY (
-            SELECT LOWER(GROUP_CONCAT(name, ''))
-            FROM artist
-            WHERE id IN (SELECT artistId FROM song_artist_map WHERE songId = song.id)
-            ORDER BY name
-        ) COLLATE NOCASE
+        ORDER BY $FIRST_ARTIST_ORDER
     """)
     fun songsByArtistAsc(): Flow<List<Song>>
 
@@ -294,12 +298,7 @@ interface SongsDao {
     @Query("""
         SELECT * FROM song 
         WHERE liked 
-        ORDER BY (
-            SELECT LOWER(GROUP_CONCAT(name, ''))
-            FROM artist
-            WHERE id IN (SELECT artistId FROM song_artist_map WHERE songId = song.id)
-            ORDER BY name
-        ) COLLATE NOCASE
+        ORDER BY $FIRST_ARTIST_ORDER
     """)
     fun likedSongsByArtistAsc(): Flow<List<Song>>
 
@@ -384,12 +383,7 @@ interface SongsDao {
     @Query("""
         SELECT * FROM song
         WHERE isLocal = 0 AND dateDownload IS NOT NULL
-        ORDER BY (
-            SELECT LOWER(GROUP_CONCAT(name, ''))
-            FROM artist
-            WHERE id IN (SELECT artistId FROM song_artist_map WHERE songId = song.id)
-            ORDER BY name
-        ) COLLATE NOCASE
+        ORDER BY $FIRST_ARTIST_ORDER
     """)
     fun downloadSongsByArtistAsc(): Flow<List<Song>>
 
