@@ -162,10 +162,10 @@ You can transfer your data using the app's built-in backup feature.
 
 We use **Weblate** to translate AsterTune. For more details or to submit translations, visit our [Weblate page](https://hosted.weblate.org/projects/yuuichi-s-astertune/).
 
-<p align="center">
-  <a href="https://hosted.weblate.org/projects/yuuichi-s-astertune/">
-    <img src="https://hosted.weblate.org/widget/yuuichi-s-astertune/multi-auto.svg" alt="Translation status" />
-  </a>
+<p>
+    <a href="https://hosted.weblate.org/engage/yuuichi-s-astertune/">
+        <img src="https://hosted.weblate.org/widget/yuuichi-s-astertune/strings-xml/matrix-auto.svg" alt="翻訳状況">
+    </a>
 </p>
 
 ---

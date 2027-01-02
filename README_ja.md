@@ -167,10 +167,10 @@ OuterTuneのデータを移行する場合は[OuterTuneからAsterTuneへの移�
 
 AsterTuneの翻訳には**Weblate**を使用しています。詳細や翻訳の投稿については、[Weblateのページ](https://hosted.weblate.org/projects/yuuichi-s-astertune/)をご覧ください。
 
-<p align="center">
-  <a href="https://hosted.weblate.org/projects/yuuichi-s-astertune/">
-    <img src="https://hosted.weblate.org/widget/yuuichi-s-astertune/multi-auto.svg" alt="翻訳の状況" />
-  </a>
+<p>
+    <a href="https://hosted.weblate.org/engage/yuuichi-s-astertune/">
+        <img src="https://hosted.weblate.org/widget/yuuichi-s-astertune/strings-xml/matrix-auto.svg" alt="翻訳状況">
+    </a>
 </p>
 
 ---
