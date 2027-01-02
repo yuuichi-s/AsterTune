@@ -350,8 +350,6 @@
     <string name="tag_edit_failed_songs">Kaydedilemedi:</string>
     <string name="action_close">Kapat</string>
     <string name="tag_edit_album_split_description">Albüm adı bazı şarkılar için değiştirilemiyor. Yeniden denemeden kapatırsanız bu şarkılar eski albüm adını taşır.</string>
-    <string name="tag_edit_rename_failed">Albüün yeniden adlandırılması bitirilemedi</string>
-    <string name="tag_edit_rename_failed_description">Şarkılar kaydedildi ama bazı bilgiler taşınamadı. Yeniden denemeden kapatırsanız bazı bilgiler olduğu gibi kalır.</string>
     <plurals name="tag_edit_confirm_count">
         <item quantity="one">Değişiklikler %d şarkı dosyasına yazılacak. Bu işlem geri alınamaz.</item>
         <item quantity="other">Değişiklikler %d şarkı dosyasına yazılacak. Bu işlem geri alınamaz.</item>
