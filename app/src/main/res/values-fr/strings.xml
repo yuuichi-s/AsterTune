@@ -371,9 +371,9 @@
     <string name="tag_edit_partly_saved">%1$d titres sur %2$d ont été modifiés</string>
     <string name="tag_edit_failed_songs">Impossible d\'enregistrer :</string>
     <string name="action_close">Fermer</string>
-    <string name="tag_edit_album_split_description">Pour certains morceaux, il n\'a pas été possible de modifier le nom de l\'album. Si vous fermez la fenêtre sans réessayer, ces morceaux conservent l\'ancien nom de l\'album et le style de l\'album n\'est pas repris.</string>
-    <string name="tag_edit_rename_failed">Impossible de finir de renommer l\'album</string>
-    <string name="tag_edit_rename_failed_description">Les morceaux ont été enregistrés, mais certaines informations n\'ont pas été conservées. Si vous fermez la fenêtre sans réessayer, certaines informations resteront inchangées.</string>
+    <string name="tag_edit_album_split_description">Certains titres n\'ont pas pu être modifiés. Si vous fermez sans réessayer, ils resteront dans l\'ancien album, et votre « j\'aime » aussi.</string>
+    <string name="tag_edit_album_change_failed">Modification de l\'album incomplète</string>
+    <string name="tag_edit_album_change_failed_description">Titres enregistrés, mais certaines infos n\'ont pas été reprises. Si vous fermez sans réessayer, elles resteront inchangées.</string>
     <plurals name="tag_edit_confirm_count">
         <item quantity="one">Les modifications seront enregistrées dans %d fichier audio. Cette opération est irréversible.</item>
         <item quantity="many">Les modifications seront enregistrées dans %d fichiers musicaux. Cette opération est irréversible.</item>

@@ -15,6 +15,7 @@ import androidx.sqlite.db.SupportSQLiteQuery
 import com.zionhuang.innertube.models.AlbumItem
 import io.github.yuuichi_s.astertune.constants.AlbumFilter
 import io.github.yuuichi_s.astertune.constants.AlbumSortType
+import io.github.yuuichi_s.astertune.db.LocalAlbumSong
 import io.github.yuuichi_s.astertune.db.entities.Album
 import io.github.yuuichi_s.astertune.db.entities.AlbumArtistMap
 import io.github.yuuichi_s.astertune.db.entities.AlbumEntity
@@ -25,7 +26,9 @@ import io.github.yuuichi_s.astertune.db.entities.ArtistEntity
 import io.github.yuuichi_s.astertune.db.entities.Song
 import io.github.yuuichi_s.astertune.db.entities.SongAlbumMap
 import io.github.yuuichi_s.astertune.db.entities.SongEntity
+import io.github.yuuichi_s.astertune.db.splitLocalAlbum
 import io.github.yuuichi_s.astertune.extensions.reversed
+import io.github.yuuichi_s.astertune.tagedit.TagValues
 import io.github.yuuichi_s.astertune.utils.IMAGE_DEBUG_NEWEST_ARTIST_ALBUM_QUERY
 import io.github.yuuichi_s.astertune.utils.sortLocalAlbumSongs
 import kotlinx.coroutines.flow.Flow
@@ -145,6 +148,137 @@ interface AlbumsDao : ArtistsDao {
 
     @Query("DELETE FROM song_album_map WHERE albumId = :albumId")
     fun deleteSongAlbumMap(albumId: String)
+
+    /** Finds the album in [albums] named [title], ignoring case. */
+    fun findLocalAlbum(albums: List<AlbumEntity>, title: String): AlbumEntity? {
+        val key = TagValues.localNameKey(title)
+        return albums.firstOrNull { TagValues.localNameKey(it.title) == key }
+    }
+
+    fun moveLocalAlbumSongs(fromId: String, toId: String) {
+        updateSongAlbumMap(fromId, toId)
+        updateSongAlbumId(fromId, toId)
+        deleteSongAlbumMap(fromId)
+    }
+
+    /** Saves [target] with the songs and the earliest bookmark of [merged], and deletes [merged]. */
+    @Transaction
+    fun mergeLocalAlbums(target: AlbumEntity, merged: List<AlbumEntity>) {
+        merged.forEach {
+            moveLocalAlbumSongs(it.id, target.id)
+            delete(it)
+        }
+        update(target.copy(bookmarkedAt = (merged + target).mapNotNull { it.bookmarkedAt }.minOrNull()))
+    }
+
+    /** Songs of all local albums, including songs outside the library. */
+    @Query("""
+        SELECT song_album_map.songId, song_album_map.albumId, song.localPath, song.discNumber, song.trackNumber,
+            song.inLibrary, GROUP_CONCAT(song_artist_map.artistId) AS artistIds
+        FROM song_album_map
+            INNER JOIN album ON album.id = song_album_map.albumId
+            INNER JOIN song ON song.id = song_album_map.songId
+            LEFT JOIN song_artist_map ON song_artist_map.songId = song.id
+        WHERE album.isLocal = 1
+        GROUP BY song_album_map.songId, song_album_map.albumId
+        ORDER BY song_album_map.songId
+    """)
+    fun localAlbumSongs(): List<LocalAlbumSong>
+
+    @Query("UPDATE OR IGNORE song_album_map SET albumId = :toId WHERE songId = :songId AND albumId = :fromId")
+    fun updateSongAlbumMap(songId: String, fromId: String, toId: String)
+
+    @Query("DELETE FROM song_album_map WHERE songId = :songId AND albumId = :albumId")
+    fun deleteSongAlbumMap(songId: String, albumId: String)
+
+    @Query("UPDATE song SET albumId = :albumId, albumName = :albumName WHERE isLocal = 1 AND id = :songId")
+    fun updateLocalSongAlbum(songId: String, albumId: String, albumName: String)
+
+    /**
+     * Deletes those of [albums] without songs, including bookmarked ones, if another has songs.
+     *
+     * Keeps albums in [origins]. Returns the deleted albums.
+     */
+    fun deleteEmptySameNameAlbums(
+        albums: List<AlbumEntity>,
+        songs: List<LocalAlbumSong>,
+        origins: Map<String, AlbumEntity>,
+    ): List<AlbumEntity> {
+        if (songs.isEmpty()) return emptyList()
+        val usedIds = songs.mapTo(HashSet()) { it.albumId } + origins.values.map { it.id }
+        return albums.filter { it.id !in usedIds }.onEach(::delete)
+    }
+
+    /**
+     * Regroups the [songs] of [albums], which all have the same name, by [splitLocalAlbum].
+     *
+     * If they are one album, the first of [albums] with songs remains.
+     *
+     * @param origins Albums by song ID. The group with the most songs of an album takes its ID, and
+     *     every group with any of its songs takes its bookmark.
+     * @return IDs of the songs that moved to another album
+     */
+    @Transaction
+    fun regroupSameNameAlbums(
+        albums: List<AlbumEntity>,
+        songs: List<LocalAlbumSong>,
+        origins: Map<String, AlbumEntity>,
+    ): List<String> {
+        val groups = splitLocalAlbum(songs)
+        if (groups.size <= 1) {
+            val albumIds = songs.mapTo(HashSet()) { it.albumId }
+            val target = albums.firstOrNull { it.id in albumIds } ?: albums.first()
+            if (albums.size > 1) mergeLocalAlbums(target, albums - target)
+            return songs.filter { it.albumId != target.id }.map { it.songId }
+        }
+
+        val albumsById = albums.associateBy { it.id }
+        val originIds = origins.values.mapTo(HashSet()) { it.id }
+        val targets = HashMap<List<LocalAlbumSong>, AlbumEntity>()
+        val usedIds = HashSet<String>()
+        groups
+            .flatMap { group ->
+                group.mapNotNull { origins[it.songId] }.groupBy { it.id }.values.map { Triple(group, it.first(), it.size) }
+            }
+            .sortedWith(
+                compareByDescending<Triple<List<LocalAlbumSong>, AlbumEntity, Int>> { it.third }
+                    .thenBy { it.second.id }
+                    .thenBy { it.first.first().songId }
+            )
+            .forEach { (group, origin, _) ->
+                if (group in targets || origin.id in usedIds) return@forEach
+                // A rename may have deleted the album or left it under its old name.
+                targets[group] = albumsById[origin.id]
+                    ?: origin.takeIf { insert(it) != -1L }
+                    ?: return@forEach
+                usedIds += origin.id
+            }
+
+        groups.forEach { group ->
+            val current = albumsById.getValue(group.first().albumId)
+            val target = targets[group]
+                ?: (listOf(current) + albums).firstOrNull { it.id !in originIds && it.id !in usedIds }
+                ?: AlbumEntity(
+                    id = AlbumEntity.generateAlbumId(),
+                    title = current.title,
+                    songCount = 0,
+                    duration = 0,
+                    isLocal = true,
+                ).also { insert(it) }
+            usedIds += target.id
+            val sources = group.mapNotNull { origins[it.songId] } + listOfNotNull(target.takeIf { it.id !in originIds })
+            val bookmarkedAt = sources.mapNotNull { it.bookmarkedAt }.minOrNull()
+            if (bookmarkedAt != target.bookmarkedAt) update(target.copy(bookmarkedAt = bookmarkedAt))
+            group.filter { it.albumId != target.id }.forEach {
+                updateSongAlbumMap(it.songId, it.albumId, target.id)
+                deleteSongAlbumMap(it.songId, it.albumId)
+                updateLocalSongAlbum(it.songId, target.id, target.title)
+            }
+            targets[group] = target
+        }
+        albums.filter { it.id !in usedIds && (it.id in originIds || it.bookmarkedAt == null) }.forEach(::delete)
+        return targets.flatMap { (group, target) -> group.filter { it.albumId != target.id }.map { it.songId } }
+    }
 
     /** Refreshes local album metadata using songs in the library. */
     @Transaction
@@ -266,19 +400,6 @@ interface AlbumsDao : ArtistsDao {
 
     @Query("UPDATE album SET thumbnailUrl = :thumbnailUrl WHERE id = :albumId")
     fun updateAlbumThumbnail(albumId: String, thumbnailUrl: String)
-
-    @Query(
-        """
-        DELETE FROM album
-        WHERE NOT EXISTS (
-            SELECT 1
-            FROM song_album_map
-            WHERE song_album_map.albumId = :albumId
-        )
-        AND id = :albumId
-    """
-    )
-    fun safeDeleteAlbum(albumId: String)
 
     /**
      * The album identified by [albumId] and its songs in album order.

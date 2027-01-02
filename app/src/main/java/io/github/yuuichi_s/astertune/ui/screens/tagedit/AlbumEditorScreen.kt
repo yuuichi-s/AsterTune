@@ -60,11 +60,11 @@ fun AlbumEditorScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = stringResource(R.string.tag_edit_rename_failed),
+                        text = stringResource(R.string.tag_edit_album_change_failed),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.titleMedium
                     )
-                    Text(stringResource(R.string.tag_edit_rename_failed_description))
+                    Text(stringResource(R.string.tag_edit_album_change_failed_description))
                 }
             }
         } else {

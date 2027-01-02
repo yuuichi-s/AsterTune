@@ -79,6 +79,7 @@ class LocalAlbumRenameTest {
 
     private fun rename(title: String, songIds: List<String> = listOf("a", "b")) {
         val mergeIntoId = database.localAlbumToMergeInto(database.allLocalAlbums(), "old", title)?.id
+        val albumBySong = database.localAlbumBySong().mapValues { if (it.value.id == "old") it.value.copy(title = title) else it.value }
         songIds.forEach { relink(it, title) }
 
         fun albums() = runBlocking {
@@ -87,7 +88,8 @@ class LocalAlbumRenameTest {
             }
         }
         val before = albums()
-        val returned = database.finishLocalAlbumRename("old", title, mergeIntoId)
+        val returned = database.finishLocalAlbumRename("old", title, mergeIntoId) +
+                database.regroupLocalAlbums(listOf(title), albumBySong)
         val changed = albums().filter { (id, album) -> album != before[id] }.keys
         assertEquals(emptySet<String>(), changed - returned.toSet())
     }

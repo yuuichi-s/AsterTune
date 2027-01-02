@@ -373,7 +373,8 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
                 ?: genre.also { insert(it) }
         }
         val existingAlbum = tags.album?.let { album ->
-            allLocalAlbums().firstOrNull { TagValues.localNameKey(it.title) == TagValues.localNameKey(album.title) }?.let {
+            val currentAlbum = old.albumId?.let(::albumById)?.takeIf { it.isLocal }
+            findLocalAlbum(listOfNotNull(currentAlbum) + allLocalAlbums(), album.title)?.let {
                 val takesCase = keepAlbumId == null && it.title != album.title && editedSongs.haveSameAlbum &&
                         areAllEdited(albumSongIds(it.id))
                 if (!takesCase) return@let it
@@ -419,7 +420,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
     fun localAlbumToMergeInto(albums: List<AlbumEntity>, albumId: String, title: String): AlbumEntity? {
         val key = TagValues.localNameKey(title)
         if (albums.any { it.id == albumId && TagValues.localNameKey(it.title) == key }) return null
-        return albums.firstOrNull { TagValues.localNameKey(it.title) == key }
+        return findLocalAlbum(albums, title)
     }
 
     /**
@@ -429,7 +430,8 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
      * and takes the name [title]. The resulting album keeps the earliest bookmark.
      *
      * Unedited songs remain under the old name in an unbookmarked album unless only the case
-     * changes. When merging, the original album is deleted if no songs remain.
+     * changes. When merging, the original album takes the new name if no songs remain, so that
+     * [regroupLocalAlbums] can reuse or delete it.
      *
      * @param mergeIntoId The ID found by [localAlbumToMergeInto] before saving any edits, or null.
      * @return Song IDs to refresh in the playback queues.
@@ -449,9 +451,99 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
         return if (target != null) emptyList() else uneditedSongs + albumSongIds(albumId)
     }
 
+    /** The local album of each song by song ID. */
+    fun localAlbumBySong(): Map<String, AlbumEntity> {
+        val albums = allLocalAlbums().associateBy { it.id }
+        return localAlbumSongs().associate { it.songId to albums.getValue(it.albumId) }
+    }
+
+    /**
+     * Liked local albums whose songs are all in [songIds], by song ID.
+     *
+     * Excludes albums with a name that no other local album has.
+     */
+    fun likedSameNameAlbumsWithOnly(songIds: Set<String>): Map<String, AlbumEntity> {
+        val nameCounts = allLocalAlbums().groupingBy { TagValues.localNameKey(it.title) }.eachCount()
+        val albumBySong = localAlbumBySong()
+        val otherAlbums = albumBySong.filterKeys { it !in songIds }.values.toSet()
+        return albumBySong.filterValues {
+            it.bookmarkedAt != null && it !in otherAlbums && nameCounts.getValue(TagValues.localNameKey(it.title)) > 1
+        }
+    }
+
+    /** Moves the songs of each album to a new liked album, which [regroupLocalAlbums] merges if needed. */
+    fun moveToLikedAlbums(songIds: List<String>) {
+        if (songIds.isEmpty()) return
+        val albumBySong = localAlbumBySong()
+        songIds.filter { it in albumBySong }.groupBy(albumBySong::getValue).forEach { (current, ids) ->
+            val liked = AlbumEntity(
+                id = AlbumEntity.generateAlbumId(),
+                title = current.title,
+                songCount = 0,
+                duration = 0,
+                isLocal = true,
+                // Songs added later do not take the like to another album.
+                bookmarkedAt = LocalDateTime.now(),
+            )
+            insert(liked)
+            ids.forEach {
+                updateSongAlbumMap(it, current.id, liked.id)
+                updateLocalSongAlbum(it, liked.id, liked.title)
+            }
+        }
+    }
+
+    /** Names of the local albums that [regroupLocalAlbums] would change. */
+    @Transaction
+    fun localAlbumNamesToRegroup(): List<String> {
+        val songsByAlbumId = localAlbumSongs().groupBy { it.albumId }
+        return allLocalAlbums().groupBy { TagValues.localNameKey(it.title) }.filterValues { albums ->
+            val groups = splitLocalAlbum(albums.flatMap { songsByAlbumId[it.id].orEmpty() })
+            groups.size != albums.size || groups.any { group -> group.any { it.albumId != group.first().albumId } }
+        }.values.map { it.first().title }
+    }
+
+    /**
+     * Separates or merges local albums with one of the [names] by [splitLocalAlbum].
+     *
+     * Songs added after an album was bookmarked do not take its bookmark to another album.
+     *
+     * @param before [localAlbumBySong] from before any edits
+     * @return IDs of the songs that moved to another album
+     */
+    @Transaction
+    fun regroupLocalAlbums(
+        names: Collection<String>,
+        before: Map<String, AlbumEntity> = localAlbumBySong(),
+    ): List<String> {
+        val albumsByKey = allLocalAlbums()
+            .sortedWith(compareBy(nullsLast()) { it.bookmarkedAt })
+            .groupBy { TagValues.localNameKey(it.title) }
+        val keyByAlbumId = albumsByKey.flatMap { (key, albums) -> albums.map { it.id to key } }.toMap()
+        val songsByKey = localAlbumSongs().groupBy { keyByAlbumId.getValue(it.albumId) }
+        return names.mapTo(HashSet(), TagValues::localNameKey).flatMap { key ->
+            val albums = albumsByKey[key] ?: return@flatMap emptyList()
+            val albumSongs = songsByKey[key].orEmpty()
+            val origins = albumSongs
+                .filter { song -> before[song.songId]?.let { TagValues.localNameKey(it.title) } == key }
+                .groupBy { before.getValue(it.songId) }
+                .flatMap { (album, songsBefore) ->
+                    val bookmarkedAt = album.bookmarkedAt
+                    val bookmarked = songsBefore.filter {
+                        bookmarkedAt == null || it.inLibrary != null && it.inLibrary <= bookmarkedAt
+                    }
+                    bookmarked.ifEmpty { songsBefore }.map { it.songId to album }
+                }
+                .toMap()
+            val remaining = albums - deleteEmptySameNameAlbums(albums, albumSongs, origins).toSet()
+            regroupSameNameAlbums(remaining, albumSongs, origins)
+        }
+    }
+
     private fun mergeIntoExistingAlbum(renamed: AlbumEntity, target: AlbumEntity, hasUneditedSongs: Boolean) {
         update(target.copy(bookmarkedAt = listOfNotNull(target.bookmarkedAt, renamed.bookmarkedAt).minOrNull()))
-        if (hasUneditedSongs) update(renamed.copy(bookmarkedAt = null, thumbnailUrl = null)) else delete(renamed)
+        val title = if (hasUneditedSongs) renamed.title else target.title
+        update(renamed.copy(title = title, bookmarkedAt = null, thumbnailUrl = null))
     }
 
     private fun renameKeepingAlbumId(renamed: AlbumEntity, title: String, hasUneditedSongs: Boolean) {
@@ -468,18 +560,8 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
         }
         val key = TagValues.localNameKey(title)
         val sameName = allLocalAlbums().filter { it.id != renamed.id && TagValues.localNameKey(it.title) == key }
-        sameName.forEach {
-            moveLocalAlbumSongs(it.id, renamed.id)
-            delete(it)
-        }
-        update(renamed.copy(title = title, bookmarkedAt = (sameName + renamed).mapNotNull { it.bookmarkedAt }.minOrNull()))
+        mergeLocalAlbums(renamed.copy(title = title), sameName)
         updateLocalSongAlbumName(renamed.id, title)
-    }
-
-    private fun moveLocalAlbumSongs(fromId: String, toId: String) {
-        updateSongAlbumMap(fromId, toId)
-        updateSongAlbumId(fromId, toId)
-        deleteSongAlbumMap(fromId)
     }
 
     @Transaction

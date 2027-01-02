@@ -410,9 +410,9 @@
     <string name="tag_edit_partly_saved">Changed %1$d of %2$d songs</string>
     <string name="tag_edit_failed_songs">Couldn’t save:</string>
     <string name="action_close">Close</string>
-    <string name="tag_edit_album_split_description">The album name couldn’t be changed for some songs. If you close without retrying, those songs keep the old album name and the album’s like isn’t carried over.</string>
-    <string name="tag_edit_rename_failed">Couldn’t finish renaming the album</string>
-    <string name="tag_edit_rename_failed_description">The songs were saved, but some information wasn’t carried over. If you close without retrying, some information stays as it was.</string>
+    <string name="tag_edit_album_split_description">Some songs couldn’t be changed. If you close without retrying, they’ll stay in the old album and your like won’t carry over.</string>
+    <string name="tag_edit_album_change_failed">Couldn’t finish updating the album</string>
+    <string name="tag_edit_album_change_failed_description">The songs were saved, but some info wasn’t carried over. If you close without retrying, it’ll stay as it was.</string>
     <plurals name="tag_edit_confirm_count">
         <item quantity="one">Changes will be written to %d song file. This can’t be undone.</item>
         <item quantity="other">Changes will be written to %d song files. This can’t be undone.</item>

@@ -12,6 +12,7 @@ import android.os.ParcelFileDescriptor
 import android.util.Log
 import com.kyant.taglib.Picture
 import io.github.yuuichi_s.astertune.db.MusicDatabase
+import io.github.yuuichi_s.astertune.db.entities.AlbumEntity
 import io.github.yuuichi_s.astertune.models.MediaMetadata
 import io.github.yuuichi_s.astertune.models.toMediaMetadata
 import io.github.yuuichi_s.astertune.utils.LocalArtworkRevisions
@@ -77,6 +78,9 @@ class LocalAlbumRename(val albumId: String, val title: String) {
 
     /** The album's artwork before the first save. */
     internal var thumbnailUrl: String? = null
+
+    /** The renamed album before the first save, by the ID of each of its songs. */
+    internal var albumBySong: Map<String, AlbumEntity> = emptyMap()
 }
 
 sealed interface LocalTagSaveResult {
@@ -134,8 +138,8 @@ class LocalTagSaver(
         return LocalSongWriteLock.save.withLock {
             if (!LocalSongWriteLock.scanOrSave.tryLock()) return@withLock LocalTagSaveResult.ScannerBusy
             try {
-                val albums = try {
-                    withContext(Dispatchers.IO) { database.allLocalAlbums() }
+                val (albums, albumBySong) = try {
+                    withContext(Dispatchers.IO) { database.allLocalAlbums() to database.localAlbumBySong() }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -149,6 +153,8 @@ class LocalTagSaver(
                 if (rename != null && !rename.isStarted) {
                     rename.mergeIntoId = database.localAlbumToMergeInto(albums, rename.albumId, rename.title)?.id
                     rename.thumbnailUrl = artworkBefore[rename.albumId]
+                    rename.albumBySong = albumBySong.filterValues { it.id == rename.albumId }
+                        .mapValues { it.value.copy(title = rename.title) }
                     rename.isStarted = true
                 }
                 val wasArtworkSelected = artworkStatus.isSelected()
@@ -164,15 +170,14 @@ class LocalTagSaver(
                         }
                         onProgress(index + 1, edits.size)
                     }
-                    val renameFailed = rename != null && withContext(NonCancellable) {
-                        when {
-                            failed.isNotEmpty() -> {
-                                deleteIfEmpty(rename.albumId)
-                                false
-                            }
-
-                            finishRename(rename) -> false
-                            else -> !deleteIfEmpty(rename.albumId)
+                    val renameFailed = withContext(NonCancellable) {
+                        if (rename == null || failed.isNotEmpty()) {
+                            finishAlbums(editedSongs.ids, albumBySong, null, changedAlbumIds)
+                            if (rename != null) deleteIfEmpty(rename.albumId)
+                            false
+                        } else {
+                            !finishAlbums(editedSongs.ids, albumBySong, rename, changedAlbumIds) &&
+                                    !deleteIfEmpty(rename.albumId)
                         }
                     }
                     LocalTagSaveResult.Finished(failed, renameFailed)
@@ -188,11 +193,31 @@ class LocalTagSaver(
         }
     }
 
-    private suspend fun finishRename(rename: LocalAlbumRename): Boolean {
+    /**
+     * Completes [rename] and regroups the albums of the edited songs.
+     *
+     * Adds the albums that received songs to [changedAlbumIds]. Returns false on failure.
+     */
+    private suspend fun finishAlbums(
+        editedSongIds: Set<String>,
+        albumBySong: Map<String, AlbumEntity>,
+        rename: LocalAlbumRename?,
+        changedAlbumIds: MutableSet<String>,
+    ): Boolean {
         val changedSongIds = try {
-            database.awaitTransaction { finishLocalAlbumRename(rename.albumId, rename.title, rename.mergeIntoId) }
+            database.awaitTransaction {
+                val renamed = rename?.let { finishLocalAlbumRename(it.albumId, it.title, it.mergeIntoId) }.orEmpty()
+                val renamedFrom = rename?.albumBySong.orEmpty()
+                val before = albumBySong + renamedFrom
+                val songIds = editedSongIds + renamedFrom.keys
+                val names = listOf(before, localAlbumBySong()).flatMap { albums -> songIds.mapNotNull { albums[it]?.title } }
+                val moved = regroupLocalAlbums(names, before)
+                if (moved.isNotEmpty()) refreshLocalAlbums()
+                moved.mapNotNullTo(changedAlbumIds) { localSongEntity(it)?.albumId }
+                (renamed + moved).distinct()
+            }
         } catch (e: Exception) {
-            Log.w(TAG, "Could not rename album ${rename.albumId}", e)
+            Log.w(TAG, "Could not update albums", e)
             return false
         }
         changedSongIds.forEach { updateQueues(it) }

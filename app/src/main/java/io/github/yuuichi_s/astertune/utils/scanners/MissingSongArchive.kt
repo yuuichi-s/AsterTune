@@ -72,6 +72,7 @@ object MissingSongArchive {
         val playCounts: List<PlayCount>,
         val events: List<PlayEvent>,
         val playlists: List<PlaylistEntry>,
+        val albumLiked: Boolean = false,
     ) {
         /**
          * Builds a [Song] carrying only the fields used by [LocalMediaScanner.compareSong].
@@ -194,6 +195,7 @@ object MissingSongArchive {
         .put("playCounts", JSONArray(entry.playCounts.map { playCountToJson(it) }))
         .put("events", JSONArray(entry.events.map { playEventToJson(it) }))
         .put("playlists", JSONArray(entry.playlists.map { playlistEntryToJson(it) }))
+        .put("albumLiked", entry.albumLiked)
 
     private fun entryFromJson(json: JSONObject): Entry {
         val artists = json.optJSONArray("artists") ?: JSONArray()
@@ -209,6 +211,7 @@ object MissingSongArchive {
             playCounts = json.objectList("playCounts").map { playCountFromJson(it) },
             events = json.objectList("events").map { playEventFromJson(it) },
             playlists = json.objectList("playlists").map { playlistEntryFromJson(it) },
+            albumLiked = json.optBoolean("albumLiked"),
         )
     }
 

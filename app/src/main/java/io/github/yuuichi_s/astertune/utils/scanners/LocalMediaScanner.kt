@@ -177,9 +177,9 @@ class LocalMediaScanner(context: Context) {
      * paths or library availability.
      *
      * @param newSongs scanned local songs to synchronize
-     * @param foundPaths paths of every local song found by the current scan.
-     *     Required unless [noDisable] is true.
-     * @param matchStrength how closely a scanned song must match an existing song
+     * @param foundPaths paths of every local song found by the current scan
+     * @param matchStrength how closely songs must match if their files are in the same folder or the
+     *     file of the existing song was not found
      * @param strictFileNames whether file names participate in matching
      * @param strictFilePaths whether file paths must match
      * @param refreshExisting whether to refresh scanned metadata, format, and artist, album,
@@ -190,7 +190,7 @@ class LocalMediaScanner(context: Context) {
     suspend fun syncDB(
         database: MusicDatabase,
         newSongs: java.util.ArrayList<SongTempData>,
-        foundPaths: Set<String>?,
+        foundPaths: Set<String>,
         matchStrength: ScannerMatchCriteria,
         strictFileNames: Boolean,
         strictFilePaths: Boolean,
@@ -206,18 +206,11 @@ class LocalMediaScanner(context: Context) {
         artworkStatus.setSelected(false)
         scannerProgressCurrent.value = 0
         scannerProgressProbe.value = 0
-        // deduplicate
-        val finalSongs = ArrayList<SongTempData>()
-        if (strictFilePaths) {
-            finalSongs.addAll(newSongs)
+        val dbSongs = database.allLocalDbSongs()
+        val finalSongs = if (strictFilePaths) {
+            newSongs
         } else {
-            val kept = SongMatchIndex<SongTempData> { it.song }
-            newSongs.forEach { song ->
-                if (kept.candidates(song.song).none { s -> compareSong(song.song, s.song, matchStrength, strictFileNames) }) {
-                    finalSongs.add(song)
-                    kept.add(song)
-                }
-            }
+            withoutCopiesInSameFolder(newSongs, dbSongs, foundPaths, matchStrength, strictFileNames)
         }
         Log.d(TAG, "Entries to process: ${newSongs.size}. After dedup: ${finalSongs.size}")
         scannerProgressTotal.value = finalSongs.size
@@ -229,7 +222,8 @@ class LocalMediaScanner(context: Context) {
             140
         }
 
-        val allLocalSongs = SongMatchIndex<Song> { it }.apply { database.allLocalDbSongs().forEach(::add) }
+        val allLocalSongs = SongMatchIndex().apply { dbSongs.forEach(::add) }
+        val matchedSongIds = HashSet<String>()
         val scannedPaths = finalSongs.mapNotNullTo(HashSet()) { it.song.song.localPath }
         val now = System.currentTimeMillis()
         val restoreCandidates = MissingSongArchive.load(context).filterNot { it.isExpired(now) }.toMutableList()
@@ -255,13 +249,14 @@ class LocalMediaScanner(context: Context) {
 
             // check if this song is known to the library
             // Match by path first so tag edits do not create a new library entry.
-            // A song whose path is also in this scan belongs to the file at that path.
+            // A song whose file still exists belongs to that file.
             val candidates = allLocalSongs.candidates(song.song)
             val songMatch = candidates.firstOrNull { isSamePath(it, song.song) }
-                ?: candidates.firstOrNull {
-                    it.song.localPath !in scannedPaths &&
+                ?: candidates.filter {
+                    it.song.localPath !in foundPaths && it.id !in matchedSongIds &&
                             compareSong(it, song.song, matchStrength, strictFileNames, strictFilePaths)
-                }
+                }.closestTo(song.song) { it }
+            songMatch?.let { matchedSongIds += it.id }
 
             if (SCANNER_DEBUG && songMatch != null) {
                 Log.v(TAG, "FIRST Found songs ${songMatch.song.title}")
@@ -322,7 +317,8 @@ class LocalMediaScanner(context: Context) {
                     }
 
                     song.song.album?.let {
-                        val dbAlbum = localAlbumsByNameFuzzy(it.title).firstOrNull { item -> isSameName(item.title, it.title) }
+                        val currentAlbum = oldSong.albumId?.let(::albumById)?.takeIf { album -> album.isLocal }
+                        val dbAlbum = findLocalAlbum(listOfNotNull(currentAlbum) + localAlbumsByNameFuzzy(it.title), it.title)
                         albumToDo = Pair(dbAlbum, it)
                     }
 
@@ -385,9 +381,10 @@ class LocalMediaScanner(context: Context) {
                     Log.v(TAG, "NOT found in database, adding song: ${song.song.title}")
 
                 val archived = restoreCandidates.firstOrNull { isSamePath(it.toMatchSong(), song.song) }
-                    ?: restoreCandidates.firstOrNull {
-                        compareSong(it.toMatchSong(), song.song, matchStrength, strictFileNames, strictFilePaths)
-                    }
+                    ?: restoreCandidates.filter {
+                        it.localPath !in scannedPaths &&
+                                compareSong(it.toMatchSong(), song.song, matchStrength, strictFileNames, strictFilePaths)
+                    }.closestTo(song.song) { it.toMatchSong() }
                 if (archived != null) {
                     restoreCandidates.remove(archived)
                     songsToRestore.add(song to archived)
@@ -409,8 +406,8 @@ class LocalMediaScanner(context: Context) {
 
         scannerProgressCurrent.value = scannerProgressTotal.value
         if (!noDisable) {
+            removeMissingSongs(foundPaths, database, matchStrength, strictFileNames, strictFilePaths)
             reportUnmergedGroups(finalize(database))
-            removeMissingSongs(requireNotNull(foundPaths), database, matchStrength, strictFileNames, strictFilePaths)
             database.selectLocalAlbumArtworks(database.allLocalAlbums().map { it.id })
             database.awaitTransaction { refreshLocalAlbums() }
             artworkStatus.setSelected(true)
@@ -431,7 +428,8 @@ class LocalMediaScanner(context: Context) {
      * After scanning, this function:
      *
      * - inserts new songs and restores matching archived user data
-     * - removes duplicate song records and merges duplicate local artists, albums, and genres
+     * - removes duplicate song records and merges duplicate local artists and genres
+     * - separates or merges local albums with the same name
      * - recalculates local album song counts, durations, artists, and artwork
      *
      * Cleanup still runs when no new valid song is found. No remote artist lookup is performed.
@@ -458,12 +456,12 @@ class LocalMediaScanner(context: Context) {
         LocalSongWriteLock.scanOrSave.withLock {
             Log.d(TAG, "Scanning for files...")
             // get list of all songs in db, then get songs unknown to the database
-            // TODO: duplicate songs with different paths will cycle through paths, causing it to be synced instead of ignored...
             val allSongs = database.allLocalSongs().fastMapNotNull { it.song.localPath }.toSet()
             val converted = newSongs.map { uri ->
                 fileFromUri(context, uri)?.absolutePath
                     ?: throw IOException("Could not resolve local file path: $uri")
             }
+            val foundPaths = converted.toSet()
             val delta = converted.minus(allSongs)
             Log.d(TAG, "Songs found: ${delta.size}")
             val mod = if (newSongs.size < 20) {
@@ -508,7 +506,7 @@ class LocalMediaScanner(context: Context) {
             val wasArtworkSelected = artworkStatus.isSelected()
             if (finalSongs.isNotEmpty()) {
                 scannerState.value = 0
-                syncDB(database, finalSongs, null, matchCriteria, strictFileNames, strictFilePaths, noDisable = true)
+                syncDB(database, finalSongs, foundPaths, matchCriteria, strictFileNames, strictFilePaths, noDisable = true)
                 scannerState.value = 2
             } else {
                 Log.i(TAG, "Not syncing, no valid songs found!")
@@ -517,7 +515,7 @@ class LocalMediaScanner(context: Context) {
             scannerProgressCurrent.value = scannerProgressProbe.value
             // syncDB skips this step, so missing songs are removed here
             scannerState.value = 3
-            removeMissingSongs(converted.toSet(), database, matchCriteria, strictFileNames, strictFilePaths)
+            removeMissingSongs(foundPaths, database, matchCriteria, strictFileNames, strictFilePaths)
             reportUnmergedGroups(finalize(database))
             val scannedPaths = delta.toSet()
             val albumIds = if (!wasArtworkSelected) {
@@ -673,7 +671,8 @@ class LocalMediaScanner(context: Context) {
      *
      * Archives a song's user data in [MissingSongArchive] if it has at least
      * [ARCHIVE_MIN_PLAY_COUNT] plays, is liked, or belongs to a playlist.
-     * Existing matching archive entries are replaced.
+     * Also archives the like of an album left without songs if another album has the same name.
+     * Existing matching archive entries with the same path are replaced.
      *
      * Reads user data and deletes songs in one database transaction. The archive is saved first.
      * A failed archive write prevents deletion. The archive file is not rolled back with the
@@ -713,6 +712,8 @@ class LocalMediaScanner(context: Context) {
                 val retained = stored.filterNot { it.isExpired(now) }.toMutableList()
                 var archiveChanged = retained.size != stored.size
 
+                val likedAlbums = if (missingSongs.isEmpty()) emptyMap() else
+                    likedSameNameAlbumsWithOnly(missingSongs.mapTo(HashSet()) { it.id })
                 // Capture original playlist positions before deletions shift them.
                 val playlistMaps = missingSongs.associate { it.song.id to songMapsToPlaylist(it.song.id) }
                 for (song in missingSongs) {
@@ -721,7 +722,8 @@ class LocalMediaScanner(context: Context) {
                     val maps = playlistMaps.getValue(id)
                     val keep = playCounts.sumOf { it.count } >= ARCHIVE_MIN_PLAY_COUNT ||
                             song.song.liked || maps.isNotEmpty()
-                    if (!keep) {
+                    val albumLiked = id in likedAlbums
+                    if (!keep && !albumLiked) {
                         continue
                     }
 
@@ -741,9 +743,11 @@ class LocalMediaScanner(context: Context) {
                         playlists = maps.map {
                             MissingSongArchive.PlaylistEntry(it.playlistId, it.position, it.setVideoId)
                         },
-                    )
+                        albumLiked = albumLiked,
+                    ).let { if (keep) it else it.copy(lyrics = null, playCounts = emptyList(), events = emptyList()) }
                     retained.removeAll {
-                        compareSong(it.toMatchSong(), song, matchStrength, strictFileNames, strictFilePaths)
+                        it.localPath == song.song.localPath &&
+                                compareSong(it.toMatchSong(), song, matchStrength, strictFileNames, strictFilePaths)
                     }
                     retained.add(entry)
                     archiveChanged = true
@@ -769,6 +773,7 @@ class LocalMediaScanner(context: Context) {
                     deleteFormatById(id)
                     delete(song.song)
                 }
+                likedAlbums.values.toSet().forEach(::delete)
                 if (missingSongs.isNotEmpty()) {
                     deleteUnbookmarkedLocalArtistsWithoutSongs()
                     deleteUnbookmarkedLocalAlbumsWithoutSongs()
@@ -827,6 +832,11 @@ class LocalMediaScanner(context: Context) {
                         insert(Event(songId = songId, timestamp = it.timestamp, playTime = it.playTime))
                     }
                 }
+                moveToLikedAlbums(
+                    restored.filter { (song, entry) ->
+                        entry.albumLiked && isSameName(entry.album.orEmpty(), song.song.album?.title.orEmpty())
+                    }.map { (song, _) -> song.song.id }
+                )
                 restored.flatMap { (song, entry) -> entry.playlists.map { song.song.id to it } }
                     .groupBy { it.second.playlistId }
                     .forEach { (playlistId, items) ->
@@ -859,8 +869,8 @@ class LocalMediaScanner(context: Context) {
     }
 
     /**
-     * Remove duplicate songs from the library and merge local artists, albums and genres that
-     * share a name.
+     * Remove duplicate songs from the library, merge local artists and genres that share a name,
+     * and separate or merge local albums that share a name.
      *
      * @return the number of duplicate groups that could not be merged
      */
@@ -914,30 +924,6 @@ class LocalMediaScanner(context: Context) {
         }
 
         failedGroups += mergeDuplicates(
-            kind = "albums",
-            rows = database.allLocalAlbums(),
-            id = { it.id },
-            name = { it.title },
-            bookmarkedAt = { it.bookmarkedAt }
-        ) { survivor, duplicates ->
-            database.awaitTransaction {
-                val target = albumById(survivor.id) ?: return@awaitTransaction false
-                val merged = duplicates.mapNotNull { albumById(it.id) }
-                merged.forEach { old ->
-                    updateSongAlbumMap(old.id, target.id)
-                    updateSongAlbumId(old.id, target.id)
-                    deleteSongAlbumMap(old.id)
-                    safeDeleteAlbum(old.id)
-                }
-                val bookmarkedAt = (merged + target).mapNotNull { it.bookmarkedAt }.minOrNull()
-                if (bookmarkedAt != target.bookmarkedAt) {
-                    update(target.copy(bookmarkedAt = bookmarkedAt))
-                }
-                true
-            }
-        }
-
-        failedGroups += mergeDuplicates(
             kind = "genres",
             rows = database.allLocalGenres(),
             id = { it.id },
@@ -961,6 +947,17 @@ class LocalMediaScanner(context: Context) {
         }
 
         database.awaitTransaction { fixLocalSongAlbumIdMismatches() }
+        database.localAlbumNamesToRegroup().forEach { name ->
+            try {
+                database.awaitTransaction { regroupLocalAlbums(listOf(name)) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failedGroups++
+                Log.e(TAG, "Could not regroup albums named $name", e)
+                reportException(e)
+            }
+        }
 
         Log.i(TAG, "Finished finalize (duplicate removal) job")
         return failedGroups
@@ -1487,13 +1484,13 @@ class LocalMediaScanner(context: Context) {
  * match only for songs sharing one of these, so candidates can be found without comparing
  * against every song.
  */
-private class SongMatchIndex<T>(private val songOf: (T) -> Song) {
-    private val items = ArrayList<T>()
+private class SongMatchIndex {
+    private val items = ArrayList<Song>()
     private val byTitle = HashMap<String, MutableList<Int>>()
     private val byPath = HashMap<String, MutableList<Int>>()
 
-    fun add(item: T) {
-        val song = songOf(item).song
+    fun add(item: Song) {
+        val song = item.song
         val index = items.size
         items.add(item)
         byTitle.getOrPut(song.title) { ArrayList() }.add(index)
@@ -1501,11 +1498,59 @@ private class SongMatchIndex<T>(private val songOf: (T) -> Song) {
     }
 
     /** Items sharing [target]'s title or nonblank local path, in the order they were added. */
-    fun candidates(target: Song): List<T> {
+    fun candidates(target: Song): List<Song> {
         val byTitleHits = byTitle[target.song.title].orEmpty()
         val byPathHits = target.song.localPath?.takeIf { it.isNotBlank() }?.let { byPath[it] }.orEmpty()
         return (byTitleHits + byPathHits).distinct().sorted().map { items[it] }
     }
+}
+
+/**
+ * Removes unregistered songs that match another found song in the same folder, except those that
+ * can take the place of a registered song whose file was not found.
+ */
+private fun withoutCopiesInSameFolder(
+    newSongs: List<SongTempData>,
+    dbSongs: List<Song>,
+    foundPaths: Set<String>,
+    matchStrength: ScannerMatchCriteria,
+    strictFileNames: Boolean,
+): List<SongTempData> {
+    fun folder(song: Song) = song.song.localPath?.substringBeforeLast('/')
+    val dbPaths = dbSongs.mapNotNullTo(HashSet()) { it.song.localPath }
+    val (registered, unregistered) = newSongs.partition { it.song.song.localPath in dbPaths }
+    val scannedPaths = registered.mapNotNullTo(HashSet()) { it.song.song.localPath }
+    val kept = SongMatchIndex()
+    dbSongs.filter { it.song.localPath in foundPaths && it.song.localPath !in scannedPaths }.forEach(kept::add)
+    registered.forEach { kept.add(it.song) }
+    val (separate, copies) = unregistered.partition { new ->
+        kept.candidates(new.song).none {
+            folder(it) == folder(new.song) && LocalMediaScanner.compareSong(it, new.song, matchStrength, strictFileNames)
+        }.also { isNew -> if (isNew) kept.add(new.song) }
+    }
+
+    fun fileName(song: Song) = song.song.localPath?.substringAfterLast('/')
+    val missingSongs = dbSongs.filter { it.song.localPath !in foundPaths }
+    val missing = SongMatchIndex().apply { missingSongs.forEach(::add) }
+    val missingNames = missingSongs.mapNotNullTo(HashSet(), ::fileName)
+    val movedSongIds = HashSet<String>()
+    fun isMoved(new: SongTempData): Boolean = missing.candidates(new.song)
+        .filter { it.id !in movedSongIds && LocalMediaScanner.compareSong(it, new.song, matchStrength, strictFileNames) }
+        .closestTo(new.song) { it }
+        ?.let { movedSongIds.add(it.id) } == true
+    separate.forEach(::isMoved)
+    return registered + separate + copies.sortedByDescending { fileName(it.song) in missingNames }.filter(::isMoved)
+}
+
+/** Chooses the item with [target]'s album, then the one whose path ends most like [target]'s. */
+private fun <T> List<T>.closestTo(target: Song, songOf: (T) -> Song): T? {
+    fun pathParts(song: Song) = song.song.localPath.orEmpty().split('/').asReversed()
+    return maxWithOrNull(
+        compareBy(
+            { LocalMediaScanner.compareAlbum(songOf(it).album, target.album) },
+            { pathParts(songOf(it)).zip(pathParts(target)).takeWhile { (a, b) -> a == b }.size },
+        )
+    )
 }
 
 private fun isSamePath(a: Song, b: Song): Boolean =
