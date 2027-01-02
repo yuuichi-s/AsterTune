@@ -566,7 +566,7 @@ fun YouTubeGridItem(
                 coroutineScope?.launch(Dispatchers.IO) {
                     var songs = database
                         .albumWithSongs(item.id)
-                        .first()?.songs?.map { it.toMediaMetadata() }
+                        .first()?.takeIf { it.album.isFetched }?.songs?.map { it.toMediaMetadata() }
                     if (songs == null) {
                         YouTube.album(item.id).onSuccess { albumPage ->
                             database.transaction {

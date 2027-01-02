@@ -35,11 +35,17 @@ data class AlbumEntity(
 
     fun toggleLike() = localToggleLike().also {
         CoroutineScope(syncCoroutine).launch {
-            if (playlistId != null)
-                YouTube.likePlaylist(playlistId, bookmarkedAt == null)
+            val likedId = playlistId
+                ?: if (isLocal) null else YouTube.album(id, withSongs = false).getOrNull()?.album?.playlistId
+            if (likedId != null)
+                YouTube.likePlaylist(likedId, bookmarkedAt == null)
             this.cancel()
         }
     }
+
+    /** Whether YouTube album information is saved, which an album saved only from its songs lacks. */
+    val isFetched: Boolean
+        get() = playlistId != null
 
     companion object {
         fun generateAlbumId() = "LB" + RandomStringUtils.secure().next(8, true, false)

@@ -62,7 +62,8 @@ fun YouTubeAlbumMenu(
     val database = LocalDatabase.current
     val downloadUtil = LocalDownloadUtil.current
     val playerConnection = LocalPlayerConnection.current ?: return
-    val album by database.albumWithSongs(albumItem.id).collectAsState(initial = null)
+    val savedAlbum by database.albumWithSongs(albumItem.id).collectAsState(initial = null)
+    val album = savedAlbum?.takeIf { it.album.isFetched }
     val coroutineScope = rememberCoroutineScope()
 
     var showChooseQueueDialog by rememberSaveable {
@@ -78,7 +79,7 @@ fun YouTubeAlbumMenu(
 
     suspend fun loadAlbumSongs(): Result<List<MediaMetadata>> =
         runCatching {
-            if (database.album(albumItem.id).first() != null) {
+            if (database.album(albumItem.id).first()?.album?.isFetched == true) {
                 database.albumSongs(albumItem.id).first().map { it.toMediaMetadata() }
             } else {
                 val albumPage = YouTube.album(albumItem.id).getOrThrow()

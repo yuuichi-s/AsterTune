@@ -40,17 +40,21 @@ class AlbumViewModel @Inject constructor(
             val album = database.album(albumId).first()
             if (album?.album?.isLocal ?: AlbumEntity.isLocalId(albumId)) return@launch
             YouTube.album(albumId).onSuccess {
-                if (album == null || album.album.songCount != it.songs.size) {
-                    database.transaction {
-                        if (album == null) insert(it)
-                        else update(album.album, it)
+                database.transaction {
+                    val savedAlbum = albumById(albumId)
+                    if (savedAlbum == null) {
+                        insert(it)
+                    } else if (!savedAlbum.isFetched || savedAlbum.songCount != it.songs.size ||
+                        songsOfOtherAlbums(it).isNotEmpty()
+                    ) {
+                        update(savedAlbum, it)
                     }
                 }
                 otherVersions.value = it.otherVersions
             }.onFailure {
                 isLoading.value = false
                 reportException(it)
-                if (it.message?.contains("NOT_FOUND") == true) {
+                if (it.message?.contains("NOT_FOUND") == true && album?.album?.isFetched != false) {
                     // This album no longer exists in YouTube Music
                     database.query {
                         album?.album?.let(::delete)

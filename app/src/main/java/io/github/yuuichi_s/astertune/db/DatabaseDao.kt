@@ -228,8 +228,10 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
      * Use [insert] or [insertLocalSong] for normal insertion.
      */
     fun insertSongWithRelations(mediaMetadata: MediaMetadata, block: (SongEntity) -> SongEntity) {
-        val album = mediaMetadata.album?.let { albumsByName(it.title, it.isLocal) }
-        val albumId = mediaMetadata.album?.let { album?.id ?: GenreEntity.generateGenreId() }
+        val album = mediaMetadata.album?.let { if (it.isLocal) localAlbumByName(it.title) else albumById(it.id) }
+        val albumId = mediaMetadata.album?.let {
+            if (it.isLocal) album?.id ?: GenreEntity.generateGenreId() else it.id
+        }
 
         val songEntity = mediaMetadata.toSongEntity().let(block).let {
             // Use the resolved database album ID for local songs.
@@ -277,34 +279,55 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
             )
         }
 
-        mediaMetadata.album?.let {
+        mediaMetadata.album?.let { addSongToAlbum(songEntity, album, albumId!!, it.title, it.isLocal) }
+    }
+
+    /** Adds [song] to [album], or to a new album with [albumId] and [title] if [album] is null. */
+    private fun addSongToAlbum(
+        song: SongEntity,
+        album: AlbumEntity?,
+        albumId: String,
+        title: String,
+        isLocal: Boolean,
+    ) {
+        // The totals from the YouTube album page already include the song.
+        if (album == null || album.isLocal || !album.isFetched) {
             upsert(
                 if (album != null) {
                     // Preserve the other album fields, including bookmarks and the year.
                     album.copy(
                         songCount = album.songCount.coerceAtLeast(1),
-                        duration = album.duration + mediaMetadata.duration,
-                        thumbnailUrl = album.thumbnailUrl ?: mediaMetadata.thumbnailUrl
+                        duration = album.duration + song.duration,
+                        thumbnailUrl = album.thumbnailUrl ?: song.thumbnailUrl
                     )
                 } else {
                     AlbumEntity(
-                        id = albumId!!,
-                        title = it.title,
-                        thumbnailUrl = mediaMetadata.thumbnailUrl,
+                        id = albumId,
+                        title = title,
+                        thumbnailUrl = song.thumbnailUrl,
                         songCount = 1,
-                        duration = mediaMetadata.duration,
-                        isLocal = it.isLocal
+                        duration = song.duration,
+                        isLocal = isLocal
                     )
                 }
             )
-            insert(
-                SongAlbumMap(
-                    songId = mediaMetadata.id,
-                    albumId = albumId!!,
-                    index = album?.songCount ?: 0
-                )
-            )
         }
+        insert(SongAlbumMap(songId = song.id, albumId = albumId, index = album?.songCount ?: 0))
+    }
+
+    /** YouTube songs linked to the album of [albumPage] that belong to another album and are not on the page. */
+    fun songsOfOtherAlbums(albumPage: AlbumPage): List<SongEntity> {
+        if (albumPage.songs.isEmpty()) return emptyList()
+        val pageSongIds = albumPage.songs.mapTo(HashSet()) { it.id }
+        return songsWithOtherAlbumId(albumPage.album.browseId).filter { it.id !in pageSongIds }
+    }
+
+    private fun moveToOwnAlbum(song: SongEntity, fromAlbumId: String) {
+        val albumId = song.albumId!!
+        if (songAlbumIndex(song.id, albumId) == null) {
+            addSongToAlbum(song, albumById(albumId), albumId, song.albumName!!, isLocal = false)
+        }
+        deleteSongAlbumMap(song.id, fromAlbumId)
     }
 
     @Query("SELECT * FROM song WHERE id = :songId AND isLocal = 1")
@@ -564,8 +587,13 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
         updateLocalSongAlbumName(renamed.id, title)
     }
 
+    /** Saves the album of [albumPage] unless it is already saved with the information from its page. */
     @Transaction
     fun insert(albumPage: AlbumPage) {
+        albumById(albumPage.album.browseId)?.takeIf { !it.isFetched }?.let {
+            update(it, albumPage)
+            return
+        }
         if (insert(AlbumEntity(
                 id = albumPage.album.browseId,
                 playlistId = albumPage.album.playlistId,
@@ -606,6 +634,7 @@ interface DatabaseDao : SongsDao, AlbumsDao, ArtistsDao, PlaylistsDao, QueueDao 
 
     @Transaction
     fun update(album: AlbumEntity, albumPage: AlbumPage) {
+        songsOfOtherAlbums(albumPage).forEach { moveToOwnAlbum(it, fromAlbumId = album.id) }
         update(
             album.copy(
                 id = albumPage.album.browseId,

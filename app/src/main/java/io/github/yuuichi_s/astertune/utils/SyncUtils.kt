@@ -372,15 +372,7 @@ class SyncUtils @Inject constructor(
             runBlocking {
                 remoteAlbums.forEach { remoteAlbum ->
                     launch(Dispatchers.IO) {
-                        val localAlbum = database.album(remoteAlbum.id).firstOrNull()
-                        if (localAlbum == null) {
-                            database.insert(remoteAlbum)
-                            database.album(remoteAlbum.id).firstOrNull()?.let {
-                                database.update(it.album.localToggleLike())
-                            }
-                        } else if (localAlbum.album.bookmarkedAt == null) {
-                            database.update(localAlbum.album.localToggleLike())
-                        }
+                        database.saveLikedAlbum(remoteAlbum)
                     }
                 }
             }

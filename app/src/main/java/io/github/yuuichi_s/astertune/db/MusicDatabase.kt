@@ -83,7 +83,7 @@ class MusicDatabase(
     fun close() = delegate.close()
 
     companion object {
-        const val MUSIC_DATABASE_VERSION = 23
+        const val MUSIC_DATABASE_VERSION = 24
     }
 }
 
@@ -136,6 +136,7 @@ class MusicDatabase(
         AutoMigration(from = 20, to = 21), // Lyrics provider column
         AutoMigration(from = 21, to = 22), // Current queue
         AutoMigration(from = 22, to = 23), // Playlist item video type
+        AutoMigration(from = 23, to = 24, spec = Migration23To24::class), // YouTube album IDs
     ]
 )
 @TypeConverters(Converters::class)
@@ -711,3 +712,71 @@ class Migration17To18 : AutoMigrationSpec
     DeleteColumn(tableName = "song", columnName = "totalPlayTime"),
 )
 class Migration19To20 : AutoMigrationSpec
+
+/**
+ * Moves the songs of YouTube albums that were saved by name under a generated ID to the albums with
+ * the YouTube album ID of each song.
+ *
+ * An album whose songs have no YouTube album ID keeps its generated ID.
+ */
+class Migration23To24 : AutoMigrationSpec {
+    override fun onPostMigrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""
+            CREATE TEMP TABLE moved_album_song AS
+            SELECT song.id AS songId, song.albumId AS newId, COALESCE(song.albumName, album.title) AS title,
+                song.thumbnailUrl, song.duration, song_album_map.`index`,
+                album.id AS oldId, album.rowid AS oldRowId, album.bookmarkedAt, album.lastUpdateTime
+            FROM album
+                INNER JOIN song_album_map ON song_album_map.albumId = album.id
+                INNER JOIN song ON song.id = song_album_map.songId
+            WHERE album.isLocal = 0
+                AND album.id GLOB 'LG*'
+                AND song.isLocal = 0
+                AND song.albumId IS NOT NULL
+                AND song.albumId NOT GLOB 'LG*'
+        """)
+        db.execSQL("CREATE INDEX temp.index_moved_album_song_newId ON moved_album_song (newId)")
+        db.execSQL("CREATE INDEX temp.index_moved_album_song_songId ON moved_album_song (songId)")
+        db.execSQL("""
+            DELETE FROM song_album_map
+            WHERE EXISTS (
+                SELECT 1 FROM moved_album_song m
+                WHERE m.songId = song_album_map.songId AND m.oldId = song_album_map.albumId
+            )
+        """)
+        db.execSQL("""
+            DELETE FROM album
+            WHERE id IN (SELECT oldId FROM moved_album_song)
+                AND NOT EXISTS (SELECT 1 FROM song_album_map WHERE song_album_map.albumId = album.id)
+        """)
+        // Reuse the row ID for the date added order. The second insert is for albums whose row ID is taken.
+        listOf("MIN(oldRowId)", "NULL").forEach { rowId ->
+            db.execSQL("""
+                INSERT OR IGNORE INTO album (rowid, id, title, thumbnailUrl, songCount, duration, lastUpdateTime, isLocal)
+                SELECT $rowId, newId, title, MAX(thumbnailUrl), 1, SUM(duration), MAX(lastUpdateTime), 0
+                FROM moved_album_song
+                GROUP BY newId
+                ORDER BY MIN(oldRowId), MIN(`index`)
+            """)
+        }
+        db.execSQL("""
+            UPDATE album
+            SET bookmarkedAt = (
+                SELECT MIN(MIN(m.bookmarkedAt), COALESCE(album.bookmarkedAt, MIN(m.bookmarkedAt)))
+                FROM moved_album_song m
+                WHERE m.newId = album.id
+            )
+            WHERE id IN (SELECT newId FROM moved_album_song WHERE bookmarkedAt IS NOT NULL)
+        """)
+        db.execSQL("""
+            INSERT OR IGNORE INTO song_album_map (songId, albumId, `index`)
+            SELECT songId, newId, `index` FROM moved_album_song ORDER BY oldRowId, `index`
+        """)
+        db.execSQL("""
+            DELETE FROM album_artist_map
+            WHERE albumId IN (SELECT oldId FROM moved_album_song)
+                AND albumId NOT IN (SELECT id FROM album)
+        """)
+        db.execSQL("DROP TABLE moved_album_song")
+    }
+}

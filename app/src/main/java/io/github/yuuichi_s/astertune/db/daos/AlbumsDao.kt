@@ -76,6 +76,7 @@ interface AlbumsDao : ArtistsDao {
             LEFT JOIN song ON song.albumId = album.id
         WHERE album.title LIKE '%' || :query || '%' 
             AND (song.inLibrary IS NOT NULL OR song.dateDownload IS NOT NULL)
+            AND (album.isLocal = 1 OR album.playlistId IS NOT NULL)
         GROUP BY album.id
         LIMIT :previewSize
     """)
@@ -451,6 +452,7 @@ interface AlbumsDao : ArtistsDao {
             INNER JOIN song ON album.id = song.albumId
             INNER JOIN event ON song.id = event.songId
         WHERE event.timestamp > :fromTimeStamp
+            AND (album.isLocal = 1 OR album.playlistId IS NOT NULL)
         GROUP BY album.id
         ORDER BY SUM(event.playTime) DESC
         LIMIT :limit OFFSET :offset;
@@ -614,12 +616,22 @@ interface AlbumsDao : ArtistsDao {
     fun albumsInLibraryAsc() = albums(AlbumFilter.LIBRARY, AlbumSortType.CREATE_DATE, false)
     fun albumsLikedAsc() = albums(AlbumFilter.LIKED, AlbumSortType.CREATE_DATE, false)
 
-    /**
-     * Finds the album matching [name] and [isLocal] exactly, so local and YouTube albums sharing
-     * a title are never treated as the same row. Ties resolve to the lowest rowId.
-     */
-    @Query("SELECT * FROM album WHERE title = :name AND isLocal = :isLocal ORDER BY rowId ASC LIMIT 1")
-    fun albumsByName(name: String, isLocal: Boolean): AlbumEntity?
+    /** Finds the oldest local album named exactly [name]. */
+    @Query("SELECT * FROM album WHERE title = :name AND isLocal = 1 ORDER BY rowId ASC LIMIT 1")
+    fun localAlbumByName(name: String): AlbumEntity?
+
+    @Query("""
+        SELECT song.*
+        FROM song_album_map
+            INNER JOIN song ON song.id = song_album_map.songId
+        WHERE song_album_map.albumId = :albumId
+            AND song.isLocal = 0
+            AND song.albumId != :albumId
+            AND song.albumId NOT GLOB 'LG*'
+            AND song.albumName IS NOT NULL
+        ORDER BY song_album_map.`index`
+    """)
+    fun songsWithOtherAlbumId(albumId: String): List<SongEntity>
 
     @Transaction
     @Query(
@@ -702,6 +714,23 @@ interface AlbumsDao : ArtistsDao {
                 )
             }
             ?.forEach(::insert)
+    }
+
+    /**
+     * Saves [albumItem] as liked.
+     *
+     * Clears the song count of an album without its YouTube information, so that the library and
+     * stats screens fetch it.
+     */
+    @Transaction
+    fun saveLikedAlbum(albumItem: AlbumItem) {
+        insert(albumItem)
+        val album = albumById(albumItem.browseId) ?: return
+        val likedAlbum = album.copy(
+            songCount = if (album.isFetched) album.songCount else 0,
+            bookmarkedAt = album.bookmarkedAt ?: LocalDateTime.now(),
+        )
+        if (likedAlbum != album) update(likedAlbum)
     }
     // endregion
 
